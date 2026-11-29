@@ -41,7 +41,8 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
   const [sessao, setSessao] = useState(null);
   const [elegiveis, setElegiveis] = useState([]);
   const [presentes, setPresentes] = useState(new Set());      // membro_id com presença confirmada
-  const [qrPend, setQrPend] = useState([]);                   // presencas_qr (todas)
+  const [qrPend, setQrPend] = useState([]);                   // presencas_qr (histórico do QR)
+  const [bloqueios, setBloqueios] = useState([]);               // tentativas bloqueadas (grau)
   const [visitas, setVisitas] = useState([]);                 // visitas_pendentes
   const [totVisitantes, setTotVisitantes] = useState(0);
   const [linkVis, setLinkVis] = useState(null);
@@ -52,7 +53,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
   const [janela, setJanela] = useState(null);                 // 'qr' | 'visitantes' | 'distancia'
   const [qrImg, setQrImg] = useState({ pres: '', vis: '' });
   const [abaVis, setAbaVis] = useState('pendente');
-  const [abaDist, setAbaDist] = useState('pendente');
+  const [abaDist, setAbaDist] = useState('confirmado');
   const [vinculo, setVinculo] = useState({});
   const [autor, setAutor] = useState({});
   const [ocupado, setOcupado] = useState(null);
@@ -68,14 +69,16 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
 
   // ── carga que muda durante a sessão ──
   const carregarDinamico = async () => {
-    const [reg, qp, vp, vs, lv, lp] = await Promise.all([
+    const [reg, qp, vp, vs, lv, lp, bq] = await Promise.all([
       supabase.from('registros_presenca').select('membro_id, presente').eq('sessao_id', sessaoId),
       supabase.from('presencas_qr').select('*').eq('sessao_id', sessaoId).order('created_at', { ascending: true }),
       supabase.from('visitas_pendentes').select('*').eq('sessao_id', sessaoId).order('created_at', { ascending: true }),
       supabase.from('visitantes_sessao').select('id', { count: 'exact', head: true }).eq('sessao_id', sessaoId),
       supabase.from('sessao_link_visitas').select('*').eq('sessao_id', sessaoId).maybeSingle(),
       supabase.from('sessao_presenca_qr').select('*').eq('sessao_id', sessaoId).maybeSingle(),
+      supabase.from('presencas_qr_bloqueios').select('*').eq('sessao_id', sessaoId).order('created_at', { ascending: false }),
     ]);
+    setBloqueios(bq.data || []);
     setPresentes(new Set((reg.data || []).filter(r => r.presente).map(r => String(r.membro_id))));
     setQrPend(qp.data || []);
     setVisitas(vp.data || []);
@@ -128,8 +131,12 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
   const nPresentes = elegiveis.filter(e => presentes.has(String(e.membro_id))).length;
   const nFaltam = Math.max(0, nElegiveis - nPresentes);
   const pct = nElegiveis ? Math.round((nPresentes / nElegiveis) * 1000) / 10 : 0;
-  const distPend = qrPend.filter(x => x.status === 'pendente');
-  const ultimos = [...qrPend].filter(x => x.status !== 'excluido').sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 6);
+  const distPend = qrPend.filter(x => x.status === 'pendente');          // (só registros antigos, de antes do ajuste)
+  const viaQr = qrPend.filter(x => x.status === 'confirmado');
+  const ultimos = [
+    ...qrPend.filter(x => x.status !== 'excluido').map(x => ({ ...x, tipo: x.status })),
+    ...bloqueios.map(x => ({ ...x, tipo: 'bloqueado' })),
+  ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 7);
   const visPend = visitas.filter(x => x.status === 'pendente');
 
   // ── ações ──
@@ -152,7 +159,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
   const desativarLinkVisitas = () => { if (window.confirm('Desativar o link de visitantes?')) rpc('visita_link_desativar', { p_sessao_id: String(sessaoId) }); };
 
   const confirmarDist = async (x) => { setOcupado(x.id); await rpc('presenca_qr_confirmar', { p_id: x.id }, `✅ ${nomeDe(x.membro_id)} confirmado`); setOcupado(null); };
-  const excluirDist = async (x) => { if (!window.confirm(`Excluir o registro à distância de "${nomeDe(x.membro_id)}"?`)) return; setOcupado(x.id); await rpc('presenca_qr_excluir', { p_id: x.id }); setOcupado(null); };
+  const excluirDist = async (x) => { if (!window.confirm(`Remover o registro de "${nomeDe(x.membro_id)}"? A presença dele nesta sessão também será retirada.`)) return; setOcupado(x.id); await rpc('presenca_qr_excluir', { p_id: x.id }); setOcupado(null); };
   const confirmarTodosDist = async () => {
     if (!distPend.length || !window.confirm(`Confirmar as ${distPend.length} presenças à distância?`)) return;
     rpc('presenca_qr_confirmar_todos', { p_sessao_id: String(sessaoId) }, `✅ ${distPend.length} presenças confirmadas`);
@@ -233,7 +240,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
         </div>
         {podeGerir && (<>
           <button type="button" onClick={() => setJanela('qr')} style={suave()}>📲 QR de presença</button>
-          <button type="button" onClick={() => setJanela('distancia')} style={suave()}>🌐 À distância{badge(distPend.length, '#f59e0b')}</button>
+          <button type="button" onClick={() => setJanela('distancia')} style={suave()}>📋 Registros QR{badge(bloqueios.length, '#ef4444')}{badge(distPend.length, '#f59e0b')}</button>
           <button type="button" onClick={() => setJanela('visitantes')} style={suave()}>🧑‍🤝‍🧑 Visitantes{badge(visPend.length, '#f59e0b')}</button>
         </>)}
         <div style={{ display: 'flex', gap: '0.25em', alignItems: 'center', background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: '0.8em', padding: '0.2em' }} title="Tamanho da tela do tablet">
@@ -256,7 +263,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
             {cartaoStat('Presentes', nPresentes, '#10b981', 'presença confirmada')}
             {cartaoStat('Faltam', nFaltam, '#ef4444', 'ainda sem presença')}
             {cartaoStat('Presença', `${String(pct).replace('.', ',')}%`, '#d4a017', `${nPresentes} de ${nElegiveis}`)}
-            {cartaoStat('À distância', distPend.length, '#f59e0b', 'aguardando confirmação')}
+            {cartaoStat('Pelo QR', viaQr.length, '#06b6d4', bloqueios.length ? `${bloqueios.length} bloqueado(s)` : 'presença registrada')}
             {cartaoStat('Visitantes', totVisitantes, '#8b5cf6', visPend.length ? `+${visPend.length} pendente(s)` : 'confirmados')}
           </div>
           <div style={{ height: '0.8em', borderRadius: 999, background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', overflow: 'hidden' }}>
@@ -264,12 +271,12 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
           </div>
 
           <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: '0.9em', padding: '0.7em 0.9em', flex: 1 }}>
-            <div style={{ fontSize: '0.75em', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-text-muted)', marginBottom: '0.4em' }}>Últimos registros pelo QR</div>
+            <div style={{ fontSize: '0.75em', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-text-muted)', marginBottom: '0.4em' }}>Registros pelo QR</div>
             {ultimos.length === 0 ? (
               <div style={{ fontSize: '0.9em', color: 'var(--color-text-muted)', padding: '0.5em 0' }}>Nenhum registro ainda.</div>
             ) : ultimos.map(x => (
               <div key={x.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.6em', padding: '0.4em 0', borderTop: '1px solid var(--color-border)', fontSize: '0.95em' }}>
-                <span style={{ fontWeight: 700 }}>{x.status === 'confirmado' ? '✅' : '⏳'} {nomeDe(x.membro_id)}</span>
+                <span style={{ fontWeight: 700, color: x.tipo === 'bloqueado' ? '#ef4444' : 'inherit' }}>{x.tipo === 'bloqueado' ? '🚫' : x.tipo === 'pendente' ? '⏳' : '✅'} {nomeDe(x.membro_id)}{x.tipo === 'bloqueado' ? ' — bloqueado (grau)' : ''}</span>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '0.85em' }}>{hora(x.created_at)}</span>
               </div>
             ))}
@@ -281,7 +288,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
           {urlPres && qrImg.pres ? (
             <>
               <img src={qrImg.pres} alt="QR Code de presença" style={{ width: 'min(22em, 100%)', background: '#fff', borderRadius: '0.8em', padding: '0.5em' }} />
-              <div style={{ fontSize: '0.9em', color: 'var(--color-text-muted)' }}>Aponte a câmera do celular e entre com o seu login do sistema.</div>
+              <div style={{ fontSize: '0.9em', color: 'var(--color-text-muted)' }}>Aponte a câmera do celular, ou abra o sistema e toque em “Registrar Presença (QR)”. A presença é registrada na hora.</div>
             </>
           ) : (
             <>
@@ -298,35 +305,41 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
       {janela === 'qr' && (
         <Janela titulo="📲 QR Code de presença da Loja" onFechar={() => setJanela(null)} largura="32em">
           <p style={{ margin: '0 0 0.8em', fontSize: '0.88em', color: 'var(--color-text-muted)', textAlign: 'center' }}>
-            O irmão escaneia com a câmera do celular, entra com o login do sistema e a presença fica registrada à distância, aguardando a confirmação da recepção. Pode ser copiado e enviado.
+            O irmão da Loja escaneia (câmera do celular ou “Registrar Presença (QR)” dentro do sistema) e a presença é registrada na hora. Vale até o fim do dia da sessão. Irmãos de outras Lojas usam o link de Visitantes.
           </p>
           {painelLink('QR de presença', urlPres, qrImg.pres, `qr-presenca-${String(sessao?.data_sessao || '').substring(0, 10)}.png`, gerarQrPresenca, desativarQrPresenca, linkPres?.expira_em, linkPres)}
         </Janela>
       )}
 
-      {/* ── Janela: presenças à distância ── */}
+      {/* ── Janela: registros pelo QR ── */}
       {janela === 'distancia' && (
-        <Janela titulo="🌐 Presenças à distância (QR)" onFechar={() => setJanela(null)}>
+        <Janela titulo="📋 Registros pelo QR de presença" onFechar={() => setJanela(null)}>
           <div style={{ display: 'flex', gap: '0.5em', flexWrap: 'wrap', marginBottom: '0.7em' }}>
-            {[['pendente', `Aguardando (${distPend.length})`], ['confirmado', `Confirmados (${qrPend.filter(x => x.status === 'confirmado').length})`]].map(([k, l]) => (
+            {[['confirmado', `Registrados (${viaQr.length})`], ['bloqueado', `Bloqueados (${bloqueios.length})`], ...(distPend.length ? [['pendente', `Aguardando (${distPend.length})`]] : [])].map(([k, l]) => (
               <button key={k} type="button" onClick={() => setAbaDist(k)}
-                style={{ padding: '0.55em 1em', borderRadius: '0.7em', border: '1px solid var(--color-border)', fontWeight: 800, fontSize: '0.92em', cursor: 'pointer', background: abaDist === k ? (k === 'pendente' ? '#f59e0b' : '#10b981') : 'var(--color-surface-2)', color: abaDist === k ? '#fff' : 'var(--color-text)' }}>{l}</button>
+                style={{ padding: '0.55em 1em', borderRadius: '0.7em', border: '1px solid var(--color-border)', fontWeight: 800, fontSize: '0.92em', cursor: 'pointer', background: abaDist === k ? (k === 'confirmado' ? '#10b981' : k === 'bloqueado' ? '#ef4444' : '#f59e0b') : 'var(--color-surface-2)', color: abaDist === k ? '#fff' : 'var(--color-text)' }}>{l}</button>
             ))}
             {abaDist === 'pendente' && distPend.length > 0 && <button type="button" onClick={confirmarTodosDist} style={btn('#10b981', { marginLeft: 'auto' })}>✅ Confirmar todos</button>}
           </div>
-          {qrPend.filter(x => x.status === abaDist).length === 0 && (
-            <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: '1.2em 0' }}>{abaDist === 'pendente' ? 'Nenhuma presença aguardando confirmação.' : 'Nenhuma confirmada por QR ainda.'}</p>
+          {(abaDist === 'bloqueado' ? bloqueios : qrPend.filter(x => x.status === abaDist)).length === 0 && (
+            <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: '1.2em 0' }}>
+              {abaDist === 'bloqueado' ? 'Nenhuma tentativa bloqueada.' : abaDist === 'confirmado' ? 'Nenhuma presença registrada pelo QR ainda.' : 'Nada aguardando.'}
+            </p>
           )}
-          {qrPend.filter(x => x.status === abaDist).map(x => (
+          {abaDist === 'bloqueado' && bloqueios.map(x => (
+            <div key={x.id} style={{ padding: '0.6em 0', borderTop: '1px solid var(--color-border)' }}>
+              <div style={{ fontWeight: 800, color: '#ef4444' }}>🚫 {nomeDe(x.membro_id)} <span style={{ fontWeight: 500, fontSize: '0.8em', color: 'var(--color-text-muted)' }}>às {hora(x.created_at)}</span></div>
+              <div style={{ fontSize: '0.82em', color: 'var(--color-text-muted)' }}>{x.motivo}</div>
+            </div>
+          ))}
+          {abaDist !== 'bloqueado' && qrPend.filter(x => x.status === abaDist).map(x => (
             <div key={x.id} style={{ display: 'flex', alignItems: 'center', gap: '0.6em', padding: '0.6em 0', borderTop: '1px solid var(--color-border)' }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 800 }}>{nomeDe(x.membro_id)}</div>
                 <div style={{ fontSize: '0.75em', color: 'var(--color-text-muted)' }}>registrou às {hora(x.created_at)}</div>
               </div>
-              {abaDist === 'pendente' && (<>
-                <button type="button" disabled={ocupado === x.id} onClick={() => confirmarDist(x)} style={btn('#10b981', { padding: '0.5em 0.9em' })}>✅ Confirmar</button>
-                <button type="button" disabled={ocupado === x.id} onClick={() => excluirDist(x)} style={btn('#ef4444', { padding: '0.5em 0.8em' })}>❌</button>
-              </>)}
+              {abaDist === 'pendente' && <button type="button" disabled={ocupado === x.id} onClick={() => confirmarDist(x)} style={btn('#10b981', { padding: '0.5em 0.9em' })}>✅ Confirmar</button>}
+              <button type="button" disabled={ocupado === x.id} onClick={() => excluirDist(x)} title="Remover (tira também a presença)" style={btn('#ef4444', { padding: '0.5em 0.8em' })}>{abaDist === 'pendente' ? '❌' : 'Remover'}</button>
             </div>
           ))}
         </Janela>
