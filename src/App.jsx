@@ -61,6 +61,7 @@ import RegistroPresenca from './components/RegistroPresenca';
 import RecepcaoSessao from './components/RecepcaoSessao';
 import VisitaPublica from './components/VisitaPublica';
 import PresencaQR from './components/PresencaQR';
+import LeitorPresencaQR from './components/LeitorPresencaQR';
 import ListaSessoes from './components/ListaSessoes';
 import DashboardPresenca from './components/DashboardPresenca';
 import MinhaPresenca from './components/MinhaPresenca';
@@ -234,6 +235,7 @@ function App() {
     'lista-sessoes': '📊 Sessões Realizadas',
     'registro-presenca': '✅ Registro de Presença',
     'recepcao-sessao': '📲 Recepção da Sessão',
+    'ler-qr-presenca': '📷 Registrar Presença (QR)',
     'comodatos': '♿ Controle de Comodatos',
     'recursos-publicos': '🏛️ Recursos Públicos',
     'altos-graus': '🔺 Altos Graus',
@@ -1900,6 +1902,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
                   {currentPage === 'lista-sessoes' && '📊 Sessões Realizadas'}
                   {currentPage === 'registro-presenca' && '✅ Registro de Presença'}
                   {currentPage === 'recepcao-sessao' && '📲 Recepção da Sessão'}
+                  {currentPage === 'ler-qr-presenca' && '📷 Registrar Presença (QR)'}
                   {currentPage === 'comodatos' && '♿ Controle de Comodatos'}
                   {currentPage === 'recursos-publicos' && '🏛️ Recursos Públicos'}
                   {currentPage === 'altos-graus' && '🔺 Altos Graus'}
@@ -2449,6 +2452,11 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
               setCurrentPage('recepcao-sessao');
             }}
           />
+        )}
+
+        {/* REGISTRAR PRESENÇA LENDO O QR (câmera dentro do sistema) */}
+        {currentPage === 'ler-qr-presenca' && (
+          <LeitorPresencaQR onVoltar={() => setCurrentPage('dashboard')} />
         )}
 
         {/* RECEPÇÃO DA SESSÃO (tablet + link de visitantes) */}
