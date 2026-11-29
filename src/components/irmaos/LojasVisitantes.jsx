@@ -19,6 +19,8 @@ export const nomeCompletoLoja = (l) => {
   return `${prefixo}${l.nome}${oriente}${pot}`;
 };
 
+export const CARGOS_LOJA = ['Irmão', 'Venerável Mestre', '1º Vigilante', '2º Vigilante', 'Orador', 'Secretário', 'Tesoureiro', 'Chanceler', 'Past Venerável Mestre'];
+
 const VAZIO = { prefixo: 'ARLS', nome: '', oriente: '', potencia: 'GLEMT', eh_potencia: false, ativa: true };
 const lab = { fontSize: '0.7rem', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', display: 'block', marginBottom: '0.25rem' };
 const inp = { width: '100%', padding: '0.55rem 0.8rem', borderRadius: 'var(--radius-lg)', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', fontSize: '0.88rem', outline: 'none', boxSizing: 'border-box' };
@@ -38,7 +40,55 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
     if (error) { showError?.('Erro ao carregar as Lojas: ' + error.message); return; }
     setLojas(data || []);
   };
-  useEffect(() => { carregar(); }, []);
+  // Irmãos de cada Loja
+  const [irmaosLojas, setIrmaosLojas] = useState([]);
+  const [lojaIrmaos, setLojaIrmaos] = useState(null);       // Loja aberta no modal de irmãos
+  const [irmaoForm, setIrmaoForm] = useState({ nome: '', cargo: 'Irmão', loja_id: '' });
+  const [irmaoEditId, setIrmaoEditId] = useState(null);
+
+  const carregarIrmaos = async () => {
+    const { data, error } = await supabase.from('irmaos_lojas').select('*').order('nome');
+    if (error) { console.warn('irmaos_lojas:', error.message); return; }
+    setIrmaosLojas(data || []);
+  };
+  useEffect(() => { carregar(); carregarIrmaos(); }, []);
+
+  const irmaosDa = (lojaId) => irmaosLojas.filter(i => String(i.loja_id) === String(lojaId));
+  const vmDa = (lojaId) => irmaosDa(lojaId).find(i => i.ativo && i.cargo === 'Venerável Mestre');
+
+  const abrirIrmaos = (l) => { setLojaIrmaos(l); setIrmaoForm({ nome: '', cargo: 'Irmão', loja_id: l.id }); setIrmaoEditId(null); };
+  const salvarIrmao = async (e) => {
+    e.preventDefault();
+    const nome = irmaoForm.nome.trim();
+    if (!nome) return;
+    const payload = { nome, cargo: irmaoForm.cargo || 'Irmão', loja_id: irmaoForm.loja_id || lojaIrmaos.id };
+    const { data, error } = irmaoEditId
+      ? await supabase.from('irmaos_lojas').update(payload).eq('id', irmaoEditId).select()
+      : await supabase.from('irmaos_lojas').insert([payload]).select();
+    if (error) {
+      const dup = error.code === '23505' || /duplicate|unique/i.test(error.message || '');
+      showError?.(dup ? 'Este irmão já está cadastrado nesta Loja.' : 'Erro ao salvar o irmão: ' + error.message);
+      return;
+    }
+    if (!data?.length) { showError?.('O banco não permitiu a gravação (sem permissão).'); return; }
+    showSuccess?.(irmaoEditId ? 'Irmão atualizado!' : 'Irmão cadastrado!');
+    setIrmaoForm({ nome: '', cargo: 'Irmão', loja_id: lojaIrmaos.id });
+    setIrmaoEditId(null);
+    carregarIrmaos();
+  };
+  const editarIrmao = (i) => { setIrmaoEditId(i.id); setIrmaoForm({ nome: i.nome, cargo: i.cargo || 'Irmão', loja_id: i.loja_id }); };
+  const alternarAtivoIrmao = async (i) => {
+    const { error } = await supabase.from('irmaos_lojas').update({ ativo: !i.ativo }).eq('id', i.id);
+    if (error) { showError?.('Erro: ' + error.message); return; }
+    carregarIrmaos();
+  };
+  const excluirIrmao = async (i) => {
+    if (!window.confirm(`Remover "${i.nome}" do cadastro desta Loja? As visitas já lançadas continuam nas sessões.`)) return;
+    const { data, error } = await supabase.from('irmaos_lojas').delete().eq('id', i.id).select();
+    if (error || !data?.length) { showError?.('Erro ao remover: ' + (error?.message || 'sem permissão')); return; }
+    showSuccess?.('Irmão removido do cadastro.');
+    carregarIrmaos();
+  };
 
   const abrirNova = () => { setForm(VAZIO); setEditando(null); setModal(true); };
   const abrirEdicao = (l) => { setForm({ prefixo: l.prefixo || 'ARLS', nome: l.nome, oriente: l.oriente, potencia: l.potencia || 'GLEMT', eh_potencia: !!l.eh_potencia, ativa: l.ativa }); setEditando(l); setModal(true); };
@@ -73,7 +123,8 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
         showError?.(`Esta Loja tem ${count} visitante(s) vinculado(s). Desative-a ou troque o vínculo antes de excluir.`);
         return;
       }
-      if (!window.confirm(`Excluir "${nomeCompletoLoja(l)}"?`)) return;
+      const nIrm = irmaosDa(l.id).length;
+      if (!window.confirm(`Excluir "${nomeCompletoLoja(l)}"?${nIrm ? `\n\nOs ${nIrm} irmão(s) cadastrado(s) nesta Loja também serão removidos do cadastro.` : ''}`)) return;
       const { data, error } = await supabase.from('lojas_visitantes').delete().eq('id', l.id).select();
       if (error) throw error;
       if (!data?.length) throw new Error('o banco não permitiu a exclusão (sem permissão).');
@@ -125,7 +176,17 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
             <div style={{ flex: 1, minWidth: 0 }}>
               <p style={{ margin: 0, fontSize: '0.9rem', fontWeight: 700, color: 'var(--color-text)' }}>{nomeCompletoLoja(l)}</p>
               {!l.ativa && <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>Inativa</span>}
+              {!l.eh_potencia && (
+                <p style={{ margin: '2px 0 0', fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
+                  👥 {irmaosDa(l.id).filter(i => i.ativo).length} irmão(s)
+                  {vmDa(l.id) && <> • <span style={{ color: '#f59e0b', fontWeight: 700 }}>VM: {vmDa(l.id).nome}</span></>}
+                </p>
+              )}
             </div>
+            {!l.eh_potencia && podeEditar && (
+              <button type="button" onClick={() => abrirIrmaos(l)} title="Irmãos desta Loja"
+                style={{ padding: '0.3rem 0.65rem', borderRadius: 'var(--radius-md)', border: '1px solid #d4a017', background: 'rgba(212,160,23,0.12)', color: '#d4a017', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer', whiteSpace: 'nowrap' }}>👥 Irmãos</button>
+            )}
             {podeEditar && (<>
               <button type="button" onClick={() => abrirEdicao(l)} title="Editar"
                 style={{ padding: '0.3rem 0.6rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-accent)', background: 'transparent', color: 'var(--color-accent)', cursor: 'pointer' }}>✏️</button>
@@ -139,6 +200,66 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
           </div>
         ))}
       </div>
+
+      {lojaIrmaos && (
+        <div onClick={() => setLojaIrmaos(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
+          <div onClick={e => e.stopPropagation()}
+            style={{ background: 'var(--color-surface)', borderRadius: 'var(--radius-xl)', border: '1px solid var(--color-border)', width: '100%', maxWidth: '620px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: '1.25rem' }}>
+            <h3 style={{ margin: '0 0 0.2rem', fontSize: '1rem', fontWeight: 800, color: 'var(--color-text)' }}>👥 Irmãos da Loja</h3>
+            <p style={{ margin: '0 0 0.9rem', fontSize: '0.82rem', color: '#f59e0b', fontWeight: 700 }}>{nomeCompletoLoja(lojaIrmaos)}</p>
+
+            <form onSubmit={salvarIrmao} style={{ display: 'grid', gridTemplateColumns: '1fr 170px', gap: '0.5rem', marginBottom: '0.5rem' }}>
+              <input style={inp} required placeholder="Nome do irmão" value={irmaoForm.nome} onChange={e => setIrmaoForm({ ...irmaoForm, nome: e.target.value })} />
+              <select style={inp} value={irmaoForm.cargo} onChange={e => setIrmaoForm({ ...irmaoForm, cargo: e.target.value })}>
+                {CARGOS_LOJA.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+              {irmaoEditId && (
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <label style={lab}>Loja (para mudar o irmão de Loja, escolha outra)</label>
+                  <select style={inp} value={irmaoForm.loja_id} onChange={e => setIrmaoForm({ ...irmaoForm, loja_id: e.target.value })}>
+                    {lojas.filter(x => !x.eh_potencia).map(x => <option key={x.id} value={x.id}>{nomeCompletoLoja(x)}</option>)}
+                  </select>
+                  <p style={{ margin: '0.3rem 0 0', fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
+                    As visitas já lançadas nas sessões continuam na Loja em que foram feitas.
+                  </p>
+                </div>
+              )}
+              <div style={{ gridColumn: '1 / -1', display: 'flex', gap: '0.5rem' }}>
+                <button type="submit" style={{ flex: 1, height: 36, borderRadius: 'var(--radius-lg)', border: 'none', background: 'var(--color-accent)', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+                  {irmaoEditId ? '💾 Salvar' : '➕ Adicionar irmão'}
+                </button>
+                {irmaoEditId && (
+                  <button type="button" onClick={() => { setIrmaoEditId(null); setIrmaoForm({ nome: '', cargo: 'Irmão', loja_id: lojaIrmaos.id }); }}
+                    style={{ height: 36, padding: '0 0.9rem', borderRadius: 'var(--radius-lg)', border: '1px solid var(--color-border)', background: 'var(--color-surface-2)', color: 'var(--color-text)', fontWeight: 700, cursor: 'pointer' }}>Cancelar</button>
+                )}
+              </div>
+            </form>
+
+            <div style={{ overflowY: 'auto', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', marginTop: '0.5rem' }}>
+              {irmaosDa(lojaIrmaos.id).length === 0 && (
+                <p style={{ margin: 0, padding: '0.9rem', fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>Nenhum irmão cadastrado nesta Loja.</p>
+              )}
+              {[...irmaosDa(lojaIrmaos.id)].sort((a, b) => (a.cargo === 'Venerável Mestre' ? -1 : 0) - (b.cargo === 'Venerável Mestre' ? -1 : 0) || a.nome.localeCompare(b.nome)).map((i, idx) => (
+                <div key={i.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 0.8rem', borderTop: idx ? '1px solid var(--color-border)' : 'none', opacity: i.ativo ? 1 : 0.5 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--color-text)' }}>{i.nome}</div>
+                    <div style={{ fontSize: '0.72rem', fontWeight: 700, color: i.cargo === 'Venerável Mestre' ? '#f59e0b' : 'var(--color-text-muted)' }}>{i.cargo}{!i.ativo && ' • inativo'}</div>
+                  </div>
+                  <button type="button" onClick={() => editarIrmao(i)} title="Editar"
+                    style={{ padding: '0.25rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-accent)', background: 'transparent', color: 'var(--color-accent)', cursor: 'pointer' }}>✏️</button>
+                  <button type="button" onClick={() => alternarAtivoIrmao(i)} title={i.ativo ? 'Desativar' : 'Reativar'}
+                    style={{ padding: '0.25rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-muted)', cursor: 'pointer' }}>{i.ativo ? '🚫' : '↩️'}</button>
+                  <button type="button" onClick={() => excluirIrmao(i)} title="Remover"
+                    style={{ padding: '0.25rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.12)', color: '#ef4444', cursor: 'pointer' }}>🗑️</button>
+                </div>
+              ))}
+            </div>
+
+            <button type="button" onClick={() => setLojaIrmaos(null)}
+              style={{ marginTop: '0.8rem', height: 36, borderRadius: 'var(--radius-lg)', border: '1px solid var(--color-border)', background: 'var(--color-surface-2)', color: 'var(--color-text)', fontWeight: 700, cursor: 'pointer' }}>Fechar</button>
+          </div>
+        </div>
+      )}
 
       {modal && (
         <div onClick={() => setModal(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
