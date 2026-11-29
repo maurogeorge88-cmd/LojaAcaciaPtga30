@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import ModalComposicaoLoja from './ModalComposicaoLoja';
 
-export default function ListaSessoes({ onEditarPresenca, onVisualizarPresenca }) {
+export default function ListaSessoes({ onEditarPresenca, onVisualizarPresenca, onRecepcao }) {
   const [loading, setLoading] = useState(true);
   const [sessoes, setSessoes] = useState([]);
   const [filtroMes, setFiltroMes] = useState('');
@@ -854,6 +854,15 @@ export default function ListaSessoes({ onEditarPresenca, onVisualizarPresenca })
                               >
                                 <svg {...svgProps}><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 17v-5M12 17V8M16 17v-3"/></svg>
                               </button>
+                              {onRecepcao && (
+                                <button
+                                  onClick={() => onRecepcao(sessao.id)}
+                                  style={estiloAcao('#f59e0b','rgba(245,158,11,0.15)','rgba(245,158,11,0.4)')}
+                                  title="Recepção da sessão (link e QR Code para visitantes, tablet)"
+                                >
+                                  <svg {...svgProps}><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+                                </button>
+                              )}
                               <button
                                 onClick={() => onEditarPresenca(sessao.id)}
                                 style={estiloAcao('var(--color-accent)','var(--color-accent-bg)','var(--color-accent)')}
