@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
+import CampoNomeVisitante from './irmaos/CampoNomeVisitante';
 
 // Função auxiliar para calcular idade
 const calcularIdade = (dataNascimento) => {
@@ -33,6 +34,11 @@ export default function RegistroPresenca({ sessaoId, onVoltar }) {
       .order('eh_potencia', { ascending: false }).order('nome')
       .then(({ data }) => setLojasVisitantes(data || []));
   }, []);
+  // Irmãos cadastrados nas outras Lojas (sugestão ao lançar visitante)
+  const [irmaosLojas, setIrmaosLojas] = useState([]);
+  const carregarIrmaosLojas = () => supabase.from('irmaos_lojas').select('*').eq('ativo', true).order('nome')
+    .then(({ data }) => setIrmaosLojas(data || []));
+  useEffect(() => { carregarIrmaosLojas(); }, []);
 
   useEffect(() => {
     if (sessaoId) {
@@ -392,6 +398,16 @@ export default function RegistroPresenca({ sessaoId, onVoltar }) {
       return;
     }
 
+    // Irmão novo de uma Loja → entra no cadastro da Loja (nas próximas visitas já aparece sozinho)
+    try {
+      const lojaSel = lojasVisitantes.find(l => String(l.id) === String(payloadVisitante.loja_id));
+      const nomeLimpo = String(payloadVisitante.nome_visitante || '').trim();
+      if (lojaSel && !lojaSel.eh_potencia && !payloadVisitante.eh_autoridade && nomeLimpo) {
+        const jaTem = irmaosLojas.some(i => String(i.loja_id) === String(lojaSel.id) && i.nome.trim().toLowerCase() === nomeLimpo.toLowerCase());
+        if (!jaTem) { await supabase.from('irmaos_lojas').insert([{ loja_id: lojaSel.id, nome: nomeLimpo }]); carregarIrmaosLojas(); }
+      }
+    } catch (e) { /* cadastro do irmão é opcional; a visita já foi gravada */ }
+
     setMensagem({ tipo: 'sucesso', texto: '✅ Visitante adicionado!' });
     setVisitantes(prev => [data[0], ...prev]);   // aparece na hora
     carregarDados();
@@ -696,11 +712,19 @@ export default function RegistroPresenca({ sessaoId, onVoltar }) {
         
         {/* Formulário */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-4">
-          <input
-            type="text"
-            placeholder="Nome do Visitante"
+          <CampoNomeVisitante
             value={visitanteForm.nome_visitante}
-            onChange={(e) => setVisitanteForm({...visitanteForm, nome_visitante: e.target.value})}
+            onChangeText={(v) => setVisitanteForm({...visitanteForm, nome_visitante: v})}
+            lojaId={visitanteForm.loja_id}
+            irmaosLojas={irmaosLojas}
+            lojas={lojasVisitantes}
+            onPick={(irmao, loja) => setVisitanteForm({
+              ...visitanteForm,
+              nome_visitante: irmao.nome,
+              loja_id: loja ? loja.id : visitanteForm.loja_id,
+              nome_loja: loja ? `${loja.eh_potencia ? '' : `${loja.prefixo || 'ARLS'} `}${loja.nome}` : visitanteForm.nome_loja,
+              cidade: loja ? loja.oriente : visitanteForm.cidade,
+            })}
             style={{background:"var(--color-surface-2)",color:"var(--color-text)",border:"1px solid var(--color-border)",borderRadius:"var(--radius-md)",padding:"0.5rem 0.75rem",outline:"none",width:"100%"}}
           />
           <select
