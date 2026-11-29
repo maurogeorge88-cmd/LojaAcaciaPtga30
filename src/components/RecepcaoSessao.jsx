@@ -165,6 +165,29 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
     rpc('presenca_qr_confirmar_todos', { p_sessao_id: String(sessaoId) }, `✅ ${distPend.length} presenças confirmadas`);
   };
 
+  // Cadastra, em Lojas Maçônicas, a Loja digitada pelo visitante e já deixa vinculada
+  const cadastrarLojaDe = async (v) => {
+    setOcupado(v.id);
+    try {
+      const m = String(v.nome_loja || '').trim().match(/^(ARLS|A\.?R\.?L\.?S\.?)\s+(.+)$/i);
+      const prefixo = 'ARLS';
+      const nome = (m ? m[2] : String(v.nome_loja || '')).trim();
+      const oriente = String(v.oriente || '').trim();
+      const { data, error } = await supabase.from('lojas_visitantes')
+        .insert([{ prefixo, nome, oriente, potencia: 'GLEMT', eh_potencia: false, ativa: true }]).select();
+      if (error) {
+        const dup = error.code === '23505' || /duplicate|unique/i.test(error.message || '');
+        if (!dup) throw error;
+        aviso('Esta Loja já está cadastrada — escolha-a na lista para vincular.');
+      } else if (data?.[0]) {
+        setLojas(l => [...l, data[0]].sort((a, b) => String(a.nome).localeCompare(String(b.nome))));
+        setVinculo(x => ({ ...x, [v.id]: String(data[0].id) }));
+        aviso('🏛️ Loja cadastrada e vinculada. Confirme o visitante.');
+      }
+    } catch (e) { aviso('Erro ao cadastrar a Loja: ' + (e.message || e)); }
+    setOcupado(null);
+  };
+
   const confirmarVis = async (v) => {
     setOcupado(v.id);
     const a = autor[v.id] || {};
@@ -381,6 +404,9 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
                         <option value="">Vincular a uma Loja cadastrada (opcional)</option>
                         {lojas.map(l => <option key={l.id} value={l.id}>{`${l.prefixo || 'ARLS'} ${l.nome} – ${l.oriente}`}</option>)}
                       </select>
+                    )}
+                    {!v.loja_id && !vinculo[v.id] && (
+                      <button type="button" disabled={ocupado === v.id} onClick={() => cadastrarLojaDe(v)} style={btn('#d4a017', { padding: '0.5em 0.9em' })}>➕ Cadastrar esta Loja</button>
                     )}
                     <label style={{ display: 'flex', alignItems: 'center', gap: '0.5em', fontSize: '0.88em', cursor: 'pointer', minHeight: '2.2em' }}>
                       <input type="checkbox" checked={!!a.on} onChange={e => setAutor({ ...autor, [v.id]: { ...a, on: e.target.checked } })} style={{ width: '1.2em', height: '1.2em' }} />
