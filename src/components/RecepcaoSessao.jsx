@@ -5,7 +5,7 @@ import { calcularElegiveis } from '../utils/elegiveisSessao';
 
 // ════════════════════════════════════════════════════════════════════════
 // RECEPÇÃO DA SESSÃO — tela para o TABLET (8,5" / 10,2" / 12,5")
-// Tela principal = os irmãos tocam no próprio nome e registram a presença.
+// Tela principal = quadro com os números da sessão + QR de presença (à direita).
 // Janelas (modais): QR de presença, Visitantes (link + confirmação) e
 // Presenças à distância (QR) para confirmar depois.
 // Tudo em "em" → o botão de tamanho escala textos, botões e área de toque.
@@ -18,9 +18,7 @@ const TAMANHOS = {
   auto:   { rotulo: 'Auto',  fs: 16, min: 15 },
 };
 const fmtData = (d) => (d ? String(d).substring(0, 10).split('-').reverse().join('/') : '');
-const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const hora = (d) => new Date(d).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-const iniciais = (n) => String(n || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase();
 
 function Janela({ titulo, onFechar, largura = '44em', children }) {
   return (
@@ -51,10 +49,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
   const [lojas, setLojas] = useState([]);
   const [podeGerir, setPodeGerir] = useState(false);
   const [carregando, setCarregando] = useState(true);
-  const [filtro, setFiltro] = useState('faltam');
-  const [busca, setBusca] = useState('');
   const [janela, setJanela] = useState(null);                 // 'qr' | 'visitantes' | 'distancia'
-  const [alvoPresenca, setAlvoPresenca] = useState(null);     // irmão tocado no tablet
   const [qrImg, setQrImg] = useState({ pres: '', vis: '' });
   const [abaVis, setAbaVis] = useState('pendente');
   const [abaDist, setAbaDist] = useState('pendente');
@@ -134,43 +129,10 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
   const nFaltam = Math.max(0, nElegiveis - nPresentes);
   const pct = nElegiveis ? Math.round((nPresentes / nElegiveis) * 1000) / 10 : 0;
   const distPend = qrPend.filter(x => x.status === 'pendente');
+  const ultimos = [...qrPend].filter(x => x.status !== 'excluido').sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 6);
   const visPend = visitas.filter(x => x.status === 'pendente');
 
-  const lista = useMemo(() => {
-    const q = semAcento(busca).trim();
-    return elegiveis.filter(e => {
-      const ok = presentes.has(String(e.membro_id));
-      if (filtro === 'faltam' && ok) return false;
-      if (filtro === 'presentes' && !ok) return false;
-      return !q || semAcento(`${e.nome_completo} ${e.cim || ''}`).includes(q);
-    });
-  }, [elegiveis, presentes, filtro, busca]);
-
   // ── ações ──
-  const registrarPresenca = async (e) => {
-    setOcupado('p' + e.membro_id);
-    const pend = mapaQr[String(e.membro_id)];
-    let erro;
-    if (pend) ({ error: erro } = await supabase.rpc('presenca_qr_confirmar', { p_id: pend.id }));
-    else ({ error: erro } = await supabase.from('registros_presenca')
-      .upsert([{ sessao_id: sessaoId, membro_id: e.membro_id, presente: true, justificativa: null }], { onConflict: 'sessao_id,membro_id' }));
-    setOcupado(null);
-    if (erro) { aviso('❌ ' + erro.message); return; }
-    setAlvoPresenca(null);
-    aviso(`✅ Presença registrada: ${e.nome_completo}`);
-    carregarDinamico();
-  };
-  const removerPresenca = async (e) => {
-    if (!window.confirm(`Remover a presença de "${e.nome_completo}"?`)) return;
-    setOcupado('p' + e.membro_id);
-    const { error } = await supabase.from('registros_presenca')
-      .upsert([{ sessao_id: sessaoId, membro_id: e.membro_id, presente: false, justificativa: null }], { onConflict: 'sessao_id,membro_id' });
-    setOcupado(null);
-    if (error) { aviso('❌ ' + error.message); return; }
-    setAlvoPresenca(null);
-    carregarDinamico();
-  };
-
   const rpc = async (nome, args, ok) => {
     const { error } = await supabase.rpc(nome, args);
     if (error) { aviso('❌ ' + error.message); return false; }
@@ -286,99 +248,51 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
 
       {msg && <div style={{ position: 'sticky', top: 4, zIndex: 20, marginBottom: '0.6em', padding: '0.7em 1em', borderRadius: '0.7em', background: 'var(--color-surface)', border: '1px solid var(--color-accent)', fontWeight: 700 }}>{msg}</div>}
 
-      {/* Painel de números */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(8.5em, 1fr))', gap: '0.55em', marginBottom: '0.6em' }}>
-        {cartaoStat('Elegíveis', nElegiveis, '#3b82f6', 'irmãos aptos à sessão')}
-        {cartaoStat('Presentes', nPresentes, '#10b981', 'presença confirmada')}
-        {cartaoStat('Faltam', nFaltam, '#ef4444', 'ainda sem presença')}
-        {cartaoStat('Presença', `${String(pct).replace('.', ',')}%`, '#d4a017', `${nPresentes} de ${nElegiveis}`)}
-        {cartaoStat('À distância', distPend.length, '#f59e0b', 'aguardando confirmação')}
-        {cartaoStat('Visitantes', totVisitantes, '#8b5cf6', visPend.length ? `+${visPend.length} pendente(s)` : 'confirmados')}
-      </div>
-      <div style={{ height: '0.7em', borderRadius: 999, background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', overflow: 'hidden', marginBottom: '0.8em' }}>
-        <div style={{ width: `${Math.min(100, pct)}%`, height: '100%', background: 'linear-gradient(90deg,#10b981,#d4a017)', transition: 'width .5s' }} />
-      </div>
+      {/* Quadro da sessão: números à esquerda, QR de presença à direita */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.9em', alignItems: 'stretch' }}>
+        <div style={{ flex: '1 1 24em', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.7em' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.6em' }}>
+            {cartaoStat('Elegíveis', nElegiveis, '#3b82f6', 'irmãos aptos à sessão')}
+            {cartaoStat('Presentes', nPresentes, '#10b981', 'presença confirmada')}
+            {cartaoStat('Faltam', nFaltam, '#ef4444', 'ainda sem presença')}
+            {cartaoStat('Presença', `${String(pct).replace('.', ',')}%`, '#d4a017', `${nPresentes} de ${nElegiveis}`)}
+            {cartaoStat('À distância', distPend.length, '#f59e0b', 'aguardando confirmação')}
+            {cartaoStat('Visitantes', totVisitantes, '#8b5cf6', visPend.length ? `+${visPend.length} pendente(s)` : 'confirmados')}
+          </div>
+          <div style={{ height: '0.8em', borderRadius: 999, background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', overflow: 'hidden' }}>
+            <div style={{ width: `${Math.min(100, pct)}%`, height: '100%', background: 'linear-gradient(90deg,#10b981,#d4a017)', transition: 'width .5s' }} />
+          </div>
 
-      {/* Busca e filtros */}
-      <div style={{ display: 'flex', gap: '0.5em', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.7em' }}>
-        {[['faltam', `Faltam (${nFaltam})`], ['presentes', `Presentes (${nPresentes})`], ['todos', `Todos (${nElegiveis})`]].map(([k, l]) => (
-          <button key={k} type="button" onClick={() => setFiltro(k)}
-            style={{ padding: '0.6em 1em', borderRadius: '0.8em', border: '1px solid var(--color-border)', fontWeight: 800, fontSize: '0.95em', cursor: 'pointer', minHeight: '2.7em',
-              background: filtro === k ? (k === 'presentes' ? '#10b981' : k === 'faltam' ? '#f59e0b' : 'var(--color-accent)') : 'var(--color-surface)', color: filtro === k ? '#fff' : 'var(--color-text)' }}>{l}</button>
-        ))}
-        <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="🔍 Digite o seu nome…" style={{ ...campo, flex: 1, minWidth: '11em', fontSize: '1.05em', minHeight: '2.7em' }} />
-      </div>
-
-      {!podeGerir && !carregando && (
-        <p style={{ fontSize: '0.85em', color: 'var(--color-text-muted)', margin: '0 0 0.7em' }}>Este acesso não registra presenças. Entre com o Chanceler, o Venerável Mestre ou o administrador.</p>
-      )}
-
-      {/* Irmãos */}
-      {carregando ? (
-        <div style={{ padding: '2em', textAlign: 'center', color: 'var(--color-text-muted)' }}>Carregando irmãos…</div>
-      ) : lista.length === 0 ? (
-        <div style={{ padding: '2em 1em', textAlign: 'center', color: 'var(--color-text-muted)', background: 'var(--color-surface)', border: '1px dashed var(--color-border)', borderRadius: '0.9em' }}>
-          {filtro === 'faltam' && !busca ? '🎉 Todos os irmãos elegíveis já registraram presença.' : 'Nenhum irmão encontrado.'}
+          <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: '0.9em', padding: '0.7em 0.9em', flex: 1 }}>
+            <div style={{ fontSize: '0.75em', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-text-muted)', marginBottom: '0.4em' }}>Últimos registros pelo QR</div>
+            {ultimos.length === 0 ? (
+              <div style={{ fontSize: '0.9em', color: 'var(--color-text-muted)', padding: '0.5em 0' }}>Nenhum registro ainda.</div>
+            ) : ultimos.map(x => (
+              <div key={x.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.6em', padding: '0.4em 0', borderTop: '1px solid var(--color-border)', fontSize: '0.95em' }}>
+                <span style={{ fontWeight: 700 }}>{x.status === 'confirmado' ? '✅' : '⏳'} {nomeDe(x.membro_id)}</span>
+                <span style={{ color: 'var(--color-text-muted)', fontSize: '0.85em' }}>{hora(x.created_at)}</span>
+              </div>
+            ))}
+          </div>
         </div>
-      ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${T.min}em, 1fr))`, gap: '0.55em' }}>
-          {lista.map(e => {
-            const ok = presentes.has(String(e.membro_id));
-            const dist = !ok && mapaQr[String(e.membro_id)];
-            const cor = ok ? '#10b981' : dist ? '#f59e0b' : 'var(--color-border)';
-            return (
-              <button key={e.membro_id} type="button" disabled={!podeGerir} onClick={() => setAlvoPresenca(e)}
-                style={{ textAlign: 'left', display: 'flex', alignItems: 'center', gap: '0.7em', padding: '0.6em 0.7em', borderRadius: '0.9em', cursor: podeGerir ? 'pointer' : 'default', minHeight: '4.2em',
-                  background: ok ? 'rgba(16,185,129,0.12)' : 'var(--color-surface)', border: `1px solid ${cor}`, borderLeft: `4px solid ${cor}`, color: 'var(--color-text)' }}>
-                {e.foto_url
-                  ? <img src={e.foto_url} alt="" style={{ width: '2.8em', height: '2.8em', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
-                  : <div style={{ width: '2.8em', height: '2.8em', borderRadius: '50%', background: 'var(--color-surface-3, var(--color-surface-2))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, flexShrink: 0 }}>{iniciais(e.nome_completo)}</div>}
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontSize: '1em', fontWeight: 800, lineHeight: 1.2, wordBreak: 'break-word' }}>{e.nome_completo}</div>
-                  <div style={{ fontSize: '0.74em', color: 'var(--color-text-muted)' }}>{e.grau_atual}{e.cim ? ` • CIM ${e.cim}` : ''}</div>
-                </div>
-                {ok && <span style={{ fontSize: '1.4em' }}>✅</span>}
-                {dist && <span style={{ fontSize: '0.72em', fontWeight: 800, color: '#f59e0b', textAlign: 'right' }}>⏳ à<br />distância</span>}
-              </button>
-            );
-          })}
-        </div>
-      )}
 
-      {/* ── Janela: confirmar a presença do irmão tocado ── */}
-      {alvoPresenca && (() => {
-        const e = alvoPresenca;
-        const ok = presentes.has(String(e.membro_id));
-        const dist = mapaQr[String(e.membro_id)];
-        return (
-          <Janela titulo={ok ? 'Presença já registrada' : 'Registrar presença'} onFechar={() => setAlvoPresenca(null)} largura="30em">
-            <div style={{ textAlign: 'center' }}>
-              {e.foto_url
-                ? <img src={e.foto_url} alt="" style={{ width: '6em', height: '6em', borderRadius: '50%', objectFit: 'cover' }} />
-                : <div style={{ width: '6em', height: '6em', margin: '0 auto', borderRadius: '50%', background: 'var(--color-surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2em', fontWeight: 800 }}>{iniciais(e.nome_completo)}</div>}
-              <div style={{ fontSize: '1.35em', fontWeight: 900, margin: '0.5em 0 0.1em' }}>{e.nome_completo}</div>
-              <div style={{ color: 'var(--color-text-muted)', fontSize: '0.9em' }}>{e.grau_atual}</div>
-              {ok ? (
-                <>
-                  <p style={{ margin: '1em 0', color: '#10b981', fontWeight: 800 }}>✅ A presença deste irmão já está registrada.</p>
-                  <div style={{ display: 'flex', gap: '0.5em' }}>
-                    <button type="button" onClick={() => setAlvoPresenca(null)} style={btn('var(--color-accent)', { flex: 1 })}>OK</button>
-                    <button type="button" onClick={() => removerPresenca(e)} style={suave({ color: '#ef4444', borderColor: 'rgba(239,68,68,0.5)' })}>Remover</button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p style={{ margin: '1em 0', fontWeight: 700 }}>{dist ? 'Registrou à distância. Confirmar a presença agora?' : 'Este é o seu nome? Confirmar a sua presença?'}</p>
-                  <div style={{ display: 'flex', gap: '0.5em' }}>
-                    <button type="button" disabled={ocupado === 'p' + e.membro_id} onClick={() => registrarPresenca(e)} style={btn('#10b981', { flex: 2, fontSize: '1.15em', minHeight: '3.2em' })}>✅ Confirmar presença</button>
-                    <button type="button" onClick={() => setAlvoPresenca(null)} style={suave({ flex: 1 })}>Cancelar</button>
-                  </div>
-                </>
-              )}
-            </div>
-          </Janela>
-        );
-      })()}
+        <div style={{ flex: '0 1 26em', minWidth: '16em', background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderTop: '3px solid #d4a017', borderRadius: '1em', padding: '1em', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.6em' }}>
+          <div style={{ fontSize: '1.25em', fontWeight: 900 }}>📲 Registre a sua presença</div>
+          {urlPres && qrImg.pres ? (
+            <>
+              <img src={qrImg.pres} alt="QR Code de presença" style={{ width: 'min(22em, 100%)', background: '#fff', borderRadius: '0.8em', padding: '0.5em' }} />
+              <div style={{ fontSize: '0.9em', color: 'var(--color-text-muted)' }}>Aponte a câmera do celular e entre com o seu login do sistema.</div>
+            </>
+          ) : (
+            <>
+              <div style={{ fontSize: '0.92em', color: 'var(--color-text-muted)' }}>
+                {podeGerir ? 'O QR de presença ainda não foi gerado para esta sessão.' : 'O QR de presença ainda não está disponível.'}
+              </div>
+              {podeGerir && <button type="button" onClick={gerarQrPresenca} style={btn('var(--color-accent)')}>➕ Gerar QR de presença</button>}
+            </>
+          )}
+        </div>
+      </div>
 
       {/* ── Janela: QR de presença ── */}
       {janela === 'qr' && (
