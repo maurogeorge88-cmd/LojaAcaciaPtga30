@@ -12,7 +12,7 @@ const C = { fundo: '#0f172a', card: '#1e293b', borda: '#334155', texto: '#f1f5f9
 const inp = { width: '100%', boxSizing: 'border-box', padding: '0.85rem 0.9rem', fontSize: '1.05rem', borderRadius: 10, border: `1px solid ${C.borda}`, background: '#0b1220', color: C.texto, outline: 'none' };
 
 export default function PresencaQR({ token }) {
-  const [fase, setFase] = useState('verificando');   // verificando | login | registrando | pronto | erro
+  const [fase, setFase] = useState('verificando');   // verificando | login | registrando | pronto | bloqueado | erro
   const [res, setRes] = useState(null);
   const [msg, setMsg] = useState('');
   const [email, setEmail] = useState('');
@@ -23,9 +23,10 @@ export default function PresencaQR({ token }) {
     setFase('registrando');
     const { data, error } = await supabase.rpc('presenca_qr_registrar', { p_token: token });
     if (error) { setMsg('Não foi possível registrar agora. Tente novamente.'); setFase('erro'); return; }
-    if (!data?.ok) { setMsg(data?.msg || 'Não foi possível registrar.'); setFase('erro'); return; }
     setRes(data);
-    setFase('pronto');
+    if (data?.ok) setFase('pronto');
+    else if (data?.bloqueado) setFase('bloqueado');
+    else { setMsg(data?.msg || 'Não foi possível registrar.'); setFase('erro'); }
   };
 
   useEffect(() => {
@@ -65,7 +66,8 @@ export default function PresencaQR({ token }) {
   if (fase === 'login') {
     return moldura(
       <form onSubmit={entrar}>
-        <p style={{ margin: '0 0 1rem', color: C.suave, fontSize: '0.95rem', textAlign: 'center' }}>Entre com o seu login do sistema da Loja para registrar a presença.</p>
+        <p style={{ margin: '0 0 0.4rem', color: C.suave, fontSize: '0.95rem', textAlign: 'center' }}>Entre com o seu login do sistema da Loja para registrar a presença.</p>
+        <p style={{ margin: '0 0 1rem', color: C.suave, fontSize: '0.8rem', textAlign: 'center' }}>Nas próximas leituras, neste mesmo navegador, o login permanece e a presença é registrada sozinha.</p>
         <input style={inp} type="email" placeholder="E-mail" value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" required />
         <input style={{ ...inp, marginTop: 10 }} type="password" placeholder="Senha" value={senha} onChange={e => setSenha(e.target.value)} autoComplete="current-password" required />
         {msg && <div style={{ marginTop: 12, color: '#fca5a5', fontSize: '0.92rem', fontWeight: 600 }}>{msg}</div>}
@@ -90,18 +92,29 @@ export default function PresencaQR({ token }) {
     );
   }
 
-  const confirmado = res?.estado === 'confirmado';
+  if (fase === 'bloqueado') {
+    return moldura(
+      <div style={{ textAlign: 'center' }}>
+        <div style={{ fontSize: '2.8rem' }}>🚫</div>
+        <h2 style={{ margin: '0.4rem 0 0.2rem', fontSize: '1.25rem', color: C.erro }}>Presença não permitida</h2>
+        <p style={{ margin: '0 0 0.5rem', fontSize: '1.05rem', fontWeight: 700 }}>{res?.nome}</p>
+        <p style={{ margin: '0 0 0.8rem', color: C.suave, fontSize: '0.95rem' }}>{res?.msg}</p>
+        <p style={{ margin: 0, color: C.suave, fontSize: '0.82rem' }}>A recepção foi avisada desta tentativa.</p>
+        <button type="button" onClick={sair}
+          style={{ marginTop: '1.2rem', padding: '0.6rem 1rem', borderRadius: 10, border: `1px solid ${C.borda}`, background: 'transparent', color: C.suave, fontWeight: 700, fontSize: '0.88rem', cursor: 'pointer' }}>
+          Sair deste login
+        </button>
+      </div>
+    );
+  }
+
   return moldura(
     <div style={{ textAlign: 'center' }}>
-      <div style={{ fontSize: '2.8rem' }}>{confirmado ? '✅' : '⏳'}</div>
-      <h2 style={{ margin: '0.4rem 0 0.2rem', fontSize: '1.25rem', color: confirmado ? C.ok : C.amb }}>
-        {confirmado ? 'Presença confirmada' : 'Presença registrada'}
-      </h2>
+      <div style={{ fontSize: '2.8rem' }}>✅</div>
+      <h2 style={{ margin: '0.4rem 0 0.2rem', fontSize: '1.25rem', color: C.ok }}>{res?.ja ? 'Presença já registrada' : 'Presença registrada!'}</h2>
       <p style={{ margin: '0 0 0.2rem', fontSize: '1.05rem', fontWeight: 700 }}>{res?.nome}</p>
       {res?.data_sessao && <p style={{ margin: '0 0 0.9rem', color: C.suave }}>Sessão de {fmtData(res.data_sessao)}</p>}
-      <p style={{ margin: 0, color: C.suave, fontSize: '0.92rem' }}>
-        {confirmado ? 'Sua presença já consta na lista da sessão.' : 'Aguarde: a recepção da Loja vai confirmar a sua presença.'}
-      </p>
+      <p style={{ margin: 0, color: C.suave, fontSize: '0.92rem' }}>Sua presença já consta na lista da sessão. Bem-vindo, Irmão!</p>
       <button type="button" onClick={sair}
         style={{ marginTop: '1.2rem', padding: '0.6rem 1rem', borderRadius: 10, border: `1px solid ${C.borda}`, background: 'transparent', color: C.suave, fontWeight: 700, fontSize: '0.88rem', cursor: 'pointer' }}>
         Sair deste login
