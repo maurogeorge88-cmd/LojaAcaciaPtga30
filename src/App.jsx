@@ -60,6 +60,7 @@ import CadastroSessao from './components/CadastroSessao';
 import RegistroPresenca from './components/RegistroPresenca';
 import RecepcaoSessao from './components/RecepcaoSessao';
 import VisitaPublica from './components/VisitaPublica';
+import PresencaQR from './components/PresencaQR';
 import ListaSessoes from './components/ListaSessoes';
 import DashboardPresenca from './components/DashboardPresenca';
 import MinhaPresenca from './components/MinhaPresenca';
@@ -163,6 +164,14 @@ function App() {
   const codigoVisita = new URLSearchParams(window.location.search).get('visita');
   if (codigoVisita) {
     return <VisitaPublica token={codigoVisita} />;
+  }
+
+  // ========================================
+  // QR DE PRESENÇA DA LOJA (irmão logado, pelo celular): /?presenca=CODIGO
+  // ========================================
+  const codigoPresenca = new URLSearchParams(window.location.search).get('presenca');
+  if (codigoPresenca) {
+    return <PresencaQR token={codigoPresenca} />;
   }
 
   // ========================================
