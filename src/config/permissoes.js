@@ -166,6 +166,7 @@ export const PAGINAS = {
   'cadastro-sessao': ['presenca', 'editar'],
   'lista-sessoes': ['presenca', 'editar'],
   'registro-presenca': ['presenca', 'editar'],
+  'recepcao-sessao': ['presenca', 'editar'],
   'visualizar-presenca': ['presenca', 'editar'],
   'gestao-sistema-usuarios': ['usuarios', 'editar'],
   'gestao-sistema-logs': ['usuarios', 'editar'],
