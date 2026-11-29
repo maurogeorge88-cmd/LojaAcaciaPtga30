@@ -71,6 +71,13 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
       return;
     }
     if (!data?.length) { showError?.('O banco não permitiu a gravação (sem permissão).'); return; }
+    // Nome corrigido (mesma Loja): acerta as visitas já lançadas. Se mudou de Loja, as visitas antigas ficam como estão.
+    if (irmaoEditId) {
+      const antes = irmaosLojas.find(x => x.id === irmaoEditId);
+      if (antes && antes.nome !== nome && String(antes.loja_id) === String(payload.loja_id)) {
+        await supabase.from('visitantes_sessao').update({ nome_visitante: nome }).eq('loja_id', antes.loja_id).eq('nome_visitante', antes.nome);
+      }
+    }
     showSuccess?.(irmaoEditId ? 'Irmão atualizado!' : 'Irmão cadastrado!');
     setIrmaoForm({ nome: '', cargo: 'Irmão', loja_id: lojaIrmaos.id });
     setIrmaoEditId(null);
@@ -103,7 +110,16 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
         : await supabase.from('lojas_visitantes').insert([payload]).select();
       if (error) throw error;
       if (!data?.length) throw new Error('o banco não permitiu a gravação (sem permissão).');
-      showSuccess?.(editando ? 'Loja atualizada!' : 'Loja cadastrada!');
+      // Ajusta as visitas já lançadas com o novo nome/oriente da Loja
+      if (editando) {
+        const txt = (x) => `${x.eh_potencia ? '' : `${(x.prefixo || 'ARLS').trim()} `}${x.nome}`;
+        const antigo = txt(editando), novo = txt(payload);
+        await supabase.from('visitantes_sessao').update({ nome_loja: novo, cidade: payload.oriente }).eq('loja_id', editando.id);
+        // visitas antigas sem vínculo, com o mesmo nome/oriente de antes: vinculam à Loja
+        await supabase.from('visitantes_sessao').update({ nome_loja: novo, cidade: payload.oriente, loja_id: editando.id })
+          .is('loja_id', null).eq('nome_loja', antigo).eq('cidade', editando.oriente);
+      }
+      showSuccess?.(editando ? 'Loja atualizada (e as visitas já lançadas também)!' : 'Loja cadastrada!');
       setModal(false);
       carregar();
     } catch (err) {
