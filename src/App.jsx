@@ -58,6 +58,8 @@ import RecursosPublicos from './components/recursospublicos/RecursosPublicos';
 import CreditosDebitos from './components/creditos-debitos/CreditosDebitos';
 import CadastroSessao from './components/CadastroSessao';
 import RegistroPresenca from './components/RegistroPresenca';
+import RecepcaoSessao from './components/RecepcaoSessao';
+import VisitaPublica from './components/VisitaPublica';
 import ListaSessoes from './components/ListaSessoes';
 import DashboardPresenca from './components/DashboardPresenca';
 import MinhaPresenca from './components/MinhaPresenca';
@@ -156,6 +158,14 @@ function App() {
   }
 
   // ========================================
+  // LINK PÚBLICO DE VISITANTES DA SESSÃO (sem login): /?visita=CODIGO
+  // ========================================
+  const codigoVisita = new URLSearchParams(window.location.search).get('visita');
+  if (codigoVisita) {
+    return <VisitaPublica token={codigoVisita} />;
+  }
+
+  // ========================================
   // ESTADOS
   // ========================================
   const [session, setSession] = useState(null);
@@ -214,6 +224,7 @@ function App() {
     'cadastro-sessao': '📋 Cadastro de Sessão',
     'lista-sessoes': '📊 Sessões Realizadas',
     'registro-presenca': '✅ Registro de Presença',
+    'recepcao-sessao': '📲 Recepção da Sessão',
     'comodatos': '♿ Controle de Comodatos',
     'recursos-publicos': '🏛️ Recursos Públicos',
     'altos-graus': '🔺 Altos Graus',
@@ -1879,6 +1890,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
                   {currentPage === 'cadastro-sessao' && '📋 Cadastro de Sessão'}
                   {currentPage === 'lista-sessoes' && '📊 Sessões Realizadas'}
                   {currentPage === 'registro-presenca' && '✅ Registro de Presença'}
+                  {currentPage === 'recepcao-sessao' && '📲 Recepção da Sessão'}
                   {currentPage === 'comodatos' && '♿ Controle de Comodatos'}
                   {currentPage === 'recursos-publicos' && '🏛️ Recursos Públicos'}
                   {currentPage === 'altos-graus' && '🔺 Altos Graus'}
@@ -2423,6 +2435,21 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
               setCurrentPage('registro-presenca');
             }}
             onNovaSessao={() => setCurrentPage('cadastro-sessao')}
+            onRecepcao={(sessaoId) => {
+              setSessaoIdAtual(sessaoId);
+              setCurrentPage('recepcao-sessao');
+            }}
+          />
+        )}
+
+        {/* RECEPÇÃO DA SESSÃO (tablet + link de visitantes) */}
+        {currentPage === 'recepcao-sessao' && (
+          <RecepcaoSessao
+            sessaoId={sessaoIdAtual}
+            onVoltar={() => {
+              setCurrentPage('lista-sessoes');
+              setSessaoIdAtual(null);
+            }}
           />
         )}
 
