@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import { gerarPresencaSessaoPDF } from '../utils/gerarPresencaSessaoPDF';
+import { normalizarCargo } from './administracao/cargosAdmin';
 
 const calcularIdade = (dataNascimento) => {
   if (!dataNascimento) return null;
@@ -166,7 +167,18 @@ export default function ModalVisualizarPresenca({ sessaoId, onFechar, onEditar }
           loja: l ? rotuloLoja(l) : v.nome_loja, potencia: l?.potencia || '', oriente: l?.oriente || v.cidade, autoridade: v.eh_autoridade };
       })
         .sort(ordem);
-      gerarPresencaSessaoPDF({ sessao, presentes, ausentes, visitantes: vis, elegiveis: presencas.length, dadosLoja: loja || {}, logo });
+      // Chanceler da gestão do ano da sessão (assinatura)
+      let chanceler = null;
+      try {
+        const anoSessao = String(sessao?.data_sessao || '').substring(0, 4);
+        const { data: cargos } = await supabase.from('corpo_administrativo').select('cargo, irmao_id, ano_exercicio').eq('ano_exercicio', anoSessao);
+        const ch = (cargos || []).find(c => normalizarCargo(c.cargo) === 'chanceler');
+        if (ch?.irmao_id) {
+          const { data: ir } = await supabase.from('irmaos').select('nome').eq('id', ch.irmao_id).maybeSingle();
+          if (ir?.nome) chanceler = { nome: ir.nome, cargo: ch.cargo };
+        }
+      } catch (e) { /* sem chanceler: assinatura em branco */ }
+      gerarPresencaSessaoPDF({ sessao, presentes, ausentes, visitantes: vis, elegiveis: presencas.length, chanceler, dadosLoja: loja || {}, logo });
     } catch (e) { console.error('Erro ao gerar PDF:', e); alert('Não foi possível gerar o PDF.'); }
     finally { setGerandoPdf(false); }
   };
