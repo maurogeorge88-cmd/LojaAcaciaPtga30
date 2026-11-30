@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
+import { gerarPresencaSessaoPDF } from '../utils/gerarPresencaSessaoPDF';
 
 const calcularIdade = (dataNascimento) => {
   if (!dataNascimento) return null;
@@ -45,7 +46,7 @@ export default function ModalVisualizarPresenca({ sessaoId, onFechar, onEditar }
 
       const { data: todosIrmaos } = await supabase
         .from('irmaos')
-        .select('id,nome,foto_url,data_nascimento,situacao,data_iniciacao,data_ingresso_loja,data_elevacao,data_exaltacao,mestre_instalado,data_instalacao,data_falecimento')
+        .select('id,nome,cim,foto_url,data_nascimento,situacao,data_iniciacao,data_ingresso_loja,data_elevacao,data_exaltacao,mestre_instalado,data_instalacao,data_falecimento')
         .eq('status', 'ativo').order('nome');
 
       const { data: registrosPresenca } = await supabase
@@ -121,6 +122,32 @@ export default function ModalVisualizarPresenca({ sessaoId, onFechar, onEditar }
     injust:   presencas.filter(p => !p.presente && !p.justificativa && p.irmaos?.situacao?.toLowerCase() !== 'licenciado').length,
   };
   const pct = est.total > 0 ? Math.round((est.pres / est.total) * 100) : 0;
+
+  const [gerandoPdf, setGerandoPdf] = useState(false);
+  const gerarPdf = async () => {
+    setGerandoPdf(true);
+    try {
+      const { data: loja } = await supabase.from('dados_loja').select('*').limit(1).maybeSingle();
+      let logo = null;
+      if (loja?.logo_url) {
+        try {
+          const rsp = await fetch(loja.logo_url); const blob = await rsp.blob();
+          logo = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(blob); });
+        } catch (e) { /* sem logo */ }
+      }
+      const ordem = (a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR');
+      const presentes = presencas.filter(p => p.presente).map(p => ({ nome: p.irmaos?.nome || '', cim: p.irmaos?.cim, grau: p.grau })).sort(ordem);
+      const ausentes = presencas.filter(p => !p.presente).map(p => ({
+        nome: p.irmaos?.nome || '',
+        situacao: p.irmaos?.situacao?.toLowerCase() === 'licenciado' ? 'Licenciado'
+          : p.justificativa ? `Justificada: ${p.justificativa}` : 'Sem justificativa',
+      })).sort(ordem);
+      const vis = visitantes.map(v => ({ nome: v.nome_visitante, cim: v.cim, grau: v.grau, loja: v.nome_loja, oriente: v.cidade, autoridade: v.eh_autoridade }))
+        .sort(ordem);
+      gerarPresencaSessaoPDF({ sessao, presentes, ausentes, visitantes: vis, elegiveis: presencas.length, dadosLoja: loja || {}, logo });
+    } catch (e) { console.error('Erro ao gerar PDF:', e); alert('Não foi possível gerar o PDF.'); }
+    finally { setGerandoPdf(false); }
+  };
 
   const sInput = { background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '0.4rem 0.6rem', fontSize: '0.82rem', flex: 1 };
 
@@ -292,6 +319,12 @@ export default function ModalVisualizarPresenca({ sessaoId, onFechar, onEditar }
             </div>
           </div>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button
+              onClick={gerarPdf} disabled={gerandoPdf || !sessao}
+              style={{ padding: '0.5rem 1.1rem', background: '#2563eb', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: '700', cursor: gerandoPdf ? 'wait' : 'pointer', fontSize: '0.875rem' }}
+            >
+              {gerandoPdf ? 'Gerando…' : '📄 Gerar PDF'}
+            </button>
             <button
               onClick={() => { onFechar(); if (onEditar) onEditar(sessaoId); }}
               style={{ padding: '0.5rem 1.1rem', background: '#10b981', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: '700', cursor: 'pointer', fontSize: '0.875rem' }}
