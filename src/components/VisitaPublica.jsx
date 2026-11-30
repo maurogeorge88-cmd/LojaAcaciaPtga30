@@ -9,6 +9,8 @@ import { supabase } from '../supabaseClient';
 
 const fmtData = (d) => (d ? String(d).substring(0, 10).split('-').reverse().join('/') : '');
 const OUTRA = '__outra__';
+const NOVO_NOME = '__novo_nome__';
+const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
 
 const C = { fundo: '#0f172a', card: '#1e293b', borda: '#334155', texto: '#f1f5f9', suave: '#94a3b8', ouro: '#d4a017', azul: '#3b82f6', ok: '#10b981', erro: '#ef4444' };
 const inp = { width: '100%', boxSizing: 'border-box', padding: '0.6rem 0.75rem', fontSize: '0.95rem', borderRadius: 9, border: `1px solid ${C.borda}`, background: '#0b1220', color: C.texto, outline: 'none' };
@@ -21,6 +23,8 @@ export default function VisitaPublica({ token }) {
   const [lojaSel, setLojaSel] = useState('');
   const [lojaTxt, setLojaTxt] = useState('');
   const [oriente, setOriente] = useState('');
+  const [irmaosLoja, setIrmaosLoja] = useState([]);
+  const [nomeSel, setNomeSel] = useState('');
   const [site, setSite] = useState('');                // isca anti-robô (fica oculta)
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -35,18 +39,29 @@ export default function VisitaPublica({ token }) {
     })();
   }, [token]);
 
-  const escolherLoja = (id) => {
-    setLojaSel(id);
+  const escolherLoja = async (id) => {
+    setLojaSel(id); setNomeSel(''); setNome(''); setIrmaosLoja([]);
     const l = info?.lojas?.find(x => String(x.id) === String(id));
     if (l) setOriente(l.oriente || '');
+    if (id && id !== OUTRA) {
+      const { data } = await supabase.rpc('visita_publica_irmaos', { p_token: token, p_loja_id: String(id) });
+      setIrmaosLoja(Array.isArray(data) ? data : []);
+    }
   };
+  // com a Loja escolhida e lista disponível, o nome vem da lista (ou "Meu nome não está na lista")
+  const usaLista = lojaSel && lojaSel !== OUTRA && irmaosLoja.length > 0;
+  const digitando = !usaLista || nomeSel === NOVO_NOME;
 
   const enviar = async (e) => {
     e.preventDefault();
     setErro('');
-    const n = nome.trim().replace(/\s+/g, ' ');
-    if (n.length < 5 || !n.includes(' ')) { setErro('Informe o nome completo.'); return; }
     if (!lojaSel) { setErro('Selecione a sua Loja.'); return; }
+    if (usaLista && !nomeSel) { setErro('Escolha o seu nome na lista.'); return; }
+    let n = (usaLista && nomeSel !== NOVO_NOME ? nomeSel : nome).trim().replace(/\s+/g, ' ');
+    if (n.length < 5 || !n.includes(' ')) { setErro('Informe o nome completo.'); return; }
+    // se o nome digitado é igual a um da lista (sem acento/maiúscula), usa o da lista
+    const igual = irmaosLoja.find(x => norm(x) === norm(n));
+    if (igual) n = igual;
     if (lojaSel === OUTRA && lojaTxt.trim().length < 3) { setErro('Informe o nome da sua Loja.'); return; }
     if (oriente.trim().length < 2) { setErro('Informe o oriente.'); return; }
     setEnviando(true);
@@ -63,7 +78,7 @@ export default function VisitaPublica({ token }) {
     setEstado('enviado');
   };
 
-  const novoCadastro = () => { setNome(''); setLojaSel(''); setLojaTxt(''); setOriente(''); setErro(''); setEstado('form'); };
+  const novoCadastro = () => { setNome(''); setNomeSel(''); setIrmaosLoja([]); setLojaSel(''); setLojaTxt(''); setOriente(''); setErro(''); setEstado('form'); };
 
   const moldura = (children) => (
     <div style={{ minHeight: '100vh', background: C.fundo, color: C.texto, display: 'flex', justifyContent: 'center', padding: '0.7rem 0.8rem', fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif' }}>
@@ -113,10 +128,7 @@ export default function VisitaPublica({ token }) {
 
   return moldura(
     <form onSubmit={enviar} autoComplete="off">
-      <label style={{ ...lab, marginTop: 0 }}>Nome completo *</label>
-      <input style={inp} value={nome} onChange={e => setNome(e.target.value)} placeholder="Nome e sobrenome" maxLength={120} autoCapitalize="words" />
-
-      <label style={lab}>Sua Loja *</label>
+      <label style={{ ...lab, marginTop: 0 }}>Sua Loja *</label>
       <select style={inp} value={lojaSel} onChange={e => escolherLoja(e.target.value)}>
         <option value="">Selecione…</option>
         {(info?.lojas || []).map(l => <option key={l.id} value={l.id}>{l.rotulo} – {l.oriente}</option>)}
@@ -128,6 +140,18 @@ export default function VisitaPublica({ token }) {
 
       <label style={lab}>Oriente *</label>
       <input style={inp} value={oriente} onChange={e => setOriente(e.target.value)} placeholder="Ex.: Cuiabá-MT" maxLength={80} />
+
+      <label style={lab}>Seu nome *</label>
+      {usaLista && (
+        <select style={inp} value={nomeSel} onChange={e => { setNomeSel(e.target.value); setNome(''); }}>
+          <option value="">Escolha o seu nome…</option>
+          {irmaosLoja.map(n => <option key={n} value={n}>{n}</option>)}
+          <option value={NOVO_NOME}>Meu nome não está na lista</option>
+        </select>
+      )}
+      {digitando && (
+        <input style={{ ...inp, marginTop: usaLista ? 8 : 0 }} value={nome} onChange={e => setNome(e.target.value)} placeholder="Nome completo" maxLength={120} autoCapitalize="words" disabled={!lojaSel} />
+      )}
 
       {/* isca anti-robô: pessoas não veem nem preenchem */}
       <input tabIndex={-1} autoComplete="off" value={site} onChange={e => setSite(e.target.value)} aria-hidden="true"
