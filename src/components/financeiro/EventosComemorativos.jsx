@@ -2074,7 +2074,7 @@ export default function EventosComemorativos({ showSuccess, showError, podeEdita
             return (
               <div key={ev.id} style={{ ...card, borderLeft: `4px solid ${encerrado ? '#10b981' : '#f59e0b'}`, cursor: 'pointer', transition: 'border-color 0.15s' }}
                 onClick={() => setEventoAtivo(ev)}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', background: 'rgba(56,189,248,0.16)', border: '1px solid rgba(56,189,248,0.4)', borderRadius: 'var(--radius-md)', padding: '0.6rem 0.8rem' }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.3rem' }}>
                       <span style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--color-text)' }}>{ev.nome}</span>
