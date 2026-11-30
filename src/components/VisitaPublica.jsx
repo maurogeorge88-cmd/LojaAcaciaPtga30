@@ -69,12 +69,23 @@ export default function VisitaPublica({ token }) {
     <div style={{ minHeight: '100vh', background: C.fundo, color: C.texto, display: 'flex', justifyContent: 'center', padding: '1.25rem 1rem', fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif' }}>
       <div style={{ width: '100%', maxWidth: 520 }}>
         <div style={{ textAlign: 'center', marginBottom: '1.1rem' }}>
+          {info?.loja_logo && <img src={info.loja_logo} alt="Logo da Loja" style={{ maxHeight: 96, maxWidth: '60%', objectFit: 'contain', marginBottom: 8 }} />}
           <div style={{ fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.12em', color: C.ouro }}>A∴R∴L∴S∴ ACÁCIA DE PARANATINGA Nº 30</div>
-          <h1 style={{ margin: '0.35rem 0 0', fontSize: '1.45rem', fontWeight: 800 }}>Cadastro de Visitante</h1>
-          {info?.data_sessao && <div style={{ marginTop: 4, color: C.suave, fontSize: '0.95rem' }}>Sessão de {fmtData(info.data_sessao)}</div>}
+          {info?.loja_fundacao && <div style={{ marginTop: 3, color: C.suave, fontSize: '0.8rem' }}>Fundada em {fmtData(info.loja_fundacao)}</div>}
+          <div style={{ color: C.suave, fontSize: '0.78rem' }}>Jurisdicionada à Grande Loja Maçônica do Estado de Mato Grosso</div>
+          <h1 style={{ margin: '0.8rem 0 0', fontSize: '1.45rem', fontWeight: 800 }}>Cadastro de Visitante</h1>
+          {info?.data_sessao && (
+            <div style={{ marginTop: 4, color: C.texto, fontSize: '0.98rem', fontWeight: 600 }}>
+              Sessão de {fmtData(info.data_sessao)}{info?.grau ? ` • ${info.grau}` : ''}
+            </div>
+          )}
+          {info?.observacoes && (
+            <div style={{ marginTop: 8, padding: '0.6rem 0.8rem', background: C.card, border: `1px solid ${C.borda}`, borderRadius: 10, color: C.suave, fontSize: '0.88rem', lineHeight: 1.4, whiteSpace: 'pre-line' }}>{info.observacoes}</div>
+          )}
         </div>
         <div style={{ background: C.card, border: `1px solid ${C.borda}`, borderTop: `3px solid ${C.ouro}`, borderRadius: 14, padding: '1.1rem 1.1rem 1.3rem' }}>{children}</div>
         <p style={{ textAlign: 'center', color: C.suave, fontSize: '0.75rem', marginTop: '1rem' }}>Seu cadastro será conferido na recepção da Loja.</p>
+        {estado !== 'invalido' && <p style={{ textAlign: 'center', color: C.ouro, fontSize: '0.95rem', fontWeight: 700, marginTop: '0.6rem' }}>Sua presença, Irmão, é muito importante e irá abrilhantar a nossa sessão! 🙏</p>}
       </div>
     </div>
   );
