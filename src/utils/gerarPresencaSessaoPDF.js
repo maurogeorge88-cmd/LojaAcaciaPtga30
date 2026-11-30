@@ -209,11 +209,9 @@ export const gerarPresencaSessaoPDF = ({ sessao, presentes = [], ausentes = [], 
 
   // ── Rodapé ──
   const n = doc.getNumberOfPages();
-  const hoje = new Date().toLocaleDateString('pt-BR');
   for (let i = 1; i <= n; i++) {
     doc.setPage(i);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...CINZA);
-    doc.text(`Emitido em ${hoje}`, M, H - 8);
     doc.text(`Página ${i} de ${n}`, W - M, H - 8, { align: 'right' });
   }
   doc.save(`presenca-sessao-${dataIso || 'sessao'}.pdf`);
