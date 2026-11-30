@@ -2,6 +2,7 @@
 // VERSÃO FINAL - USA TABELAS ANTIGAS: esposas, pais, filhos
 // Data: 27/11/2025 - CONFIRME QUE ESTE COMENTÁRIO ESTÁ NO ARQUIVO!
 // ===================================================================
+import AssinaturaIrmao from './AssinaturaIrmao';
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../supabaseClient';
 import VidaMaconica from '../vida-maconica/VidaMaconica';
@@ -1211,6 +1212,10 @@ const CadastrarIrmao = ({ irmaos, irmaoParaEditar, onUpdate, showSuccess, showEr
                 )}
               </div>
             </div>
+
+            {modoEdicao && irmaoEditando?.id && (
+              <AssinaturaIrmao irmaoId={irmaoEditando.id} showSuccess={showSuccess} showError={showError} />
+            )}
           </div>
         )}
 
