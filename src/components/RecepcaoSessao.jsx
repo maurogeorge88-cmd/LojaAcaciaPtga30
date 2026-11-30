@@ -281,6 +281,12 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
       {/* Quadro da sessão: números à esquerda, QR de presença à direita */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.9em', alignItems: 'stretch' }}>
         <div style={{ flex: '1 1 24em', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.7em' }}>
+          {(sessao?.graus_sessao?.nome || sessao?.data_sessao) && (
+            <div style={{ background: '#1e3a8a', border: '1px solid #3b82f6', borderRadius: '0.9em', padding: '0.5em 0.9em', textAlign: 'center', fontWeight: 800, fontSize: '1.15em', color: '#fff' }}>
+              {sessao?.graus_sessao?.nome || 'Sessão'}{sessao?.data_sessao ? ` • ${fmtData(sessao.data_sessao)}` : ''}
+              {sessao?.observacoes && <div style={{ fontSize: '0.65em', fontWeight: 600, opacity: 0.9, marginTop: '0.2em' }}>{sessao.observacoes}</div>}
+            </div>
+          )}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.6em' }}>
             {cartaoStat('Elegíveis', nElegiveis, '#3b82f6', 'irmãos aptos à sessão')}
             {cartaoStat('Presentes', nPresentes, '#10b981', 'presença confirmada')}
