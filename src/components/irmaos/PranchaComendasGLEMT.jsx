@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '../../supabaseClient';
 import { ordenarComendas } from '../../utils/ordemComendas';
 import {
-  CORPO_PADRAO_COMENDAS, buscarAssinantes, gerarPranchaComendasDocx, gerarPranchaComendasPDF,
+  CORPO_PADRAO_COMENDAS, buscarAssinantes, anexarAssinaturas, gerarPranchaComendasDocx, gerarPranchaComendasPDF,
 } from '../../utils/gerarPranchaComendas';
 
 const fmtD = (d) => (d ? String(d).substring(0, 10).split('-').reverse().join('/') : '');
@@ -18,6 +18,7 @@ export default function PranchaComendasGLEMT({ comendas, elegiveisPorComenda, ir
   const [pranchas, setPranchas] = useState([]);
   const [salvas, setSalvas] = useState([]);
   const [semTabela, setSemTabela] = useState(false);
+  const [comAssinaturas, setComAssinaturas] = useState(true);
   const [form, setForm] = useState(FORM_VAZIO);
   const [editandoId, setEditandoId] = useState(null);
   const [selec, setSelec] = useState(new Set());
@@ -108,7 +109,8 @@ export default function PranchaComendasGLEMT({ comendas, elegiveisPorComenda, ir
     try {
       const reg = registro || await salvar();
       if (!reg) return;
-      const assinantes = await buscarAssinantes();
+      let assinantes = await buscarAssinantes();
+      if (formato === 'pdf' && comAssinaturas) assinantes = await anexarAssinaturas(assinantes);
       if (formato === 'pdf') await gerarPranchaComendasPDF({ registro: reg, dadosLoja: dadosLoja || {}, assinantes });
       else await gerarPranchaComendasDocx({ registro: reg, dadosLoja: dadosLoja || {}, assinantes });
       showSuccess(`Prancha gerada em ${formato === 'pdf' ? 'PDF' : 'Word'}!`);
@@ -235,7 +237,10 @@ export default function PranchaComendasGLEMT({ comendas, elegiveisPorComenda, ir
           })}
         </div>
 
-        <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end', flexWrap: 'wrap', marginTop: '1rem' }}>
+        <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', marginTop: '1rem' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', color: 'var(--color-text)', cursor: 'pointer' }}>
+            <input type="checkbox" checked={comAssinaturas} onChange={e => setComAssinaturas(e.target.checked)} /> ✍️ Incluir assinaturas (PDF)
+          </label>
           <button disabled={!!ocupado} onClick={async () => { setOcupado('salvar'); const r = await salvar(); setOcupado(''); if (r) showSuccess('Prancha salva.'); }}
             style={{ padding: '0.55rem 1.1rem', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', fontWeight: 700, cursor: ocupado ? 'not-allowed' : 'pointer' }}>
             {ocupado === 'salvar' ? '⏳ Salvando...' : '💾 Salvar'}
