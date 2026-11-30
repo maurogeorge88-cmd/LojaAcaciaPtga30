@@ -151,7 +151,20 @@ export default function ModalVisualizarPresenca({ sessaoId, onFechar, onEditar }
         const mesmos = cadastro.filter(c => norm(c.nome) === n);
         return mesmos.find(c => v.loja_id && String(c.loja_id) === String(v.loja_id)) || (mesmos.length === 1 ? mesmos[0] : null);
       };
-      const vis = visitantes.map(v => { const c = achar(v); return { nome: v.nome_visitante, cim: v.cim || c?.cim, grau: v.grau || c?.grau, loja: v.nome_loja, oriente: v.cidade, autoridade: v.eh_autoridade }; })
+      // Loja/Potência/Oriente: sempre do cadastro de Lojas Maçônicas (padroniza o que foi digitado nas visitas)
+      let cadLojas = [];
+      try { const { data: cl } = await supabase.from('lojas_visitantes').select('id, prefixo, nome, oriente, potencia, eh_potencia'); cadLojas = cl || []; } catch (e) { /* sem cadastro */ }
+      const rotuloLoja = (l) => (l.eh_potencia ? l.nome : `${(l.prefixo || 'ARLS').trim()} ${l.nome}`.trim());
+      const lojaDaVisita = (v) => {
+        if (v.loja_id) { const l = cadLojas.find(x => String(x.id) === String(v.loja_id)); if (l) return l; }
+        const txt = norm(v.nome_loja);
+        return cadLojas.filter(l => !l.eh_potencia && txt.includes(norm(rotuloLoja(l)))).sort((a, b) => rotuloLoja(b).length - rotuloLoja(a).length)[0] || null;
+      };
+      const vis = visitantes.map(v => {
+        const c = achar(v); const l = lojaDaVisita(v);
+        return { nome: v.nome_visitante, cim: v.cim || c?.cim, grau: v.grau || c?.grau,
+          loja: l ? rotuloLoja(l) : v.nome_loja, potencia: l?.potencia || '', oriente: l?.oriente || v.cidade, autoridade: v.eh_autoridade };
+      })
         .sort(ordem);
       gerarPresencaSessaoPDF({ sessao, presentes, ausentes, visitantes: vis, elegiveis: presencas.length, dadosLoja: loja || {}, logo });
     } catch (e) { console.error('Erro ao gerar PDF:', e); alert('Não foi possível gerar o PDF.'); }
