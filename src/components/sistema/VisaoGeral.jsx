@@ -132,7 +132,13 @@ export default function VisaoGeral({ showError }) {
           qTudo(() => supabase.from('sessoes_presenca').select('id, data_sessao').gte('data_sessao', de).lte('data_sessao', ate).order('id')),
         ]);
         if (!vivo) return;
-        setD({ balaustres, lancAteInicio, lancAno, agapes, despesasAgape, rateioAgape, pranchas, editais, loja, categorias, lancTronco, arcoReal, visitas, visitantes, comendas, eventos, projetos, custosProj, receitasProj, ajudas, familias, comodatos, sessoesPres });
+        // Despesas lançadas direto nos eventos entram no custo do Ágape/Festa
+        let despesasAgapeTodas = despesasAgape;
+        try {
+          const { data: dd } = await supabase.from('evento_despesas_diretas').select('valor, evento_id');
+          despesasAgapeTodas = [...(despesasAgape || []), ...(dd || []).map(x => ({ valor: x.valor, tipo: 'despesa', evento_comemorativo_id: x.evento_id, origem_tipo: 'Direta' }))];
+        } catch (e) { /* sem a tabela: segue só com as despesas das Finanças */ }
+        setD({ balaustres, lancAteInicio, lancAno, agapes, despesasAgape: despesasAgapeTodas, rateioAgape, pranchas, editais, loja, categorias, lancTronco, arcoReal, visitas, visitantes, comendas, eventos, projetos, custosProj, receitasProj, ajudas, familias, comodatos, sessoesPres });
       } catch (e) {
         showError?.('Erro ao carregar a visão geral: ' + e.message);
         if (vivo) setD(null);
