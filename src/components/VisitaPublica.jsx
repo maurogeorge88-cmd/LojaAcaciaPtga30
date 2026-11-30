@@ -11,8 +11,8 @@ const fmtData = (d) => (d ? String(d).substring(0, 10).split('-').reverse().join
 const OUTRA = '__outra__';
 
 const C = { fundo: '#0f172a', card: '#1e293b', borda: '#334155', texto: '#f1f5f9', suave: '#94a3b8', ouro: '#d4a017', azul: '#3b82f6', ok: '#10b981', erro: '#ef4444' };
-const inp = { width: '100%', boxSizing: 'border-box', padding: '0.85rem 0.9rem', fontSize: '1.05rem', borderRadius: 10, border: `1px solid ${C.borda}`, background: '#0b1220', color: C.texto, outline: 'none' };
-const lab = { display: 'block', fontSize: '0.78rem', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: C.suave, margin: '1rem 0 0.35rem' };
+const inp = { width: '100%', boxSizing: 'border-box', padding: '0.6rem 0.75rem', fontSize: '0.95rem', borderRadius: 9, border: `1px solid ${C.borda}`, background: '#0b1220', color: C.texto, outline: 'none' };
+const lab = { display: 'block', fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: C.suave, margin: '0.65rem 0 0.25rem' };
 
 export default function VisitaPublica({ token }) {
   const [estado, setEstado] = useState('carregando');   // carregando | invalido | form | enviado
@@ -66,26 +66,23 @@ export default function VisitaPublica({ token }) {
   const novoCadastro = () => { setNome(''); setLojaSel(''); setLojaTxt(''); setOriente(''); setErro(''); setEstado('form'); };
 
   const moldura = (children) => (
-    <div style={{ minHeight: '100vh', background: C.fundo, color: C.texto, display: 'flex', justifyContent: 'center', padding: '1.25rem 1rem', fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: C.fundo, color: C.texto, display: 'flex', justifyContent: 'center', padding: '0.7rem 0.8rem', fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif' }}>
       <div style={{ width: '100%', maxWidth: 520 }}>
-        <div style={{ textAlign: 'center', marginBottom: '1.1rem' }}>
-          {info?.loja_logo && <img src={info.loja_logo} alt="Logo da Loja" style={{ display: 'block', margin: '0 auto 8px', maxHeight: 96, maxWidth: '60%', objectFit: 'contain' }} />}
+        <div style={{ textAlign: 'center', marginBottom: '0.6rem' }}>
+          {info?.loja_logo && <img src={info.loja_logo} alt="Logo da Loja" style={{ display: 'block', margin: '0 auto 4px', maxHeight: 64, maxWidth: '40%', objectFit: 'contain' }} />}
           <div style={{ fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.12em', color: C.ouro }}>A∴R∴L∴S∴ ACÁCIA DE PARANATINGA Nº 30</div>
-          {info?.loja_fundacao && <div style={{ marginTop: 3, color: C.suave, fontSize: '0.8rem' }}>Fundada em {fmtData(info.loja_fundacao)}</div>}
-          <div style={{ color: C.suave, fontSize: '0.78rem' }}>Jurisdicionada à Grande Loja Maçônica do Estado de Mato Grosso</div>
-          <h1 style={{ margin: '0.8rem 0 0', fontSize: '1.45rem', fontWeight: 800 }}>Cadastro de Visitante</h1>
-          {info?.data_sessao && (
-            <div style={{ marginTop: 4, color: C.texto, fontSize: '0.98rem', fontWeight: 600 }}>
-              Sessão de {fmtData(info.data_sessao)}{info?.grau ? ` • ${info.grau}` : ''}
-            </div>
-          )}
+          {info?.loja_fundacao && <div style={{ marginTop: 2, color: C.suave, fontSize: '0.74rem' }}>Fundada em {fmtData(info.loja_fundacao)}</div>}
+          <div style={{ color: C.suave, fontSize: '0.7rem' }}>Jurisdicionada à Grande Loja Maçônica do Estado de Mato Grosso</div>
+          <h1 style={{ margin: '0.5rem 0 0', fontSize: '1.3rem', fontWeight: 800 }}>Cadastro de Visitante</h1>
+          {info?.data_sessao && <div style={{ marginTop: 2, color: C.texto, fontSize: '0.95rem', fontWeight: 700 }}>Sessão {fmtData(info.data_sessao)}</div>}
+          {info?.grau && <div style={{ color: C.texto, fontSize: '0.95rem', fontWeight: 700 }}>{info.grau}</div>}
           {info?.observacoes && (
-            <div style={{ marginTop: 8, padding: '0.6rem 0.8rem', background: C.card, border: `1px solid ${C.borda}`, borderRadius: 10, color: C.suave, fontSize: '0.88rem', lineHeight: 1.4, whiteSpace: 'pre-line' }}>{info.observacoes}</div>
+            <div style={{ marginTop: 8, padding: '0.5rem 0.7rem', background: '#1e3a8a', border: '1px solid #3b82f6', borderRadius: 10, color: '#fff', fontSize: '0.85rem', fontWeight: 600, lineHeight: 1.35, whiteSpace: 'pre-line' }}>{info.observacoes}</div>
           )}
         </div>
-        <div style={{ background: C.card, border: `1px solid ${C.borda}`, borderTop: `3px solid ${C.ouro}`, borderRadius: 14, padding: '1.1rem 1.1rem 1.3rem' }}>{children}</div>
-        <p style={{ textAlign: 'center', color: C.suave, fontSize: '0.75rem', marginTop: '1rem' }}>Seu cadastro será conferido na recepção da Loja.</p>
-        {estado !== 'invalido' && <p style={{ textAlign: 'center', color: C.ouro, fontSize: '0.95rem', fontWeight: 700, marginTop: '0.6rem' }}>Sua presença, Irmão, é muito importante e irá abrilhantar a nossa sessão! 🙏</p>}
+        <div style={{ background: C.card, border: `1px solid ${C.borda}`, borderTop: `3px solid ${C.ouro}`, borderRadius: 14, padding: '0.7rem 0.9rem 0.9rem' }}>{children}</div>
+        <p style={{ textAlign: 'center', color: C.suave, fontSize: '0.7rem', marginTop: '0.5rem', marginBottom: 0 }}>Seu cadastro será conferido na recepção da Loja.</p>
+        {estado !== 'invalido' && <p style={{ textAlign: 'center', color: C.ouro, fontSize: '0.85rem', fontWeight: 700, marginTop: '0.3rem' }}>Sua presença, Irmão, é muito importante e irá abrilhantar a nossa sessão! 🙏</p>}
       </div>
     </div>
   );
@@ -139,7 +136,7 @@ export default function VisitaPublica({ token }) {
       {erro && <div style={{ marginTop: 14, padding: '0.7rem 0.85rem', borderRadius: 10, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.4)', color: '#fca5a5', fontSize: '0.92rem', fontWeight: 600 }}>{erro}</div>}
 
       <button type="submit" disabled={enviando}
-        style={{ marginTop: 18, width: '100%', padding: '1rem', borderRadius: 12, border: 'none', background: enviando ? C.borda : C.azul, color: '#fff', fontSize: '1.1rem', fontWeight: 800, cursor: enviando ? 'wait' : 'pointer' }}>
+        style={{ marginTop: 12, width: '100%', padding: '0.75rem', borderRadius: 11, border: 'none', background: enviando ? C.borda : C.azul, color: '#fff', fontSize: '1rem', fontWeight: 800, cursor: enviando ? 'wait' : 'pointer' }}>
         {enviando ? 'Enviando…' : 'Enviar cadastro'}
       </button>
     </form>
