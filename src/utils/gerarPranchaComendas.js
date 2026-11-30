@@ -222,13 +222,35 @@ export const gerarPranchaComendasPDF = async ({ registro: r, dadosLoja = {}, ass
   doc.text(pdfTexto(TITULO_PADRAO_COMENDAS), W / 2, y, { align: 'center' }); y += 11;
   doc.setFontSize(11.5); doc.setTextColor(...TEXTO);
 
+  // Justificação manual: distribui o espaço extra entre as palavras (todas as linhas, exceto a última do parágrafo)
+  const linhaJustificada = (linha, x, larguraLinha) => {
+    const palavras = linha.split(' ').filter(Boolean);
+    if (palavras.length < 2) { doc.text(linha, x, y); return; }
+    const soma = palavras.reduce((t, w) => t + doc.getTextWidth(w), 0);
+    const espaco = (larguraLinha - soma) / (palavras.length - 1);
+    let cx = x;
+    palavras.forEach(w => { doc.text(w, cx, y); cx += doc.getTextWidth(w) + espaco; });
+  };
   const paragrafo = (texto, recuo = true) => {
-    const ls = doc.splitTextToSize(pdfTexto(String(texto).replace(/\*/g, '')), larg - (recuo ? 12 : 0));
-    ls.forEach((linha, i) => {
+    doc.setFont('times', 'normal'); doc.setFontSize(11.5);   // mede com a mesma fonte usada para escrever
+    const txt = pdfTexto(String(texto).replace(/\*/g, ''));
+    const larg1 = larg - (recuo ? 12 : 0);
+    // 1ª linha com recuo; demais com a largura total
+    const ls = [];
+    let resto = txt;
+    let primeira = true;
+    while (resto.length) {
+      const lim = primeira ? larg1 : larg;
+      const [l0, ...outras] = doc.splitTextToSize(resto, lim);
+      ls.push({ l: l0, lim });
+      resto = outras.join(' ').trim();
+      primeira = false;
+    }
+    ls.forEach(({ l, lim }, i) => {
       garantir(6);
       const ultima = i === ls.length - 1;
-      doc.setFont('times', 'normal');
-      doc.text(linha, M + (recuo && i === 0 ? 12 : 0), y, !ultima ? { maxWidth: larg - (recuo && i === 0 ? 12 : 0), align: 'justify' } : undefined);
+      const x = M + (recuo && i === 0 ? 12 : 0);
+      if (ultima) doc.text(l, x, y); else linhaJustificada(l, x, lim);
       y += 5.2;
     });
     y += 2;
