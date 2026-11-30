@@ -123,7 +123,6 @@ const ModalEvento = ({ aberto, onFechar, onSalvar, eventoEdit }) => {
     if (!form.ano) { setErro('Informe o ano.'); return; }
     const cp = (form.custeio_percentual_irmao === '' || form.custeio_percentual_irmao == null) ? null : parseFloat(form.custeio_percentual_irmao);
     if (cp !== null && (isNaN(cp) || cp <= 0 || cp >= 100)) { setErro('O % do custeio deve ficar entre 0,01 e 99,99 (ou em branco para ratear normalmente).'); return; }
-    if (ehIrmao && form.somente_contribuicao && !(parseFloat(form.contribuicao_valor) > 0)) { setErro('Informe o valor da contribuição para quem não paga a cota.'); return; }
     setSalvando(true); setErro('');
     try { await onSalvar(form); }
     catch (e) { setErro(e.message); }
@@ -341,6 +340,7 @@ const ModalParticipante = ({ aberto, onFechar, onSalvar, partEdit, irmaos, event
     if (ehIrmao && !form.irmao_id) { setErro('Selecione um irmão.'); return; }
     if (form.tipo === 'externo' && !form.nome_externo.trim()) { setErro('Informe o nome do convidado externo.'); return; }
     if (form.percentual_proprio !== '' && (isNaN(parseFloat(form.percentual_proprio)) || parseFloat(form.percentual_proprio) < 0 || parseFloat(form.percentual_proprio) > 100)) { setErro('O % a pagar deve ficar entre 0 e 100.'); return; }
+    if (ehIrmao && form.somente_contribuicao && !(parseFloat(form.contribuicao_valor) > 0)) { setErro('Informe o valor da contribuição para quem não paga a cota.'); return; }
     if (form.contribuicao_valor !== '' && (isNaN(parseFloat(form.contribuicao_valor)) || parseFloat(form.contribuicao_valor) < 0)) { setErro('A contribuição deve ser um valor maior ou igual a zero.'); return; }
     setSalvando(true); setErro('');
     try { await onSalvar({ ...form, cotas: cotaCalc }); }
