@@ -142,7 +142,16 @@ export default function ModalVisualizarPresenca({ sessaoId, onFechar, onEditar }
         situacao: p.irmaos?.situacao?.toLowerCase() === 'licenciado' ? 'Licenciado'
           : p.justificativa ? `Justificada: ${p.justificativa}` : 'Sem justificativa',
       })).sort(ordem);
-      const vis = visitantes.map(v => ({ nome: v.nome_visitante, cim: v.cim, grau: v.grau, loja: v.nome_loja, oriente: v.cidade, autoridade: v.eh_autoridade }))
+      // CIM/Grau: o que foi gravado na visita; senão, o do cadastro do irmão na Loja (Lojas Maçônicas)
+      let cadastro = [];
+      try { const { data: ci } = await supabase.from('irmaos_lojas').select('nome, loja_id, cim, grau'); cadastro = ci || []; } catch (e) { /* sem cadastro */ }
+      const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const achar = (v) => {
+        const n = norm(v.nome_visitante);
+        const mesmos = cadastro.filter(c => norm(c.nome) === n);
+        return mesmos.find(c => v.loja_id && String(c.loja_id) === String(v.loja_id)) || (mesmos.length === 1 ? mesmos[0] : null);
+      };
+      const vis = visitantes.map(v => { const c = achar(v); return { nome: v.nome_visitante, cim: v.cim || c?.cim, grau: v.grau || c?.grau, loja: v.nome_loja, oriente: v.cidade, autoridade: v.eh_autoridade }; })
         .sort(ordem);
       gerarPresencaSessaoPDF({ sessao, presentes, ausentes, visitantes: vis, elegiveis: presencas.length, dadosLoja: loja || {}, logo });
     } catch (e) { console.error('Erro ao gerar PDF:', e); alert('Não foi possível gerar o PDF.'); }
