@@ -863,7 +863,7 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
   const carregar = useCallback(async () => {
     setCarregando(true);
     const [{ data: desp }, { data: parts }, { data: ev }] = await Promise.all([
-      supabase.from('lancamentos_loja').select('id,descricao,valor,data_pagamento,data_vencimento,status,tipo_pagamento,tipo').eq('evento_comemorativo_id', evento.id).eq('origem_tipo', 'Loja').order('data_vencimento'),
+      supabase.from('lancamentos_loja').select('id,descricao,valor,data_pagamento,data_vencimento,status,tipo_pagamento,tipo,origem_tipo,origem_irmao_id,irmaos(nome)').eq('evento_comemorativo_id', evento.id).or('origem_tipo.eq.Loja,and(origem_tipo.eq.Irmao,tipo.eq.despesa)').order('data_vencimento'),
       supabase.from('evento_rateio_participantes').select('*, irmaos(nome)').eq('evento_id', evento.id).order('criado_em'),
       supabase.from('eventos_comemorativos_fin').select('*').eq('id', evento.id).single(),
     ]);
@@ -878,7 +878,8 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
       .from('lancamentos_loja')
       .select('id,origem_irmao_id,valor,status,descricao,tipo')
       .eq('evento_comemorativo_id', evento.id)
-      .eq('origem_tipo', 'Irmao');
+      .eq('origem_tipo', 'Irmao')
+      .neq('tipo', 'despesa');
     setLancCotas(cotasExist || []);
     const idsComLanc = new Set((cotasExist || []).map(l => l.origem_irmao_id).filter(Boolean));
     const totalParticIrmaos = partsArr.filter(p => p.irmao_id && !semCobranca(p)).length;
@@ -942,6 +943,7 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
       .select('origem_irmao_id')
       .eq('evento_comemorativo_id', evento.id)
       .eq('origem_tipo', 'Irmao')
+      .neq('tipo', 'despesa')
       .eq('status', 'pendente');
 
     const jaLancados = {};
@@ -1016,7 +1018,8 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
       .from('lancamentos_loja')
       .select('id,origem_irmao_id,valor,status,descricao,tipo')
       .eq('evento_comemorativo_id', evento.id)
-      .eq('origem_tipo', 'Irmao');
+      .eq('origem_tipo', 'Irmao')
+      .neq('tipo', 'despesa');
     setLancCotas(data || []);
     setRecalcSel({});
     setModalRecalc(true);
@@ -1372,7 +1375,7 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
                 💸 Despesas Vinculadas ({despesas.length})
               </h3>
               <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                Vincule despesas via FinançasLoja → campo "Evento Comemorativo"
+                Vincule despesas via FinançasLoja → campo "Evento Comemorativo" (inclusive as pagas por irmão)
               </span>
             </div>
             {despesas.length === 0 ? (
@@ -1393,11 +1396,18 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
                     {despesas.map((d, i) => (
                       <tr key={d.id} style={{ borderBottom: '1px solid var(--color-border)', background: i % 2 === 0 ? 'transparent' : 'var(--color-surface-2)' }}>
                         <td style={{ padding: '0.55rem 0.75rem', color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>{fmtD(d.data_vencimento)}</td>
-                        <td style={{ padding: '0.55rem 0.75rem', fontWeight: 600, color: 'var(--color-text)' }}>{d.descricao}</td>
+                        <td style={{ padding: '0.55rem 0.75rem', fontWeight: 600, color: 'var(--color-text)' }}>
+                          {d.descricao}
+                          {d.origem_tipo === 'Irmao' && <div style={{ fontSize: '0.7rem', fontWeight: 600, color: '#8b5cf6', marginTop: '0.1rem' }}>👤 Pago por {d.irmaos?.nome || 'irmão'} (crédito do irmão)</div>}
+                        </td>
                         <td style={{ padding: '0.55rem 0.75rem' }}>
+                          {d.origem_tipo === 'Irmao' ? (
+                            <span style={{ padding: '0.15rem 0.5rem', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 600, background: 'rgba(139,92,246,0.15)', color: '#8b5cf6' }}>💳 Crédito do irmão</span>
+                          ) : (
                           <span style={{ padding: '0.15rem 0.5rem', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 600, background: d.status === 'pago' ? 'rgba(16,185,129,0.15)' : 'rgba(245,158,11,0.15)', color: d.status === 'pago' ? '#10b981' : '#f59e0b' }}>
                             {d.status === 'pago' ? '✅ Pago' : '⏳ Pendente'}
                           </span>
+                          )}
                         </td>
                         <td style={{ padding: '0.55rem 0.75rem', color: 'var(--color-text-muted)', fontSize: '0.8rem', textTransform: 'uppercase' }}>{d.tipo_pagamento}</td>
                         <td style={{ padding: '0.55rem 0.75rem', textAlign: 'right', fontWeight: 700, color: '#ef4444' }}>{fmtR(d.valor)}</td>
