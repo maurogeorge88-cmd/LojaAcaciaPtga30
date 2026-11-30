@@ -56,12 +56,13 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
   const irmaosDa = (lojaId) => irmaosLojas.filter(i => String(i.loja_id) === String(lojaId));
   const vmDa = (lojaId) => irmaosDa(lojaId).find(i => i.ativo && i.cargo === 'Venerável Mestre');
 
-  const abrirIrmaos = (l) => { setLojaIrmaos(l); setIrmaoForm({ nome: '', cargo: 'Irmão', loja_id: l.id }); setIrmaoEditId(null); };
+  const abrirIrmaos = (l) => { setLojaIrmaos(l); setIrmaoForm({ nome: '', cargo: 'Irmão', loja_id: l.id, cim: '', grau: '' }); setIrmaoEditId(null); };
   const salvarIrmao = async (e) => {
     e.preventDefault();
     const nome = irmaoForm.nome.trim();
     if (!nome) return;
-    const payload = { nome, cargo: irmaoForm.cargo || 'Irmão', loja_id: irmaoForm.loja_id || lojaIrmaos.id };
+    const cimLimpo = String(irmaoForm.cim || '').replace(/\D/g, '');
+    const payload = { nome, cargo: irmaoForm.cargo || 'Irmão', loja_id: irmaoForm.loja_id || lojaIrmaos.id, cim: cimLimpo || null, grau: irmaoForm.grau || null };
     const { data, error } = irmaoEditId
       ? await supabase.from('irmaos_lojas').update(payload).eq('id', irmaoEditId).select()
       : await supabase.from('irmaos_lojas').insert([payload]).select();
@@ -79,11 +80,11 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
       }
     }
     showSuccess?.(irmaoEditId ? 'Irmão atualizado!' : 'Irmão cadastrado!');
-    setIrmaoForm({ nome: '', cargo: 'Irmão', loja_id: lojaIrmaos.id });
+    setIrmaoForm({ nome: '', cargo: 'Irmão', loja_id: lojaIrmaos.id, cim: '', grau: '' });
     setIrmaoEditId(null);
     carregarIrmaos();
   };
-  const editarIrmao = (i) => { setIrmaoEditId(i.id); setIrmaoForm({ nome: i.nome, cargo: i.cargo || 'Irmão', loja_id: i.loja_id }); };
+  const editarIrmao = (i) => { setIrmaoEditId(i.id); setIrmaoForm({ nome: i.nome, cargo: i.cargo || 'Irmão', loja_id: i.loja_id, cim: i.cim || '', grau: i.grau || '' }); };
   const alternarAtivoIrmao = async (i) => {
     const { error } = await supabase.from('irmaos_lojas').update({ ativo: !i.ativo }).eq('id', i.id);
     if (error) { showError?.('Erro: ' + error.message); return; }
@@ -229,6 +230,10 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
               <select style={inp} value={irmaoForm.cargo} onChange={e => setIrmaoForm({ ...irmaoForm, cargo: e.target.value })}>
                 {CARGOS_LOJA.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
+              <input style={inp} placeholder="CIM (só números)" inputMode="numeric" value={irmaoForm.cim || ''} onChange={e => setIrmaoForm({ ...irmaoForm, cim: e.target.value.replace(/\D/g, '') })} />
+              <select style={inp} value={irmaoForm.grau || ''} onChange={e => setIrmaoForm({ ...irmaoForm, grau: e.target.value })}>
+                <option value="">Grau…</option><option value="Aprendiz">Aprendiz</option><option value="Companheiro">Companheiro</option><option value="Mestre">Mestre</option>
+              </select>
               {irmaoEditId && (
                 <div style={{ gridColumn: '1 / -1' }}>
                   <label style={lab}>Loja (para mudar o irmão de Loja, escolha outra)</label>
@@ -245,7 +250,7 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
                   {irmaoEditId ? '💾 Salvar' : '➕ Adicionar irmão'}
                 </button>
                 {irmaoEditId && (
-                  <button type="button" onClick={() => { setIrmaoEditId(null); setIrmaoForm({ nome: '', cargo: 'Irmão', loja_id: lojaIrmaos.id }); }}
+                  <button type="button" onClick={() => { setIrmaoEditId(null); setIrmaoForm({ nome: '', cargo: 'Irmão', loja_id: lojaIrmaos.id, cim: '', grau: '' }); }}
                     style={{ height: 36, padding: '0 0.9rem', borderRadius: 'var(--radius-lg)', border: '1px solid var(--color-border)', background: 'var(--color-surface-2)', color: 'var(--color-text)', fontWeight: 700, cursor: 'pointer' }}>Cancelar</button>
                 )}
               </div>
@@ -260,6 +265,7 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--color-text)' }}>{i.nome}</div>
                     <div style={{ fontSize: '0.72rem', fontWeight: 700, color: i.cargo === 'Venerável Mestre' ? '#f59e0b' : 'var(--color-text-muted)' }}>{i.cargo}{!i.ativo && ' • inativo'}</div>
+                    <div style={{ fontSize: '0.72rem', color: (i.cim && i.grau) ? 'var(--color-text-muted)' : '#f59e0b' }}>{(i.cim && i.grau) ? `CIM ${i.cim} • ${i.grau}` : '⚠️ CIM/Grau pendente'}</div>
                   </div>
                   <button type="button" onClick={() => editarIrmao(i)} title="Editar"
                     style={{ padding: '0.25rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-accent)', background: 'transparent', color: 'var(--color-accent)', cursor: 'pointer' }}>✏️</button>
