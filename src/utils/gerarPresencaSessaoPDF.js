@@ -126,62 +126,86 @@ export const gerarPresencaSessaoPDF = ({ sessao, presentes = [], ausentes = [], 
   });
   y = boxY + boxH + 7;
 
-  // ── Tabela de presenças ──
+  // ── Tabelas ──
   const COLS = [
-    { t: 'Nº', w: 7 }, { t: 'Nome', w: 55 }, { t: 'CIM', w: 11 }, { t: 'Grau', w: 22 }, { t: 'Loja', w: 58 }, { t: 'Oriente', w: 34 },
+    { t: 'Nº', w: 7 }, { t: 'Nome', w: 58 }, { t: 'CIM', w: 12 }, { t: 'Grau', w: 14, c: true }, { t: 'Loja', w: 58 }, { t: 'Oriente', w: 36 },
   ];
   const soma = COLS.reduce((a, c) => a + c.w, 0);
   COLS.forEach(c => { c.w = c.w * (W - 2 * M) / soma; });
   const ROW = 6;
   const limite = H - 16;
 
-  const cabTabela = (titulo) => {
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...AZUL);
-    doc.text(titulo, M, y);
-    y += 2;
+  // Texto com ∴ (a fonte do PDF não tem o glifo): desenha os 3 pontos
+  const textoTriPontos = (txt, cx, ty) => {
+    const partes = txt.split('');
+    const lt = 1.7;
+    const total = partes.reduce((t, ch) => t + (ch === '∴' ? lt : doc.getTextWidth(ch)), 0);
+    let x = cx - total / 2;
+    partes.forEach(ch => {
+      if (ch === '∴') {
+        const r = 0.28;
+        doc.circle(x + lt / 2, ty - 2.3, r, 'F');
+        doc.circle(x + 0.4, ty - 0.5, r, 'F');
+        doc.circle(x + lt - 0.4, ty - 0.5, r, 'F');
+        x += lt;
+      } else { doc.text(ch, x, ty); x += doc.getTextWidth(ch); }
+    });
+  };
+  const abrevGrau = (g) => {
+    const t = String(g || '').toLowerCase();
+    if (t.includes('mestre')) return 'M∴M∴';
+    if (t.includes('companheiro')) return 'C∴M∴';
+    if (t.includes('aprendiz')) return 'A∴M∴';
+    return '—';
+  };
+
+  const cabecalhoColunas = () => {
     doc.setFillColor(...AZUL); doc.rect(M, y, W - 2 * M, 6.5, 'F');
     doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(255, 255, 255);
     let x = M;
-    COLS.forEach(c => { doc.text(c.t, x + 1.5, y + 4.4); x += c.w; });
+    COLS.forEach(c => { c.c ? doc.text(c.t, x + c.w / 2, y + 4.4, { align: 'center' }) : doc.text(c.t, x + 1.5, y + 4.4); x += c.w; });
     y += 6.5;
   };
-  const cabSimples = () => {
-    doc.setFillColor(...AZUL); doc.rect(M, y, W - 2 * M, 6.5, 'F');
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(255, 255, 255);
-    let x = M;
-    COLS.forEach(c => { doc.text(c.t, x + 1.5, y + 4.4); x += c.w; });
-    y += 6.5;
-  };
-  const linha = (vals, i, zebra) => {
-    if (y + ROW > limite) { doc.addPage(); y = 14; cabSimples(); }
+  const linha = (vals, zebra) => {
+    if (y + ROW > limite) { doc.addPage(); y = 14; cabecalhoColunas(); }
     if (zebra) { doc.setFillColor(246, 247, 250); doc.rect(M, y, W - 2 * M, ROW, 'F'); }
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...TEXTO);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...TEXTO); doc.setFillColor(...TEXTO);
     let x = M;
-    COLS.forEach((c, k) => { doc.text(cortar(doc, vals[k], c.w - 3), x + 1.5, y + 4.2); x += c.w; });
+    COLS.forEach((c, k) => {
+      if (c.c) textoTriPontos(abrevGrau(vals[k]), x + c.w / 2, y + 4.2);
+      else doc.text(cortar(doc, vals[k], c.w - 3), x + 1.5, y + 4.2);
+      x += c.w;
+    });
     doc.setDrawColor(228, 231, 238); doc.setLineWidth(0.15); doc.line(M, y + ROW, W - M, y + ROW);
     y += ROW;
   };
+  const tabela = (titulo, linhas, vazio) => {
+    if (y + 25 > limite) { doc.addPage(); y = 14; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...AZUL);
+    doc.text(titulo, M, y); y += 2;
+    cabecalhoColunas();
+    if (!linhas.length) {
+      doc.setFont('helvetica', 'italic'); doc.setFontSize(9); doc.setTextColor(...CINZA);
+      doc.text(vazio, M + 2, y + 5); y += 8;
+    }
+    linhas.forEach((v, i) => linha([String(i + 1), ...v], i % 2 === 1));
+  };
 
-  if (y + 25 > limite) { doc.addPage(); y = 14; }
-  cabTabela('IRMÃOS PRESENTES');
-  const todos = [
-    ...presentes.map(p => [p.nome, p.cim || '—', p.grau || '—', nomeLojaLinha, oriLoja]),
-    ...visitantes.map(v => [v.nome + (v.autoridade ? ' *' : ''), v.cim || '—', v.grau || '—', v.loja || '—', v.oriente || '—']),
-  ];
-  if (!todos.length) {
-    doc.setFont('helvetica', 'italic'); doc.setFontSize(9); doc.setTextColor(...CINZA);
-    doc.text('Nenhuma presença registrada.', M + 2, y + 5); y += 8;
-  }
-  todos.forEach((v, i) => linha([String(i + 1), ...v], i, i % 2 === 1));
+  tabela('IRMÃOS PRESENTES (QUADRO DA LOJA)',
+    presentes.map(p => [p.nome, p.cim || '—', p.grau || '—', nomeLojaLinha, oriLoja]),
+    'Nenhuma presença registrada.');
+  y += 8;
+  tabela('VISITANTES',
+    visitantes.map(v => [v.nome + (v.autoridade ? ' *' : ''), v.cim || '—', v.grau || '—', v.loja || '—', v.oriente || '—']),
+    'Nenhum visitante nesta sessão.');
   if (visitantes.some(v => v.autoridade)) {
     y += 3;
     doc.setFont('helvetica', 'italic'); doc.setFontSize(7.5); doc.setTextColor(...CINZA);
     doc.text('* Autoridade da Potência', M, y);
   }
+  y += 6;
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...CINZA);
-  y += 5;
-  doc.text(`Total de presentes: ${todos.length} (${totPres} do quadro e ${visitantes.length} visitante(s))`, M, y);
-  y += 9;
+  doc.text(`Total de presentes: ${totPres + visitantes.length} (${totPres} do quadro e ${visitantes.length} visitante(s))`, M, y);
 
   // ── Rodapé ──
   const n = doc.getNumberOfPages();
