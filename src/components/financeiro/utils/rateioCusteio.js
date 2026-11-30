@@ -169,11 +169,12 @@ export const descricaoComCusteio = (descricaoBase, item) => {
 const num = (v) => parseFloat(v) || 0;
 const inteiro = (v) => parseInt(v) || 0;
 
-export function resumirEvento(evento, participantes, lancamentos) {
+export function resumirEvento(evento, participantes, lancamentos, despesasDiretas) {
   const parts = participantes || [];
   const lancs = lancamentos || [];
 
-  const totalDespesas = r2(lancs.filter((l) => (l.origem_tipo === 'Loja' || l.origem_tipo === 'Irmao') && l.tipo === 'despesa').reduce((s, l) => s + num(l.valor), 0));
+  const totalDespesas = r2(lancs.filter((l) => (l.origem_tipo === 'Loja' || l.origem_tipo === 'Irmao') && l.tipo === 'despesa').reduce((s, l) => s + num(l.valor), 0)
+    + (despesasDiretas || []).reduce((s, d) => s + num(d.valor), 0));
   const contribuicaoLoja = num(evento?.contribuicao_loja);
   const contribuicaoParticipantes = somaContribuicoes(parts);
   const baseRateio = Math.max(0, totalDespesas - contribuicaoLoja - contribuicaoParticipantes);
