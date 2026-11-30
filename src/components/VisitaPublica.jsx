@@ -25,6 +25,8 @@ export default function VisitaPublica({ token }) {
   const [oriente, setOriente] = useState('');
   const [irmaosLoja, setIrmaosLoja] = useState([]);
   const [nomeSel, setNomeSel] = useState('');
+  const [cim, setCim] = useState('');
+  const [grau, setGrau] = useState('');
   const [site, setSite] = useState('');                // isca anti-robô (fica oculta)
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -40,7 +42,7 @@ export default function VisitaPublica({ token }) {
   }, [token]);
 
   const escolherLoja = async (id) => {
-    setLojaSel(id); setNomeSel(''); setNome(''); setIrmaosLoja([]);
+    setLojaSel(id); setNomeSel(''); setNome(''); setIrmaosLoja([]); setGrau('');
     const l = info?.lojas?.find(x => String(x.id) === String(id));
     if (l) setOriente(l.oriente || '');
     if (id && id !== OUTRA) {
@@ -51,6 +53,10 @@ export default function VisitaPublica({ token }) {
   // com a Loja escolhida e lista disponível, o nome vem da lista (ou "Meu nome não está na lista")
   const usaLista = lojaSel && lojaSel !== OUTRA && irmaosLoja.length > 0;
   const digitando = !usaLista || nomeSel === NOVO_NOME;
+  const NIVEL = { Aprendiz: 1, Companheiro: 2, Mestre: 3 };
+  const gmin = info?.grau_min || 1;
+  const inelegivel = !!grau && (NIVEL[grau] || 0) < gmin;
+  const msgInelegivel = `Esta é uma ${info?.grau || 'sessão de grau superior'}. Irmãos de grau ${grau} não participam desta sessão.`;
 
   const enviar = async (e) => {
     e.preventDefault();
@@ -60,16 +66,19 @@ export default function VisitaPublica({ token }) {
     let n = (usaLista && nomeSel !== NOVO_NOME ? nomeSel : nome).trim().replace(/\s+/g, ' ');
     if (n.length < 5 || !n.includes(' ')) { setErro('Informe o nome completo.'); return; }
     // se o nome digitado é igual a um da lista (sem acento/maiúscula), usa o da lista
-    const igual = irmaosLoja.find(x => norm(x) === norm(n));
-    if (igual) n = igual;
+    const igual = irmaosLoja.find(x => norm(x.nome) === norm(n));
+    if (igual) n = igual.nome;
     if (lojaSel === OUTRA && lojaTxt.trim().length < 3) { setErro('Informe o nome da sua Loja.'); return; }
     if (oriente.trim().length < 2) { setErro('Informe o oriente.'); return; }
+    if (!/^[0-9]{1,12}$/.test(cim.trim())) { setErro('Informe o CIM (somente números).'); return; }
+    if (!grau) { setErro('Informe o seu grau.'); return; }
+    if (inelegivel) { setErro(msgInelegivel); return; }
     setEnviando(true);
     const { data, error } = await supabase.rpc('visita_publica_enviar', {
       p_token: token, p_nome: n,
       p_loja_id: lojaSel === OUTRA ? '' : String(lojaSel),
       p_loja_texto: lojaSel === OUTRA ? lojaTxt.trim() : '',
-      p_oriente: oriente.trim(), p_site: site,
+      p_oriente: oriente.trim(), p_cim: cim.trim(), p_grau: grau, p_site: site,
     });
     setEnviando(false);
     if (error) { setErro('Não foi possível enviar agora. Tente novamente.'); return; }
@@ -78,7 +87,7 @@ export default function VisitaPublica({ token }) {
     setEstado('enviado');
   };
 
-  const novoCadastro = () => { setNome(''); setNomeSel(''); setIrmaosLoja([]); setLojaSel(''); setLojaTxt(''); setOriente(''); setErro(''); setEstado('form'); };
+  const novoCadastro = () => { setCim(''); setGrau(''); setNome(''); setNomeSel(''); setIrmaosLoja([]); setLojaSel(''); setLojaTxt(''); setOriente(''); setErro(''); setEstado('form'); };
 
   const moldura = (children) => (
     <div style={{ minHeight: '100vh', background: C.fundo, color: C.texto, display: 'flex', justifyContent: 'center', padding: '0.7rem 0.8rem', fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif' }}>
@@ -143,15 +152,32 @@ export default function VisitaPublica({ token }) {
 
       <label style={lab}>Seu nome *</label>
       {usaLista && (
-        <select style={inp} value={nomeSel} onChange={e => { setNomeSel(e.target.value); setNome(''); }}>
+        <select style={inp} value={nomeSel} onChange={e => { const v = e.target.value; setNomeSel(v); setNome(''); const ir = irmaosLoja.find(x => x.nome === v); if (ir?.grau) setGrau(ir.grau); }}>
           <option value="">Escolha o seu nome…</option>
-          {irmaosLoja.map(n => <option key={n} value={n}>{n}</option>)}
+          {irmaosLoja.map(i => <option key={i.nome} value={i.nome}>{i.nome}</option>)}
           <option value={NOVO_NOME}>Meu nome não está na lista</option>
         </select>
       )}
       {digitando && (
         <input style={{ ...inp, marginTop: usaLista ? 8 : 0 }} value={nome} onChange={e => setNome(e.target.value)} placeholder="Nome completo" maxLength={120} autoCapitalize="words" disabled={!lojaSel} />
       )}
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <div>
+          <label style={lab}>CIM *</label>
+          <input style={inp} value={cim} onChange={e => setCim(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="Somente números" maxLength={12} />
+        </div>
+        <div>
+          <label style={lab}>Grau *</label>
+          <select style={inp} value={grau} onChange={e => setGrau(e.target.value)}>
+            <option value="">Selecione…</option>
+            <option value="Aprendiz">Aprendiz</option>
+            <option value="Companheiro">Companheiro</option>
+            <option value="Mestre">Mestre</option>
+          </select>
+        </div>
+      </div>
+      {inelegivel && <div style={{ marginTop: 10, padding: '0.6rem 0.8rem', borderRadius: 10, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.4)', color: '#fca5a5', fontSize: '0.85rem', fontWeight: 600 }}>{msgInelegivel}</div>}
 
       {/* isca anti-robô: pessoas não veem nem preenchem */}
       <input tabIndex={-1} autoComplete="off" value={site} onChange={e => setSite(e.target.value)} aria-hidden="true"
