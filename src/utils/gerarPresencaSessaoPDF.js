@@ -47,10 +47,11 @@ const cortar = (doc, txt, larg) => {
  * @param {Array}  p.ausentes    [{ nome, situacao }]                  situacao: texto (Licenciado / Justificada: ... / Sem justificativa)
  * @param {Array}  p.visitantes  [{ nome, cim, grau, loja, oriente, autoridade }]
  * @param {number} p.elegiveis
+ * @param {Object} p.chanceler   { nome, cargo } para a assinatura
  * @param {Object} p.dadosLoja
  * @param {string} p.logo        data URL, opcional
  */
-export const gerarPresencaSessaoPDF = ({ sessao, presentes = [], ausentes = [], visitantes = [], elegiveis = 0, dadosLoja = {}, logo = null }) => {
+export const gerarPresencaSessaoPDF = ({ sessao, presentes = [], ausentes = [], visitantes = [], elegiveis = 0, chanceler = null, dadosLoja = {}, logo = null }) => {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
@@ -207,6 +208,21 @@ export const gerarPresencaSessaoPDF = ({ sessao, presentes = [], ausentes = [], 
   y += 6;
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...CINZA);
   doc.text(`Total de presentes: ${totPres + visitantes.length} (${totPres} do quadro e ${visitantes.length} visitante(s))`, M, y);
+
+  // ── Local, data e assinatura do Chanceler ──
+  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  if (y + 45 > limite) { doc.addPage(); y = 20; }
+  y += 14;
+  const dataExt = dt ? `${dt.getDate()} de ${MESES[dt.getMonth()]} de ${dt.getFullYear()}` : '';
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(...TEXTO);
+  doc.text(`${oriLoja}, ${dataExt}.`, W / 2, y, { align: 'center' });
+  y += 20;
+  const lw = 80;
+  doc.setDrawColor(...TEXTO); doc.setLineWidth(0.3); doc.line(W / 2 - lw / 2, y, W / 2 + lw / 2, y);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
+  doc.text(chanceler?.nome || '', W / 2, y + 5, { align: 'center' });
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...CINZA);
+  doc.text(chanceler?.cargo || 'Chanceler', W / 2, y + 10, { align: 'center' });
 
   // ── Rodapé ──
   const n = doc.getNumberOfPages();
