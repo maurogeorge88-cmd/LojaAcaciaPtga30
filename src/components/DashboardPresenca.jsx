@@ -674,8 +674,10 @@ export default function DashboardPresenca({ somenteDashboard = false }) {
       const temPrerrogativa = resumoPrerrogativa.some(p => p.id === i.id);
       if (temPrerrogativa) return false;
       
-      const percAusencias = i.total_registros > 0 ? (i.ausentes / i.total_registros) * 100 : 0;
-      return percAusencias >= percentualAlerta;
+      const totA = i.total_registros_aus ?? i.total_registros;
+      const ausA = i.ausentes_aus ?? i.ausentes;
+      const percAusencias = totA > 0 ? (ausA / totA) * 100 : 0;
+      return totA > 0 && percAusencias >= percentualAlerta;
     });
   }, [resumo, resumoPrerrogativa, percentualAlerta]);
 
@@ -1059,6 +1061,9 @@ export default function DashboardPresenca({ somenteDashboard = false }) {
         // Contar apenas registros VÁLIDOS
         let totalRegistros = 0;
         let presentes = 0;
+        // Somente para o quadro "Ausências": não conta sessão em período de licença
+        let totalAus = 0;
+        let presentesAus = 0;
 
         registros.forEach(reg => {
           if (reg.membro_id === irmao.id) {
@@ -1110,6 +1115,16 @@ export default function DashboardPresenca({ somenteDashboard = false }) {
             totalRegistros++;
             if (reg.presente) presentes++;
 
+            // Quadro de Ausências: sessão em período de licença não conta (igual à matriz de presença)
+            const emLicenca = historicoSituacoes?.some(sit => {
+              if (sit.membro_id !== irmao.id) return false;
+              const tn = (sit.tipo_situacao || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+              if (!tn.includes('licen')) return false;
+              return dataSessao >= new Date(sit.data_inicio + 'T00:00:00') &&
+                (sit.data_fim === null || dataSessao <= new Date(sit.data_fim + 'T00:00:00'));
+            });
+            if (!emLicenca) { totalAus++; if (reg.presente) presentesAus++; }
+
             // Acumula por mês (gráfico de presença mensal)
             const chaveMes = String(sessao.data_sessao).slice(0, 7);
             if (!porMes[chaveMes]) porMes[chaveMes] = { total: 0, presentes: 0 };
@@ -1127,6 +1142,8 @@ export default function DashboardPresenca({ somenteDashboard = false }) {
           total_registros: totalRegistros,
           presentes,
           ausentes,
+          total_registros_aus: totalAus,
+          ausentes_aus: totalAus - presentesAus,
           taxa
         });
       });
@@ -1692,12 +1709,12 @@ export default function DashboardPresenca({ somenteDashboard = false }) {
               <div className="space-y-1">
                 {ausenciasFiltradas
                   .sort((a, b) => {
-                    const percA = (a.ausentes / a.total_registros) * 100;
-                    const percB = (b.ausentes / b.total_registros) * 100;
+                    const percA = ((a.ausentes_aus ?? a.ausentes) / (a.total_registros_aus ?? a.total_registros)) * 100;
+                    const percB = ((b.ausentes_aus ?? b.ausentes) / (b.total_registros_aus ?? b.total_registros)) * 100;
                     return percB - percA;
                   })
                   .map(irmao => {
-                    const percAusencias = Math.round((irmao.ausentes / irmao.total_registros) * 100);
+                    const percAusencias = Math.round(((irmao.ausentes_aus ?? irmao.ausentes) / (irmao.total_registros_aus ?? irmao.total_registros)) * 100);
                     return (
                       <div 
                         key={irmao.id} 
@@ -1718,7 +1735,7 @@ export default function DashboardPresenca({ somenteDashboard = false }) {
                             {formatarNome(irmao.nome)}
                           </span>
                           <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
-                            {irmao.ausentes}/{irmao.total_registros}
+                            {irmao.ausentes_aus ?? irmao.ausentes}/{irmao.total_registros_aus ?? irmao.total_registros}
                           </span>
                         </div>
                         <span style={{ background: 'var(--color-warning)', color: 'white', padding: '0.05rem 0.5rem', borderRadius: 'var(--radius-md)', fontSize: '0.78rem', fontWeight: '600' }}>
