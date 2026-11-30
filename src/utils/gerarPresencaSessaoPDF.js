@@ -128,7 +128,7 @@ export const gerarPresencaSessaoPDF = ({ sessao, presentes = [], ausentes = [], 
 
   // ── Tabelas ──
   const COLS = [
-    { t: 'Nº', w: 7 }, { t: 'Nome', w: 58 }, { t: 'CIM', w: 12 }, { t: 'Grau', w: 14, c: true }, { t: 'Loja', w: 58 }, { t: 'Oriente', w: 36 },
+    { t: 'Nº', w: 6 }, { t: 'Nome', w: 46 }, { t: 'CIM', w: 11 }, { t: 'Grau', w: 13, c: true }, { t: 'Loja', w: 56 }, { t: 'Potência', w: 15, p: true }, { t: 'Oriente', w: 33 },
   ];
   const soma = COLS.reduce((a, c) => a + c.w, 0);
   COLS.forEach(c => { c.w = c.w * (W - 2 * M) / soma; });
@@ -163,16 +163,17 @@ export const gerarPresencaSessaoPDF = ({ sessao, presentes = [], ausentes = [], 
     doc.setFillColor(...AZUL); doc.rect(M, y, W - 2 * M, 6.5, 'F');
     doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(255, 255, 255);
     let x = M;
-    COLS.forEach(c => { c.c ? doc.text(c.t, x + c.w / 2, y + 4.4, { align: 'center' }) : doc.text(c.t, x + 1.5, y + 4.4); x += c.w; });
+    COLS.forEach(c => { (c.c || c.p) ? doc.text(c.t, x + c.w / 2, y + 4.4, { align: 'center' }) : doc.text(c.t, x + 1.5, y + 4.4); x += c.w; });
     y += 6.5;
   };
   const linha = (vals, zebra) => {
     if (y + ROW > limite) { doc.addPage(); y = 14; cabecalhoColunas(); }
     if (zebra) { doc.setFillColor(246, 247, 250); doc.rect(M, y, W - 2 * M, ROW, 'F'); }
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...TEXTO); doc.setFillColor(...TEXTO);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...TEXTO); doc.setFillColor(...TEXTO);
     let x = M;
     COLS.forEach((c, k) => {
       if (c.c) textoTriPontos(abrevGrau(vals[k]), x + c.w / 2, y + 4.2);
+      else if (c.p) doc.text(cortar(doc, vals[k], c.w - 2), x + c.w / 2, y + 4.2, { align: 'center' });
       else doc.text(cortar(doc, vals[k], c.w - 3), x + 1.5, y + 4.2);
       x += c.w;
     });
@@ -192,11 +193,11 @@ export const gerarPresencaSessaoPDF = ({ sessao, presentes = [], ausentes = [], 
   };
 
   tabela('IRMÃOS PRESENTES (QUADRO DA LOJA)',
-    presentes.map(p => [p.nome, p.cim || '—', p.grau || '—', nomeLojaLinha, oriLoja]),
+    presentes.map(p => [p.nome, p.cim || '—', p.grau || '—', nomeLojaLinha, 'GLEMT', oriLoja]),
     'Nenhuma presença registrada.');
   y += 8;
   tabela('VISITANTES',
-    visitantes.map(v => [v.nome + (v.autoridade ? ' *' : ''), v.cim || '—', v.grau || '—', v.loja || '—', v.oriente || '—']),
+    visitantes.map(v => [v.nome + (v.autoridade ? ' *' : ''), v.cim || '—', v.grau || '—', v.loja || '—', v.potencia || '—', v.oriente || '—']),
     'Nenhum visitante nesta sessão.');
   if (visitantes.some(v => v.autoridade)) {
     y += 3;
