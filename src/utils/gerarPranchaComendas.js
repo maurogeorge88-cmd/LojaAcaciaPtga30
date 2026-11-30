@@ -52,7 +52,17 @@ export const buscarAssinantes = async () => {
   const ids = [ven?.irmao_id, sec?.irmao_id].filter(Boolean);
   const { data: irmaos } = ids.length ? await supabase.from('irmaos').select('id, nome').in('id', ids) : { data: [] };
   const nome = (id) => (irmaos || []).find(i => String(i.id) === String(id))?.nome || '';
-  return { veneravel: nome(ven?.irmao_id), secretario: nome(sec?.irmao_id) };
+  return { veneravel: nome(ven?.irmao_id), secretario: nome(sec?.irmao_id), veneravelId: ven?.irmao_id, secretarioId: sec?.irmao_id };
+};
+
+// Acrescenta as imagens de assinatura (irmaos_assinaturas) aos assinantes; sem tabela/imagem, segue sem
+export const anexarAssinaturas = async (assinantes) => {
+  const ids = [assinantes.veneravelId, assinantes.secretarioId].filter(Boolean);
+  if (!ids.length) return assinantes;
+  const { data, error } = await supabase.from('irmaos_assinaturas').select('irmao_id, imagem').in('irmao_id', ids);
+  if (error) return assinantes;
+  const img = (id) => (data || []).find(x => String(x.irmao_id) === String(id))?.imagem || null;
+  return { ...assinantes, veneravelImg: img(assinantes.veneravelId), secretarioImg: img(assinantes.secretarioId) };
 };
 
 // Variáveis do texto
@@ -272,16 +282,25 @@ export const gerarPranchaComendasPDF = async ({ registro: r, dadosLoja = {}, ass
       });
       y += 2;
     } else if (/^fraternalmente,?$/i.test(l.trim())) {
-      garantir(38, 12);   // "Fraternalmente" + assinaturas ficam juntos
+      garantir(assinantes.veneravelImg || assinantes.secretarioImg ? 52 : 38, 12);   // "Fraternalmente" + assinaturas ficam juntos
       doc.setFont('times', 'normal'); doc.text(pdfTexto(l.trim()), M, y); y += 5;
     } else {
       paragrafo(l);
     }
   });
 
-  garantir(24, 12);
-  y += 14;
-  const assina = (cx, nome, cargo) => {
+  const temImg = !!(assinantes.veneravelImg || assinantes.secretarioImg);
+  garantir(temImg ? 36 : 24, 12);
+  y += temImg ? 24 : 14;
+  const assina = (cx, nome, cargo, img) => {
+    if (img) {
+      try {   // assinatura sobre a linha, centralizada (cabe em 56 x 22 mm)
+        const p = doc.getImageProperties(img);
+        const k = Math.min(56 / p.width, 22 / p.height);
+        const w = p.width * k; const h = p.height * k;
+        doc.addImage(img, 'PNG', cx - w / 2, y - h + 1.5, w, h);
+      } catch (e) { /* imagem inválida: segue sem */ }
+    }
     doc.setDrawColor(...TEXTO); doc.setLineWidth(0.3);
     doc.line(cx - 40, y, cx + 40, y);
     doc.setFont('times', 'bold'); doc.setFontSize(10.5);
@@ -289,8 +308,8 @@ export const gerarPranchaComendasPDF = async ({ registro: r, dadosLoja = {}, ass
     doc.setFont('times', 'normal');
     doc.text(cargo, cx, y + 10, { align: 'center' });
   };
-  assina(M + larg * 0.25, assinantes.veneravel, 'Venerável Mestre');
-  assina(M + larg * 0.75, assinantes.secretario, 'Secretário');
+  assina(M + larg * 0.25, assinantes.veneravel, 'Venerável Mestre', assinantes.veneravelImg);
+  assina(M + larg * 0.75, assinantes.secretario, 'Secretário', assinantes.secretarioImg);
 
   doc.save(nomeArquivo(r, 'pdf'));
 };
