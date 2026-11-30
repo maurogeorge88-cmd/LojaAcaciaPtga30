@@ -69,7 +69,7 @@ export default function VisitaPublica({ token }) {
     <div style={{ minHeight: '100vh', background: C.fundo, color: C.texto, display: 'flex', justifyContent: 'center', padding: '0.7rem 0.8rem', fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif' }}>
       <div style={{ width: '100%', maxWidth: 520 }}>
         <div style={{ textAlign: 'center', marginBottom: '0.6rem' }}>
-          {info?.loja_logo && <img src={info.loja_logo} alt="Logo da Loja" style={{ display: 'block', margin: '0 auto 4px', maxHeight: 64, maxWidth: '40%', objectFit: 'contain' }} />}
+          {info?.loja_logo && <img src={info.loja_logo} alt="Logo da Loja" style={{ display: 'block', margin: '0 auto 4px', maxHeight: 104, maxWidth: '55%', objectFit: 'contain' }} />}
           <div style={{ fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.12em', color: C.ouro }}>A∴R∴L∴S∴ ACÁCIA DE PARANATINGA Nº 30</div>
           {info?.loja_fundacao && <div style={{ marginTop: 2, color: C.suave, fontSize: '0.74rem' }}>Fundada em {fmtData(info.loja_fundacao)}</div>}
           <div style={{ color: C.suave, fontSize: '0.7rem' }}>Jurisdicionada à Grande Loja Maçônica do Estado de Mato Grosso</div>
