@@ -219,6 +219,75 @@ const ModalEvento = ({ aberto, onFechar, onSalvar, eventoEdit }) => {
 // ─────────────────────────────────────────────
 //  Modal Participante
 // ─────────────────────────────────────────────
+//  Modal Despesa lançada direto no Ágape/Festa (não passa pelas Finanças Loja)
+// ─────────────────────────────────────────────
+const ModalDespesaDireta = ({ aberto, onFechar, onSalvar, despEdit }) => {
+  const VAZIO = { descricao: '', valor: '', data_despesa: hojeISO(), status: 'a_pagar' };
+  const [form, setForm] = useState(VAZIO);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState('');
+  useEffect(() => {
+    if (aberto) {
+      setForm(despEdit ? { descricao: despEdit.descricao, valor: String(despEdit.valor ?? ''), data_despesa: despEdit.data_despesa || '', status: despEdit.status || 'a_pagar' } : VAZIO);
+      setErro('');
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aberto, despEdit]);
+  if (!aberto) return null;
+  const salvar = async () => {
+    const v = parseFloat(String(form.valor).replace(',', '.'));
+    if (!form.descricao.trim()) { setErro('Informe a descrição.'); return; }
+    if (isNaN(v) || v <= 0) { setErro('Informe o valor da despesa.'); return; }
+    setSalvando(true); setErro('');
+    try { await onSalvar({ descricao: form.descricao.trim(), valor: Math.round(v * 100) / 100, data_despesa: form.data_despesa || null, status: form.status }); }
+    catch (e) { setErro(e.message); }
+    finally { setSalvando(false); }
+  };
+  return (
+    <div style={overlay} onClick={onFechar}>
+      <div style={modalBox('460px')} onClick={e => e.stopPropagation()}>
+        <div style={mHead}>
+          <h3 style={{ margin: 0, fontSize: '1rem', color: 'var(--color-text)' }}>{despEdit ? '✏️ Editar despesa' : '➕ Despesa a pagar'}</h3>
+          <button onClick={onFechar} style={{ background: 'none', border: 'none', color: 'var(--color-text-muted)', fontSize: '1.2rem', cursor: 'pointer' }}>✕</button>
+        </div>
+        <div style={{ padding: '1.1rem 1.25rem', display: 'grid', gap: '0.85rem' }}>
+          <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+            Lançada somente aqui no Ágape/Festa, para entrar no rateio. Não cria nenhum lançamento nas Finanças Loja.
+          </p>
+          <div>
+            <label style={lbl}>Descrição *</label>
+            <input style={inp} value={form.descricao} onChange={e => setForm(p => ({ ...p, descricao: e.target.value }))} placeholder="Ex: Churrasco — serviço de buffet" />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+            <div>
+              <label style={lbl}>Valor (R$) *</label>
+              <input style={inp} type="number" step="0.01" min="0" value={form.valor} onChange={e => setForm(p => ({ ...p, valor: e.target.value }))} placeholder="0,00" />
+            </div>
+            <div>
+              <label style={lbl}>Data</label>
+              <input style={inp} type="date" value={form.data_despesa} onChange={e => setForm(p => ({ ...p, data_despesa: e.target.value }))} />
+            </div>
+          </div>
+          <div>
+            <label style={lbl}>Status</label>
+            <select style={inp} value={form.status} onChange={e => setForm(p => ({ ...p, status: e.target.value }))}>
+              <option value="a_pagar">⏳ A Pagar</option>
+              <option value="pago">✅ Pago</option>
+            </select>
+            <p style={{ margin: '0.3rem 0 0', fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>O status é só informativo: não muda o valor nem o rateio.</p>
+          </div>
+          {erro && <div style={{ color: '#ef4444', fontSize: '0.8rem' }}>{erro}</div>}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+            <button onClick={onFechar} style={btnEdit}>Cancelar</button>
+            <button onClick={salvar} disabled={salvando} style={btnPrimary}>{salvando ? 'Salvando…' : '💾 Salvar'}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ─────────────────────────────────────────────
 const PART_VAZIO = {
   tipo: 'irmao', // 'irmao' | 'externo'
   irmao_id: '',
@@ -834,6 +903,9 @@ const TabelaParticipantes = ({ participantes, valorCota, encerrado, setPartEdit,
 const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, showError, podeEditar = false, categorias = [], onEventoAtualizado }) => {
   const [evento, setEvento] = useState(eventoInit);
   const [despesas, setDespesas] = useState([]);
+  const [despDiretas, setDespDiretas] = useState([]);   // despesas lançadas direto no evento (sem Finanças Loja)
+  const [modalDespDireta, setModalDespDireta] = useState(false);
+  const [despDiretaEdit, setDespDiretaEdit] = useState(null);
   const [participantes, setParticipantes] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [modalPart, setModalPart] = useState(false);
@@ -862,11 +934,13 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
 
   const carregar = useCallback(async () => {
     setCarregando(true);
-    const [{ data: desp }, { data: parts }, { data: ev }] = await Promise.all([
+    const [{ data: desp }, { data: parts }, { data: ev }, { data: diretas }] = await Promise.all([
       supabase.from('lancamentos_loja').select('id,descricao,valor,data_pagamento,data_vencimento,status,tipo_pagamento,tipo,origem_tipo,origem_irmao_id,irmaos(nome)').eq('evento_comemorativo_id', evento.id).or('origem_tipo.eq.Loja,and(origem_tipo.eq.Irmao,tipo.eq.despesa)').order('data_vencimento'),
       supabase.from('evento_rateio_participantes').select('*, irmaos(nome)').eq('evento_id', evento.id).order('criado_em'),
       supabase.from('eventos_comemorativos_fin').select('*').eq('id', evento.id).single(),
+      supabase.from('evento_despesas_diretas').select('*').eq('evento_id', evento.id).order('data_despesa'),
     ]);
+    setDespDiretas(diretas || []);
     const despArr = desp || [];
     const partsArr = parts || [];
     setDespesas(despArr);
@@ -893,7 +967,8 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
 
   // ── Cálculos ──
   // Todas as despesas vinculadas ao evento entram no total, independente do status
-  const totalDespesas    = despesas.filter(d => d.tipo === 'despesa').reduce((s, d) => s + parseFloat(d.valor), 0);
+  const totalDespesas    = despesas.filter(d => d.tipo === 'despesa').reduce((s, d) => s + parseFloat(d.valor), 0)
+                         + despDiretas.reduce((s, d) => s + parseFloat(d.valor || 0), 0);
   const contribuicaoLoja = evento.contribuicao_loja ? parseFloat(evento.contribuicao_loja) : 0;
   const contribuicaoPart = somaContribuicoes(participantes);   // contribuições voluntárias (irmãos e convidados)
   const baseRateio       = Math.max(0, totalDespesas - contribuicaoLoja - contribuicaoPart);
@@ -1010,6 +1085,35 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
     } finally {
       setLancandoCotas(false);
     }
+  };
+
+  // ── Despesas lançadas direto no evento (não passam pelas Finanças Loja) ──
+  const salvarDespDireta = async (dados) => {
+    if (despDiretaEdit) {
+      const { data, error } = await supabase.from('evento_despesas_diretas').update(dados).eq('id', despDiretaEdit.id).select();
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error('Sem permissão para atualizar a despesa.');
+      showSuccess('✅ Despesa atualizada!');
+    } else {
+      const { error } = await supabase.from('evento_despesas_diretas').insert([{ ...dados, evento_id: evento.id }]);
+      if (error) throw error;
+      showSuccess('✅ Despesa lançada no evento!');
+    }
+    setModalDespDireta(false); setDespDiretaEdit(null);
+    await carregar();
+  };
+  const alternarStatusDireta = async (d) => {
+    const novo = d.status === 'pago' ? 'a_pagar' : 'pago';
+    const { error } = await supabase.from('evento_despesas_diretas').update({ status: novo }).eq('id', d.id);
+    if (error) { showError('Erro ao alterar o status: ' + error.message); return; }
+    await carregar();
+  };
+  const excluirDireta = async (d) => {
+    if (!(await confirmar({ titulo: 'Excluir despesa', mensagem: `Excluir "${d.descricao}" (${fmtR(parseFloat(d.valor))}) do evento?\n\nO total e o rateio serão recalculados.`, confirmarTexto: 'Excluir' }))) return;
+    const { error } = await supabase.from('evento_despesas_diretas').delete().eq('id', d.id);
+    if (error) { showError('Erro ao excluir: ' + error.message); return; }
+    showSuccess('Despesa excluída.');
+    await carregar();
   };
 
   // ── Recalcular lançamentos já criados ──
@@ -1148,7 +1252,7 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
     const AZ = [30, 58, 138], VD = [22, 163, 74], VM = [220, 38, 38], PT = [30, 41, 59];
 
     const cards = [
-      { rotulo: 'Total de despesas', valor: fmtM(totalDespesas), sub: `${despesas.length} lançamentos`, cor: VM },
+      { rotulo: 'Total de despesas', valor: fmtM(totalDespesas), sub: `${despesas.length + despDiretas.length} lançamentos`, cor: VM },
       { rotulo: 'Total de cotas', valor: totalCotas.toFixed(1), sub: `${participantes.length} participantes`, cor: AZ },
       { rotulo: evento.valor_ajustado ? 'Valor por cota (ajustado)' : 'Valor por cota', valor: fmtM(valorCota), sub: evento.valor_ajustado ? `Calculado: ${fmtM(valorCalc)}` : 'Valor calculado', cor: VD },
       { rotulo: 'Cobrado dos irmãos', valor: fmtM(valorCota > 0 ? cotasIrmaos * valorCota : 0), sub: `${irmaos_part.length} irmãos • ${cotasIrmaos.toFixed(1)} cotas`, cor: AZ },
@@ -1189,8 +1293,11 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
 
     gerarRelatorioEventoPDF({
       evento, dadosLoja, logo, cards, resumo,
-      despesas: despesas.map(d => ({ data: d.data_vencimento, descricao: d.descricao, pago: d.status === 'pago', valor: fmtM(d.valor) })),
-      totalDespesas: fmtM(despesas.reduce((s2, d) => s2 + parseFloat(d.valor || 0), 0)),
+      despesas: [
+        ...despesas.map(d => ({ data: d.data_vencimento, descricao: d.descricao, pago: d.status === 'pago', valor: fmtM(d.valor) })),
+        ...despDiretas.map(d => ({ data: d.data_despesa, descricao: d.descricao, pago: d.status === 'pago', valor: fmtM(d.valor) })),
+      ],
+      totalDespesas: fmtM(despesas.reduce((s2, d) => s2 + parseFloat(d.valor || 0), 0) + despDiretas.reduce((s2, d) => s2 + parseFloat(d.valor || 0), 0)),
       irmaos: {
         linhas: linhasIrmaos,
         comObs: !!rateio.ativo,
@@ -1372,13 +1479,18 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
           <div style={card}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
               <h3 style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--color-text)', margin: 0 }}>
-                💸 Despesas Vinculadas ({despesas.length})
+                💸 Despesas Vinculadas ({despesas.length + despDiretas.length})
               </h3>
-              <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                Vincule despesas via FinançasLoja → campo "Evento Comemorativo" (inclusive as pagas por irmão)
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+                  Vincule despesas via FinançasLoja → campo "Evento Comemorativo" (inclusive as pagas por irmão)
+                </span>
+                {podeEditar && !encerrado && (
+                  <button onClick={() => { setDespDiretaEdit(null); setModalDespDireta(true); }} style={btnPrimary}>➕ Despesa a pagar</button>
+                )}
+              </div>
             </div>
-            {despesas.length === 0 ? (
+            {despesas.length + despDiretas.length === 0 ? (
               <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', textAlign: 'center', padding: '1.5rem', border: '1px dashed var(--color-border)', borderRadius: 'var(--radius-md)' }}>
                 Nenhuma despesa vinculada. Registre despesas na FinançasLoja e selecione este evento.
               </p>
@@ -1387,12 +1499,36 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
                   <thead>
                     <tr style={{ background: 'var(--color-surface-2)', borderBottom: '1px solid var(--color-border)' }}>
-                      {['Data','Descrição','Status','Tipo Pag.','Valor'].map(h => (
+                      {['Data','Descrição','Status','Tipo Pag.','Valor',''].map((h, hi) => (
                         <th key={h} style={{ padding: '0.55rem 0.75rem', textAlign: h === 'Valor' ? 'right' : 'left', fontSize: '0.72rem', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
+                    {despDiretas.map((d, i) => (
+                      <tr key={'dir-' + d.id} style={{ borderBottom: '1px solid var(--color-border)', background: 'rgba(56,189,248,0.06)' }}>
+                        <td style={{ padding: '0.55rem 0.75rem', color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>{fmtD(d.data_despesa)}</td>
+                        <td style={{ padding: '0.55rem 0.75rem', fontWeight: 600, color: 'var(--color-text)' }}>
+                          {d.descricao}
+                          <div style={{ fontSize: '0.7rem', fontWeight: 600, color: '#38bdf8', marginTop: '0.1rem' }}>📝 Lançada no próprio evento (sem Finanças Loja)</div>
+                        </td>
+                        <td style={{ padding: '0.55rem 0.75rem' }}>
+                          <span onClick={() => { if (podeEditar && !encerrado) alternarStatusDireta(d); }}
+                            title={podeEditar && !encerrado ? 'Clique para alternar A Pagar / Pago (só informativo)' : ''}
+                            style={{ padding: '0.15rem 0.5rem', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 600, cursor: podeEditar && !encerrado ? 'pointer' : 'default', background: d.status === 'pago' ? 'rgba(16,185,129,0.15)' : 'rgba(245,158,11,0.15)', color: d.status === 'pago' ? '#10b981' : '#f59e0b' }}>
+                            {d.status === 'pago' ? '✅ Pago' : '⏳ A Pagar'}
+                          </span>
+                        </td>
+                        <td style={{ padding: '0.55rem 0.75rem', color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>—</td>
+                        <td style={{ padding: '0.55rem 0.75rem', textAlign: 'right', fontWeight: 700, color: '#ef4444' }}>{fmtR(parseFloat(d.valor))}</td>
+                        <td style={{ padding: '0.55rem 0.5rem', whiteSpace: 'nowrap' }}>
+                          {podeEditar && !encerrado && <>
+                            <button onClick={() => { setDespDiretaEdit(d); setModalDespDireta(true); }} style={btnEdit}>✏️</button>{' '}
+                            <button onClick={() => excluirDireta(d)} style={btnDanger}>🗑️</button>
+                          </>}
+                        </td>
+                      </tr>
+                    ))}
                     {despesas.map((d, i) => (
                       <tr key={d.id} style={{ borderBottom: '1px solid var(--color-border)', background: i % 2 === 0 ? 'transparent' : 'var(--color-surface-2)' }}>
                         <td style={{ padding: '0.55rem 0.75rem', color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>{fmtD(d.data_vencimento)}</td>
@@ -1411,11 +1547,13 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
                         </td>
                         <td style={{ padding: '0.55rem 0.75rem', color: 'var(--color-text-muted)', fontSize: '0.8rem', textTransform: 'uppercase' }}>{d.tipo_pagamento}</td>
                         <td style={{ padding: '0.55rem 0.75rem', textAlign: 'right', fontWeight: 700, color: '#ef4444' }}>{fmtR(d.valor)}</td>
+                        <td />
                       </tr>
                     ))}
                     <tr style={{ background: 'var(--color-surface-2)', borderTop: '2px solid var(--color-border)' }}>
                       <td colSpan={4} style={{ padding: '0.55rem 0.75rem', fontWeight: 700, color: 'var(--color-text)' }}>TOTAL</td>
                       <td style={{ padding: '0.55rem 0.75rem', textAlign: 'right', fontWeight: 800, color: '#ef4444', fontSize: '0.95rem' }}>{fmtR(totalDespesas)}</td>
+                      <td />
                     </tr>
                   </tbody>
                 </table>
@@ -1607,6 +1745,8 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
           carregar(); onEventoAtualizado();
         }}
         eventoEdit={evento} />
+
+      <ModalDespesaDireta aberto={modalDespDireta} onFechar={() => { setModalDespDireta(false); setDespDiretaEdit(null); }} onSalvar={salvarDespDireta} despEdit={despDiretaEdit} />
 
       {/* Confirm excluir participante */}
       {confirmExcluirPart && (
@@ -1905,17 +2045,20 @@ export default function EventosComemorativos({ showSuccess, showError, podeEdita
     setCarregandoResumos(true);
     try {
       const ids = lista.map(e => e.id);
-      const [parts, lancs] = await Promise.all([
+      const [parts, lancs, diretas] = await Promise.all([
         paginarTodos(() => supabase.from('evento_rateio_participantes').select('*').in('evento_id', ids).order('id')),
         paginarTodos(() => supabase.from('lancamentos_loja')
           .select('id,evento_comemorativo_id,origem_tipo,origem_irmao_id,tipo,valor,status')
           .in('evento_comemorativo_id', ids).in('origem_tipo', ['Loja', 'Irmao']).order('id')),
+        paginarTodos(() => supabase.from('evento_despesas_diretas').select('evento_id,valor').in('evento_id', ids).order('id')).catch(() => []),
       ]);
+      const porDireta = {};
+      (diretas || []).forEach(x => { (porDireta[x.evento_id] = porDireta[x.evento_id] || []).push(x); });
       const porPart = {}; const porLanc = {};
       parts.forEach(x => { (porPart[x.evento_id] = porPart[x.evento_id] || []).push(x); });
       lancs.forEach(x => { (porLanc[x.evento_comemorativo_id] = porLanc[x.evento_comemorativo_id] || []).push(x); });
       const mapa = {};
-      lista.forEach(ev => { mapa[ev.id] = resumirEvento(ev, porPart[ev.id], porLanc[ev.id]); });
+      lista.forEach(ev => { mapa[ev.id] = resumirEvento(ev, porPart[ev.id], porLanc[ev.id], porDireta[ev.id]); });
       setResumos(mapa);
     } catch (e) {
       console.error('Erro ao calcular os indicadores dos eventos:', e);
