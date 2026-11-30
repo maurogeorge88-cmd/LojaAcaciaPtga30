@@ -128,7 +128,7 @@ export const gerarPresencaSessaoPDF = ({ sessao, presentes = [], ausentes = [], 
 
   // ── Tabela de presenças ──
   const COLS = [
-    { t: 'Nº', w: 7 }, { t: 'Nome', w: 50 }, { t: 'CIM', w: 15 }, { t: 'Grau', w: 22 }, { t: 'Loja', w: 58 }, { t: 'Oriente', w: 34 },
+    { t: 'Nº', w: 7 }, { t: 'Nome', w: 55 }, { t: 'CIM', w: 11 }, { t: 'Grau', w: 22 }, { t: 'Loja', w: 58 }, { t: 'Oriente', w: 34 },
   ];
   const soma = COLS.reduce((a, c) => a + c.w, 0);
   COLS.forEach(c => { c.w = c.w * (W - 2 * M) / soma; });
@@ -182,30 +182,6 @@ export const gerarPresencaSessaoPDF = ({ sessao, presentes = [], ausentes = [], 
   y += 5;
   doc.text(`Total de presentes: ${todos.length} (${totPres} do quadro e ${visitantes.length} visitante(s))`, M, y);
   y += 9;
-
-  // ── Ausências ──
-  if (ausentes.length) {
-    if (y + 20 > limite) { doc.addPage(); y = 14; }
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...AZUL);
-    doc.text('AUSÊNCIAS', M, y); y += 2;
-    const W1 = (W - 2 * M) * 0.5;
-    const cab2 = () => {
-      doc.setFillColor(...AZUL); doc.rect(M, y, W - 2 * M, 6.5, 'F');
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(255, 255, 255);
-      doc.text('Nome', M + 1.5, y + 4.4); doc.text('Situação / Justificativa', M + W1 + 1.5, y + 4.4);
-      y += 6.5;
-    };
-    cab2();
-    ausentes.forEach((a, i) => {
-      if (y + ROW > limite) { doc.addPage(); y = 14; cab2(); }
-      if (i % 2 === 1) { doc.setFillColor(246, 247, 250); doc.rect(M, y, W - 2 * M, ROW, 'F'); }
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...TEXTO);
-      doc.text(cortar(doc, a.nome, W1 - 3), M + 1.5, y + 4.2);
-      doc.text(cortar(doc, a.situacao, (W - 2 * M) - W1 - 3), M + W1 + 1.5, y + 4.2);
-      doc.setDrawColor(228, 231, 238); doc.setLineWidth(0.15); doc.line(M, y + ROW, W - M, y + ROW);
-      y += ROW;
-    });
-  }
 
   // ── Rodapé ──
   const n = doc.getNumberOfPages();
