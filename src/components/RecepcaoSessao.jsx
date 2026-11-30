@@ -188,6 +188,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
     setOcupado(null);
   };
 
+  const semGrau = (v) => ({ Aprendiz: 1, Companheiro: 2, Mestre: 3 }[v.grau] || 99) < (sessao?.graus_sessao?.grau_minimo_requerido || 1);
   const confirmarVis = async (v) => {
     setOcupado(v.id);
     const a = autor[v.id] || {};
@@ -402,6 +403,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
                   </div>
                   <div style={{ fontSize: '0.85em', color: 'var(--color-text-muted)' }}>
                     {v.nome_loja} • {v.oriente}
+                    {(v.cim || v.grau) && <div style={{ marginTop: '0.2em', color: 'var(--color-text)', fontWeight: 700 }}>CIM {v.cim || '—'} • {v.grau || 'grau não informado'}{semGrau(v) && <span style={{ marginLeft: '0.4em', color: '#ef4444', fontWeight: 800 }}>🚫 inelegível para esta sessão</span>}</div>}
                     {!v.loja_id && v.status === 'pendente' && <span style={{ marginLeft: '0.4em', fontSize: '0.8em', color: '#f59e0b', fontWeight: 800 }}>Loja não cadastrada</span>}
                   </div>
                   {v.status === 'pendente' && (<>
