@@ -22,6 +22,7 @@ import {
 import ModalParcelamento from './ModalParcelamento';
 import ModalPagamentoParcial from './ModalPagamentoParcial';
 import ModalCompensacao from './ModalCompensacao';
+import ModalBaixaAdiantamento from './ModalBaixaAdiantamento';
 import ModalQuitacao from './ModalQuitacao';
 import ModalQuitacaoLote from './ModalQuitacaoLote';
 import { gerarReciboPagamentoPDF } from '../../utils/gerarReciboPagamentoPDF';
@@ -166,6 +167,7 @@ export default function FinancasLoja({ showSuccess, showError, userEmail, userDa
   // Estados para Compensação
   const [modalCompensacaoAberto, setModalCompensacaoAberto] = useState(false);
   const [irmaoCompensacao, setIrmaoCompensacao] = useState(null);
+  const [irmaoBaixaAdiant, setIrmaoBaixaAdiant] = useState(null);   // baixa de débitos por adiantamentos já pagos
   const [debitosIrmao, setDebitosIrmao] = useState([]);
   const [creditosIrmao, setCreditosIrmao] = useState([]);
 
@@ -3473,6 +3475,12 @@ export default function FinancasLoja({ showSuccess, showError, userEmail, userDa
                               🔄 Compensar Valores
                             </button>
                           )}
+                          {receitas.some(l => l.status === 'pendente') && (
+                            <button onClick={() => { if (somenteLeitura) { showError?.('Você tem acesso somente de visualização ao Financeiro.'); return; } const ir = irmaos.find(i => i.id === irmaoData.irmaoId); if (ir) setIrmaoBaixaAdiant(ir); else showError('Irmão não encontrado'); }}
+                              style={{marginTop:'0.5rem',marginLeft:'0.4rem',padding:'0.2rem 0.75rem',background:'rgba(255,255,255,0.2)',color:'#fff',border:'1px solid rgba(255,255,255,0.4)',borderRadius:'var(--radius-md)',fontSize:'0.78rem',fontWeight:'600',cursor:'pointer'}}>
+                              💳 Baixar por adiantamento
+                            </button>
+                          )}
                         </div>
                         <div style={{textAlign:'right'}}>
                           {totalReceitas > 0 && (
@@ -4670,6 +4678,17 @@ export default function FinancasLoja({ showSuccess, showError, userEmail, userDa
             </div>
           </div>
         </div>
+      )}
+
+      {/* Modal de Baixa por Adiantamento */}
+      {irmaoBaixaAdiant && (
+        <ModalBaixaAdiantamento
+          irmao={irmaoBaixaAdiant}
+          onClose={() => setIrmaoBaixaAdiant(null)}
+          onSuccess={carregarLancamentos}
+          showSuccess={showSuccess}
+          showError={showError}
+        />
       )}
 
       {/* Modal de Compensação */}
