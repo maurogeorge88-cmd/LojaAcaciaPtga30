@@ -173,7 +173,7 @@ export function resumirEvento(evento, participantes, lancamentos) {
   const parts = participantes || [];
   const lancs = lancamentos || [];
 
-  const totalDespesas = r2(lancs.filter((l) => l.origem_tipo === 'Loja' && l.tipo === 'despesa').reduce((s, l) => s + num(l.valor), 0));
+  const totalDespesas = r2(lancs.filter((l) => (l.origem_tipo === 'Loja' || l.origem_tipo === 'Irmao') && l.tipo === 'despesa').reduce((s, l) => s + num(l.valor), 0));
   const contribuicaoLoja = num(evento?.contribuicao_loja);
   const contribuicaoParticipantes = somaContribuicoes(parts);
   const baseRateio = Math.max(0, totalDespesas - contribuicaoLoja - contribuicaoParticipantes);
@@ -192,7 +192,7 @@ export function resumirEvento(evento, participantes, lancamentos) {
   const convIrmaosValor = r2(irmaos.reduce((s, p) => s + (rateio.porParticipante[p.id]?.custoConvidados || 0), 0));
   const cobradoIrmaos = rateio.resumo.cobradoIrmaos;
 
-  const lancIrmaos = lancs.filter((l) => l.origem_tipo === 'Irmao');
+  const lancIrmaos = lancs.filter((l) => l.origem_tipo === 'Irmao' && l.tipo !== 'despesa');
   const lancado = r2(lancIrmaos.reduce((s, l) => s + num(l.valor), 0));
   const recebido = r2(lancIrmaos.filter((l) => l.status === 'pago').reduce((s, l) => s + num(l.valor), 0));
   const pendente = r2(lancado - recebido);
