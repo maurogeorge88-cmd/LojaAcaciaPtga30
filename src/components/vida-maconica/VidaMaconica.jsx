@@ -176,7 +176,7 @@ export default function VidaMaconica({ irmaoId, showSuccess, showError }) {
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-2xl font-bold" style={{color:"var(--color-text)"}}>🔺 Vida Maçônica</h3>
-          <p className="mt-1">Graus filosóficos conquistados</p>
+          <p className="mt-1" style={{color:"var(--color-text-muted)"}}>Graus filosóficos conquistados</p>
         </div>
         <button
           type="button"
@@ -291,24 +291,20 @@ export default function VidaMaconica({ irmaoId, showSuccess, showError }) {
 
           {/* Preview do Grau Selecionado */}
           {grauSelecionado && (
-            <div className="mt-4 p-4 rounded flex gap-4" style={{background:"var(--color-surface)",border:"1px solid var(--color-border)"}}>
-              {grauSelecionado.imagem_url && (
-                <img 
-                  src={grauSelecionado.imagem_url} 
-                  alt={grauSelecionado.nome_grau}
-                  className="w-20 h-20 object-contain rounded"
-                />
-              )}
+            <div className="mt-4 p-4 rounded flex gap-4 items-center" style={{background:"var(--color-surface-2)",border:"1px solid var(--color-border)"}}>
+              <div style={{width:110,height:110,flexShrink:0,background:"rgba(255,255,255,0.92)",borderRadius:"var(--radius-md)",display:"flex",alignItems:"center",justifyContent:"center",padding:"0.4rem"}}>
+                {grauSelecionado.imagem_url
+                  ? <img src={grauSelecionado.imagem_url} alt={grauSelecionado.nome_grau} style={{maxWidth:"100%",maxHeight:"100%",objectFit:"contain"}} />
+                  : <span style={{fontSize:"2.5rem"}}>🔺</span>}
+              </div>
               <div className="flex-1">
-                <p className="text-sm font-semibold" style={{color:"var(--color-text)"}}>
-                  🔺 {grauSelecionado.numero_grau}º Grau - {grauSelecionado.nome_grau}
+                <p style={{margin:0,fontSize:"1rem",fontWeight:700,color:"var(--color-text)"}}>
+                  {grauSelecionado.numero_grau}º Grau — {grauSelecionado.nome_grau}
                 </p>
-              <p className="text-xs mt-1">
-                Rito: {grauSelecionado.rito}
-              </p>
-              {grauSelecionado.descricao && (
-                <p className="text-xs mt-1">{grauSelecionado.descricao}</p>
-              )}
+                <p style={{margin:"0.25rem 0 0",fontSize:"0.82rem",color:"var(--color-text-muted)"}}>Rito: {grauSelecionado.rito}</p>
+                {grauSelecionado.descricao && (
+                  <p style={{margin:"0.25rem 0 0",fontSize:"0.82rem",color:"var(--color-text-muted)"}}>{grauSelecionado.descricao}</p>
+                )}
               </div>
             </div>
           )}
@@ -323,81 +319,69 @@ export default function VidaMaconica({ irmaoId, showSuccess, showError }) {
         </div>
       )}
 
-      {/* Lista de Graus Conquistados */}
+      {/* Lista de Graus Conquistados — quadros, agrupados por rito */}
       {grausConquistados.length > 0 ? (
-        <div className="space-y-3">
-          <h4 className="text-lg font-bold" style={{color:"var(--color-text)"}}>Graus Conquistados ({grausConquistados.length})</h4>
-          {grausConquistados.map((conquista) => (
-            <div
-              key={conquista.id}
-              className="rounded-lg p-4 hover: transition-shadow"
-             style={{background:"var(--color-surface)",border:"1px solid var(--color-border)"}}>
-              <div className="flex items-start justify-between">
-                <div className="flex-1">
-                  <div className="flex items-center gap-3">
-                    {conquista.grau.imagem_url ? (
-                      <img 
-                        src={conquista.grau.imagem_url} 
-                        alt={conquista.grau.nome_grau}
-                        className="w-20 h-20 object-contain rounded"
-                      />
-                    ) : (
-                      <div className="text-3xl">🔺</div>
-                    )}
-                    <div>
-                      <h5 className="text-lg font-bold text-indigo-900">
-                        {conquista.grau.numero_grau}º - {conquista.grau.nome_grau}
-                      </h5>
-                      <p className="text-sm">
-                        Rito: {conquista.grau.rito}
-                      </p>
+        <div style={{display:"grid",gap:"1.5rem"}}>
+          <h4 style={{margin:0,fontSize:"1.1rem",fontWeight:700,color:"var(--color-text)"}}>Graus Conquistados ({grausConquistados.length})</h4>
+          {[...new Set(grausConquistados.map(c => c.grau.rito))].map(rito => (
+            <div key={rito}>
+              <div style={{fontSize:"0.78rem",fontWeight:800,letterSpacing:"0.06em",textTransform:"uppercase",color:"var(--color-text-muted)",margin:"0 0 0.6rem",paddingBottom:"0.3rem",borderBottom:"1px solid var(--color-border)"}}>
+                Rito {rito}
+              </div>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill, minmax(250px, 1fr))",gap:"1rem"}}>
+                {grausConquistados.filter(c => c.grau.rito === rito).map((conquista) => (
+                  <div key={conquista.id} style={{background:"var(--color-surface)",border:"1px solid var(--color-border)",borderRadius:"var(--radius-xl)",boxShadow:"var(--shadow-md)",overflow:"hidden",display:"flex",flexDirection:"column"}}>
+                    {/* Faixa do título */}
+                    <div style={{background:"rgba(56,189,248,0.16)",borderBottom:"1px solid rgba(56,189,248,0.4)",padding:"0.55rem 0.8rem",textAlign:"center"}}>
+                      <div style={{fontSize:"1rem",fontWeight:800,color:"var(--color-text)"}}>
+                        {conquista.grau.numero_grau}º — {conquista.grau.nome_grau}
+                      </div>
+                    </div>
+
+                    {/* Imagem centralizada */}
+                    <div style={{display:"flex",justifyContent:"center",padding:"1rem 1rem 0.5rem"}}>
+                      <div style={{width:150,height:150,background:"rgba(255,255,255,0.92)",borderRadius:"var(--radius-lg)",display:"flex",alignItems:"center",justifyContent:"center",padding:"0.5rem"}}>
+                        {conquista.grau.imagem_url
+                          ? <img src={conquista.grau.imagem_url} alt={conquista.grau.nome_grau} style={{maxWidth:"100%",maxHeight:"100%",objectFit:"contain"}} />
+                          : <span style={{fontSize:"4rem"}}>🔺</span>}
+                      </div>
+                    </div>
+
+                    {/* Dados */}
+                    <div style={{padding:"0.5rem 1rem 0.9rem",display:"grid",gap:"0.4rem",flex:1,textAlign:"center"}}>
+                      <div style={{fontSize:"0.95rem",fontWeight:700,color:"#38bdf8"}}>
+                        📅 {conquista.data_conquista.split('-').reverse().join('/')}
+                      </div>
+                      {conquista.loja_conferente && (
+                        <div style={{fontSize:"0.85rem",color:"var(--color-text)"}}>
+                          <span style={{color:"var(--color-text-muted)"}}>Loja:</span> {conquista.loja_conferente}
+                        </div>
+                      )}
+                      {conquista.oriente_conferente && (
+                        <div style={{fontSize:"0.85rem",color:"var(--color-text)"}}>
+                          <span style={{color:"var(--color-text-muted)"}}>Oriente:</span> {conquista.oriente_conferente}
+                        </div>
+                      )}
+                      {conquista.observacoes && (
+                        <div style={{marginTop:"0.3rem",padding:"0.5rem 0.65rem",background:"var(--color-surface-2)",border:"1px solid var(--color-border)",borderRadius:"var(--radius-md)",fontSize:"0.8rem",fontStyle:"italic",color:"var(--color-text-muted)",textAlign:"left"}}>
+                          {conquista.observacoes}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Ações */}
+                    <div style={{display:"flex",gap:"0.5rem",justifyContent:"center",padding:"0 1rem 1rem"}}>
+                      <button type="button" onClick={() => editarGrau(conquista)} title="Editar grau"
+                        style={{padding:"0.3rem 0.8rem",background:"rgba(245,158,11,0.15)",color:"#f59e0b",border:"1px solid rgba(245,158,11,0.3)",borderRadius:"var(--radius-md)",fontSize:"0.8rem",fontWeight:600,cursor:"pointer"}}>
+                        ✏️ Editar
+                      </button>
+                      <button type="button" onClick={() => removerGrau(conquista.id)} title="Remover grau"
+                        style={{padding:"0.3rem 0.8rem",background:"rgba(239,68,68,0.15)",color:"#ef4444",border:"1px solid rgba(239,68,68,0.3)",borderRadius:"var(--radius-md)",fontSize:"0.8rem",fontWeight:600,cursor:"pointer"}}>
+                        🗑️ Remover
+                      </button>
                     </div>
                   </div>
-                  
-                  <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
-                    <div>
-                      <span className="font-semibold">Data:</span>{' '}
-                      {conquista.data_conquista.split('-').reverse().join('/')}
-                    </div>
-                    {conquista.loja_conferente && (
-                      <div>
-                        <span className="font-semibold">Loja:</span>{' '}
-                        {conquista.loja_conferente}
-                      </div>
-                    )}
-                    {conquista.oriente_conferente && (
-                      <div>
-                        <span className="font-semibold">Oriente:</span>{' '}
-                        {conquista.oriente_conferente}
-                      </div>
-                    )}
-                  </div>
-
-                  {conquista.observacoes && (
-                    <div className="mt-2 text-sm italic">
-                      {conquista.observacoes}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex gap-2 ml-4">
-                  <button
-                    type="button"
-                    onClick={() => editarGrau(conquista)}
-                    style={{padding:"0.25rem 0.55rem",background:"rgba(245,158,11,0.15)",color:"#f59e0b",border:"1px solid rgba(245,158,11,0.3)",borderRadius:"var(--radius-md)",fontSize:"0.82rem",cursor:"pointer"}}
-                    title="Editar grau"
-                  >
-                    ✏️ Editar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => removerGrau(conquista.id)}
-                    className="px-3 py-1 bg-red-500 text-white text-sm rounded hover:bg-red-600 transition-colors"
-                    title="Remover grau"
-                  >
-                    🗑️ Remover
-                  </button>
-                </div>
+                ))}
               </div>
             </div>
           ))}
@@ -405,10 +389,10 @@ export default function VidaMaconica({ irmaoId, showSuccess, showError }) {
       ) : (
         <div className="text-center py-12 rounded-lg" style={{background:"var(--color-surface)",border:"1px solid var(--color-border)"}}>
           <div className="text-6xl mb-4">🔺</div>
-          <p className="text-lg font-medium">
+          <p className="text-lg font-medium" style={{color:"var(--color-text)"}}>
             Nenhum grau filosófico cadastrado
           </p>
-          <p className="text-sm mt-2">
+          <p className="text-sm mt-2" style={{color:"var(--color-text-muted)"}}>
             Clique em "Adicionar Grau" para começar
           </p>
         </div>
