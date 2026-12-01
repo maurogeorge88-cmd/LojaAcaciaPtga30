@@ -329,7 +329,7 @@ export default function RelatorioCreditosDebitos({ showError }) {
               }}
             >
               {/* Título */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem', background: 'rgba(56,189,248,0.16)', border: '1px solid rgba(56,189,248,0.4)', borderRadius: 'var(--radius-md)', padding: '0.6rem 0.8rem' }}>
                 <div style={{ flex: 1, minWidth: '240px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                     <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: 'var(--color-text)' }}>
