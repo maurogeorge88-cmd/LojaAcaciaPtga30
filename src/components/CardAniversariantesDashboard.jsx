@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
+import CartaoAniversario from './aniversariantes/CartaoAniversario';
 
 // Função para retornar emoji adequado por idade e sexo
 const obterEmojiPessoa = (idade, sexo, tipo = null) => {
@@ -16,6 +17,7 @@ const obterEmojiPessoa = (idade, sexo, tipo = null) => {
 export function CardAniversariantesDashboard({ onVerTodos }) {
   const [aniversariantesHoje, setAniversariantesHoje] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [cartao, setCartao] = useState(null);   // irmão para o cartão de aniversário
 
   useEffect(() => {
     carregarAniversariantesHoje();
@@ -57,6 +59,7 @@ export function CardAniversariantesDashboard({ onVerTodos }) {
             console.log('✅ ANIVERSARIANTE HOJE:', irmao.nome);
             aniversariantesLista.push({
               tipo: 'Irmão',
+              irmao_id: irmao.id,
               nome: irmao.nome,
               sexo: 'M',
               cim: irmao.cim,
@@ -240,6 +243,14 @@ export function CardAniversariantesDashboard({ onVerTodos }) {
                   {aniv.irmao_responsavel && (
                     <p className="text-xs text-gray-500">Irmão: {aniv.irmao_responsavel}</p>
                   )}
+                  {aniv.tipo === 'Irmão' && aniv.irmao_id && (
+                    <button
+                      onClick={() => setCartao(aniv)}
+                      style={{marginTop:'0.4rem',padding:'0.25rem 0.7rem',fontSize:'0.75rem',fontWeight:600,background:'rgba(201,168,76,0.15)',border:'1px solid rgba(201,168,76,0.5)',borderRadius:'8px',color:'#92400e',cursor:'pointer'}}
+                    >
+                      🎂 Cartão
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -254,6 +265,15 @@ export function CardAniversariantesDashboard({ onVerTodos }) {
             </button>
           )}
         </div>
+      )}
+      {cartao && (
+        <CartaoAniversario
+          irmaoId={cartao.irmao_id}
+          nome={cartao.nome}
+          dataNascimento={cartao.data_nascimento}
+          fotoUrl={cartao.foto_url}
+          onFechar={() => setCartao(null)}
+        />
       )}
     </div>
   );
