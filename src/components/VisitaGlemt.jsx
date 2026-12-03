@@ -37,6 +37,7 @@ export default function VisitaGlemt({ token, campo }) {
 
   const d = info?.data_sessao ? new Date(String(info.data_sessao).substring(0, 10) + 'T00:00:00') : null;
   const dataTxt = d && !isNaN(d) ? d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }) : '';
+  const classTxt = info?.classificacao ? (/^sess/i.test(info.classificacao) ? info.classificacao : `Sessão ${info.classificacao}`) : '';
   const hora = info?.horario ? String(info.horario).substring(0, 5).replace(':', 'h') : '';
 
   const moldura = (children) => (
@@ -82,6 +83,7 @@ export default function VisitaGlemt({ token, campo }) {
       <div style={{ background: 'rgba(201,168,76,0.14)', border: '1px solid rgba(201,168,76,0.5)', borderRadius: 10, padding: '10px', lineHeight: 1.5 }}>
         {dataTxt && <div style={{ fontWeight: 700 }}>{dataTxt.charAt(0).toUpperCase() + dataTxt.slice(1)}{hora ? ` · ${hora}` : ''}</div>}
         {info.grau && <div>{/^sess/i.test(info.grau) ? info.grau : `Sessão de ${info.grau}`}</div>}
+        {classTxt && <div style={{ fontWeight: 700, color: C.ouro }}>{classTxt}</div>}
         {info.observacoes && <div style={{ fontSize: '0.85rem', color: C.ouro, marginTop: 2 }}>{info.observacoes}</div>}
       </div>
 
