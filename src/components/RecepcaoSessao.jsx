@@ -93,7 +93,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
   useEffect(() => {
     (async () => {
       const { data: s } = await supabase.from('sessoes_presenca')
-        .select('*, graus_sessao:grau_sessao_id (id, nome, grau_minimo_requerido)').eq('id', sessaoId).maybeSingle();
+        .select('*, graus_sessao:grau_sessao_id (id, nome, grau_minimo_requerido), classificacoes_sessao:classificacao_id (nome)').eq('id', sessaoId).maybeSingle();
       setSessao(s);
       if (s) {
         const [{ data: hist }, { data: irm }] = await Promise.all([
