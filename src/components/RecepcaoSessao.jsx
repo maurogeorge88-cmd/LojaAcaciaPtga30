@@ -377,7 +377,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
         </Janela>
       )}
 
-      {conviteGlemt && <ConviteGlemt sessao={sessao} url={urlVis} qrImg={qrImg.vis} onFechar={() => setConviteGlemt(false)} />}
+      {conviteGlemt && <ConviteGlemt sessao={sessao} url={urlVis} onFechar={() => setConviteGlemt(false)} />}
 
       {/* ── Janela: visitantes ── */}
       {janela === 'visitantes' && (
@@ -413,6 +413,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
                   <div style={{ fontSize: '0.85em', color: 'var(--color-text-muted)' }}>
                     {v.nome_loja} • {v.oriente}
                     {(v.cim || v.grau) && <div style={{ marginTop: '0.2em', color: 'var(--color-text)', fontWeight: 700 }}>CIM {v.cim || '—'} • {v.grau || 'grau não informado'}{semGrau(v) && <span style={{ marginLeft: '0.4em', color: '#ef4444', fontWeight: 800 }}>🚫 inelegível para esta sessão</span>}</div>}
+                    {v.cargo_autoridade && <div style={{ marginTop: '0.2em', color: '#d4a017', fontWeight: 800 }}>🎖️ {v.cargo_autoridade}</div>}
                     {!v.loja_id && v.status === 'pendente' && <span style={{ marginLeft: '0.4em', fontSize: '0.8em', color: '#f59e0b', fontWeight: 800 }}>Loja não cadastrada</span>}
                   </div>
                   {v.status === 'pendente' && (<>
