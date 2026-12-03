@@ -60,6 +60,7 @@ import CadastroSessao from './components/CadastroSessao';
 import RegistroPresenca from './components/RegistroPresenca';
 import RecepcaoSessao from './components/RecepcaoSessao';
 import VisitaPublica from './components/VisitaPublica';
+import VisitaGlemt from './components/VisitaGlemt';
 import PresencaQR from './components/PresencaQR';
 import LeitorPresencaQR from './components/LeitorPresencaQR';
 import ListaSessoes from './components/ListaSessoes';
@@ -164,6 +165,8 @@ function App() {
   // ========================================
   const codigoVisita = new URLSearchParams(window.location.search).get('visita');
   if (codigoVisita) {
+    const campoGlemt = new URLSearchParams(window.location.search).get('glemt');
+    if (campoGlemt) return <VisitaGlemt token={codigoVisita} campo={campoGlemt} />;
     return <VisitaPublica token={codigoVisita} />;
   }
 
