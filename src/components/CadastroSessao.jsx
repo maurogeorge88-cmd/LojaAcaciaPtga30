@@ -79,7 +79,7 @@ const CadastroSessao = ({ onSuccess }) => {
   const [existentesNaData, setExistentesNaData] = useState([]);
   const [confirmarDuplicada, setConfirmarDuplicada] = useState(false);
   const [excluindo, setExcluindo] = useState(null); // sessão aguardando confirmação de exclusão
-  const [form, setForm] = useState({ dataSessao: '', grauSessao: '', classificacaoId: '', observacoes: '' });
+  const [form, setForm] = useState({ dataSessao: '', grauSessao: '', classificacaoId: '', horario: '20:00', observacoes: '' });
 
   const hoje = hojeLocal();
 
@@ -252,6 +252,7 @@ const CadastroSessao = ({ onSuccess }) => {
       dataSessao: preenchido.dataSessao || '',
       grauSessao: preenchido.grauSessao || graus[0]?.id || '',
       classificacaoId: preenchido.classificacaoId || '',
+      horario: preenchido.horario ?? '20:00',
       observacoes: preenchido.observacoes || '',
     });
     setEditando(null);
@@ -281,6 +282,7 @@ const CadastroSessao = ({ onSuccess }) => {
       dataSessao: sessao.data_sessao,
       grauSessao: sessao.grau_sessao_id,
       classificacaoId: sessao.classificacao_id || '',
+      horario: sessao.horario ? String(sessao.horario).substring(0, 5) : '',
       observacoes: sessao.observacoes || '',
     });
     setEditando(sessao.id);
@@ -308,6 +310,7 @@ const CadastroSessao = ({ onSuccess }) => {
         data_sessao: form.dataSessao,
         grau_sessao_id: form.grauSessao,
         classificacao_id: form.classificacaoId || null,
+        horario: form.horario || null,
         observacoes: form.observacoes || null,
       };
       if (editando) {
@@ -686,6 +689,12 @@ const CadastroSessao = ({ onSuccess }) => {
                     );
                   })}
                 </div>
+              </div>
+
+              {/* Horário */}
+              <div>
+                <label style={lbl}>Horário da sessão</label>
+                <input type="time" value={form.horario} onChange={e => setForm(f => ({ ...f, horario: e.target.value }))} style={{ ...inp, maxWidth: '10rem' }} />
               </div>
 
               {/* Observações */}
