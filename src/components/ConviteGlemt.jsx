@@ -78,6 +78,11 @@ export default function ConviteGlemt({ sessao, url, qrImg, onFechar }) {
       setStatus({ tipo: 'erro', texto: 'Seu navegador não permitiu copiar. Use "Baixar PNG".' });
     } finally { setProcessando(false); }
   };
+  const copiarTexto = async (txt, ok) => {
+    try { await navigator.clipboard.writeText(txt); setStatus({ tipo: 'ok', texto: ok }); }
+    catch { setStatus({ tipo: 'erro', texto: 'Seu navegador não permitiu copiar.' }); }
+  };
+  const mensagem = () => `Tem a honra de convidá-lo para a Sessão Magna da ${NOME_LOJA}${dataTxt ? `, em ${dataTxt}` : ''}${horaTxt ? `, às ${horaTxt}` : ''}.\n\nCadastro de visitante: ${url}\n\nTríplice e Fraternal Abraço de seus Irmãos!`;
   const baixar = async () => {
     setProcessando(true); setStatus({ tipo: '', texto: '' });
     try {
@@ -120,8 +125,8 @@ export default function ConviteGlemt({ sessao, url, qrImg, onFechar }) {
               <div style={{ width: '40px', height: '2px', background: OURO, margin: '8px auto 12px', opacity: 0.7 }} />
               <div style={{ fontSize: '11px', letterSpacing: '2px', color: OURO, fontWeight: 600 }}>CONVITE ESPECIAL</div>
 
-              <div style={{ width: '112px', height: '112px', borderRadius: '50%', margin: '12px auto 0', border: `3px solid ${OURO}`, background: '#243a66', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                {foto ? <img src={foto} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ fontSize: '38px', fontWeight: 800, color: OURO }}>{iniciais(nome)}</span>}
+              <div style={{ width: '150px', height: '150px', borderRadius: '50%', margin: '12px auto 0', border: `3px solid ${OURO}`, background: '#243a66', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                {foto ? <img src={foto} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center 25%' }} /> : <span style={{ fontSize: '48px', fontWeight: 800, color: OURO }}>{iniciais(nome)}</span>}
               </div>
               <div style={{ fontSize: '19px', fontWeight: 800, marginTop: '10px', lineHeight: 1.2 }}>{nome}</div>
               <div style={{ fontSize: '12px', color: OURO, marginTop: '3px', fontWeight: 600 }}>{aut?.rotulo} da GLEMT</div>
@@ -129,8 +134,8 @@ export default function ConviteGlemt({ sessao, url, qrImg, onFechar }) {
               <div style={{ fontSize: '13px', lineHeight: 1.5, margin: '14px 4px 10px', color: 'rgba(255,255,255,0.9)' }}>Tem a honra de convidá-lo para a Sessão Magna desta Oficina</div>
 
               <div style={{ background: 'rgba(201,168,76,0.14)', border: '1px solid rgba(201,168,76,0.5)', borderRadius: '10px', padding: '9px 10px', fontSize: '13px', lineHeight: 1.5 }}>
-                {dataTxt && <div style={{ fontWeight: 700, textTransform: 'capitalize' }}>{dataTxt}{horaTxt ? ` · ${horaTxt}` : ''}</div>}
-                {grauTxt && <div>Sessão de {grauTxt}</div>}
+                {dataTxt && <div style={{ fontWeight: 700 }}>{dataTxt.charAt(0).toUpperCase() + dataTxt.slice(1)}{horaTxt ? ` · ${horaTxt}` : ''}</div>}
+                {grauTxt && <div>{/^sess/i.test(grauTxt) ? grauTxt : `Sessão de ${grauTxt}`}</div>}
                 {sessao?.observacoes && <div style={{ fontSize: '11.5px', color: OURO, marginTop: '2px' }}>{sessao.observacoes}</div>}
               </div>
 
@@ -149,6 +154,11 @@ export default function ConviteGlemt({ sessao, url, qrImg, onFechar }) {
             <button onClick={copiar} disabled={processando || !pronto} style={{ ...btnBase, background: 'var(--color-accent)', color: '#fff', border: 'none', opacity: pronto ? 1 : 0.5 }}>📋 Copiar imagem</button>
             <button onClick={baixar} disabled={processando || !pronto} style={{ ...btnBase, background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', opacity: pronto ? 1 : 0.5 }}>⬇️ Baixar PNG</button>
           </div>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button onClick={() => copiarTexto(url, '✅ Link copiado.')} disabled={!url} style={{ ...btnBase, background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', opacity: url ? 1 : 0.5 }}>🔗 Copiar link</button>
+            <button onClick={() => copiarTexto(mensagem(), '✅ Mensagem copiada. Cole junto com a imagem.')} disabled={!pronto} style={{ ...btnBase, background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', opacity: pronto ? 1 : 0.5 }}>💬 Copiar mensagem</button>
+          </div>
+          <div style={{ fontSize: '0.72rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>O link dentro da imagem não é clicável. Envie a imagem e, junto, a mensagem com o link.</div>
           {status.texto && <div style={{ fontSize: '0.78rem', textAlign: 'center', color: status.tipo === 'ok' ? 'var(--color-success)' : 'var(--color-danger)' }}>{status.texto}</div>}
         </div>
       </div>
