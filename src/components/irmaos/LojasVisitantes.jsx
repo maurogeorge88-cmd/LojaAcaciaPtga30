@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../supabaseClient';
+import { AUTORIDADES_GLEMT } from '../sistema/GestaoGlemt';
 
 // ════════════════════════════════════════════════════════════════════════
 // LOJAS MAÇÔNICAS — cadastro único das Lojas: usado nas visitas que recebemos
@@ -26,6 +27,14 @@ const lab = { fontSize: '0.7rem', fontWeight: 700, color: 'var(--color-text-mute
 const inp = { width: '100%', padding: '0.55rem 0.8rem', borderRadius: 'var(--radius-lg)', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', fontSize: '0.88rem', outline: 'none', boxSizing: 'border-box' };
 
 export default function LojasVisitantes({ showSuccess, showError, permissoes }) {
+  // Painel "dados da GLEMT" (puxados de Dados da Loja, somente leitura)
+  const [glemt, setGlemt] = useState(null);
+  const abrirGlemt = async () => {
+    const campos = ['glemt_gestao', 'glemt_endereco', 'glemt_email', 'glemt_site', ...AUTORIDADES_GLEMT.flatMap(a => [a.campo, a.campo + '_foto'])].join(', ');
+    const { data, error } = await supabase.from('dados_loja').select(campos).limit(1).maybeSingle();
+    if (error) { showError?.('Erro ao buscar os dados da GLEMT: ' + error.message); return; }
+    setGlemt(data || {});
+  };
   const [lojas, setLojas] = useState([]);
   const [busca, setBusca] = useState('');
   const [form, setForm] = useState(VAZIO);
@@ -200,6 +209,12 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
                 </p>
               )}
             </div>
+            {l.eh_potencia && l.potencia === 'GLEMT' && (
+              <button type="button" onClick={abrirGlemt} title="Dados da GLEMT (de Dados da Loja)"
+                style={{ padding: '0.3rem 0.65rem', borderRadius: 'var(--radius-md)', border: '1px solid #d4a017', background: 'rgba(212,160,23,0.12)', color: '#d4a017', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                🎖️ Dados da GLEMT
+              </button>
+            )}
             {!l.eh_potencia && podeEditar && (
               <button type="button" onClick={() => abrirIrmaos(l)} title="Irmãos desta Loja"
                 style={{ padding: '0.3rem 0.65rem', borderRadius: 'var(--radius-md)', border: '1px solid #d4a017', background: 'rgba(212,160,23,0.12)', color: '#d4a017', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer', whiteSpace: 'nowrap' }}>👥 Irmãos</button>
@@ -217,6 +232,36 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
           </div>
         ))}
       </div>
+
+      {glemt && (
+        <div onClick={() => setGlemt(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 70, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '1rem', overflowY: 'auto' }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)', width: '100%', maxWidth: '32rem', margin: '2rem 0' }}>
+            <div style={{ padding: '0.9rem 1.1rem', borderBottom: '1px solid var(--color-border)', fontWeight: 700, color: 'var(--color-text)' }}>🎖️ GLEMT — gestão {glemt.glemt_gestao || '—'}</div>
+            <div style={{ padding: '1rem 1.1rem', display: 'grid', gap: '0.7rem' }}>
+              {AUTORIDADES_GLEMT.map(a => (
+                <div key={a.campo} style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+                  <div style={{ width: 48, height: 48, borderRadius: '50%', overflow: 'hidden', background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    {glemt[a.campo + '_foto'] ? <img src={glemt[a.campo + '_foto']} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ opacity: 0.5 }}>👤</span>}
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--color-text)' }}>{glemt[a.campo] || <span style={{ fontWeight: 400, color: 'var(--color-text-muted)' }}>não informado</span>}</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>{a.cargo}</div>
+                  </div>
+                </div>
+              ))}
+              <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: '0.6rem', fontSize: '0.82rem', color: 'var(--color-text)', display: 'grid', gap: '0.2rem' }}>
+                <div>📍 {glemt.glemt_endereco || '—'}</div>
+                <div>✉️ {glemt.glemt_email || '—'}</div>
+                <div>🌐 {glemt.glemt_site || '—'}</div>
+              </div>
+              <p style={{ margin: 0, fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>Dados vindos de Dados da Loja. Para alterar, edite lá (ou use “Nova gestão”).</p>
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="button" onClick={() => setGlemt(null)} style={{ padding: '0.5rem 1rem', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', fontWeight: 600, cursor: 'pointer' }}>Fechar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {lojaIrmaos && (
         <div onClick={() => setLojaIrmaos(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
