@@ -92,7 +92,7 @@ export default function ConviteGlemt({ sessao, url: urlBase, onFechar }) {
     try { await navigator.clipboard.writeText(txt); setStatus({ tipo: 'ok', texto: ok }); }
     catch { setStatus({ tipo: 'erro', texto: 'Seu navegador não permitiu copiar.' }); }
   };
-  const mensagem = () => `Tem a honra de convidá-lo para a Sessão Magna da ${NOME_LOJA}${dataTxt ? `, em ${dataTxt}` : ''}${horaTxt ? `, às ${horaTxt}` : ''}.\n\nConfirme sua visita: ${url}\n\nTríplice e Fraternal Abraço de seus Irmãos!`;
+  const mensagem = () => `Ir∴ ${nome},\n\nTemos a honra de convidá-lo para abrilhantar a sessão em nossa Oficina, ${NOME_LOJA}${dataTxt ? `, em ${dataTxt}` : ''}${horaTxt ? `, às ${horaTxt}` : ''}!\n\nConfirme sua visita: ${url}\n\nTríplice e Fraternal Abraço de seus Irmãos!`;
   const baixar = async () => {
     setProcessando(true); setStatus({ tipo: '', texto: '' });
     try {
@@ -138,10 +138,10 @@ export default function ConviteGlemt({ sessao, url: urlBase, onFechar }) {
               <div style={{ width: '150px', height: '150px', borderRadius: '50%', margin: '12px auto 0', border: `3px solid ${OURO}`, background: '#243a66', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 {foto ? <img src={foto} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center 25%' }} /> : <span style={{ fontSize: '48px', fontWeight: 800, color: OURO }}>{iniciais(nome)}</span>}
               </div>
-              <div style={{ fontSize: '19px', fontWeight: 800, marginTop: '10px', lineHeight: 1.2 }}>{nome}</div>
+              <div style={{ fontSize: '19px', fontWeight: 800, marginTop: '10px', lineHeight: 1.2 }}>Ir∴ {nome}</div>
               <div style={{ fontSize: '12px', color: OURO, marginTop: '3px', fontWeight: 600 }}>{aut?.rotulo} da GLEMT</div>
 
-              <div style={{ fontSize: '13px', lineHeight: 1.5, margin: '14px 4px 10px', color: 'rgba(255,255,255,0.9)' }}>Tem a honra de convidá-lo para a Sessão Magna desta Oficina</div>
+              <div style={{ fontSize: '13px', lineHeight: 1.5, margin: '14px 4px 10px', color: 'rgba(255,255,255,0.9)' }}>Tem a honra de convidá-lo para abrilhantar a sessão em nossa Oficina!</div>
 
               <div style={{ background: 'rgba(201,168,76,0.14)', border: '1px solid rgba(201,168,76,0.5)', borderRadius: '10px', padding: '9px 10px', fontSize: '13px', lineHeight: 1.5 }}>
                 {dataTxt && <div style={{ fontWeight: 700 }}>{dataTxt.charAt(0).toUpperCase() + dataTxt.slice(1)}{horaTxt ? ` · ${horaTxt}` : ''}</div>}
