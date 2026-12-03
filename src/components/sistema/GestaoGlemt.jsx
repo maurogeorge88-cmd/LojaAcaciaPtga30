@@ -47,6 +47,52 @@ export default function GestaoGlemt({ editando, showSuccess, showError, onAplica
   const [modal, setModal] = useState(false);
   const [form, setForm] = useState({});
   const [salvando, setSalvando] = useState(false);
+  const [autoridades, setAutoridades] = useState([]);
+  const [semTabAut, setSemTabAut] = useState(false);
+  const [novaAut, setNovaAut] = useState(null);      // { cargo(campo)|null, nome, foto } em edição
+  const [gerencia, setGerencia] = useState(false);   // modal do cadastro
+
+  const carregarAut = async () => {
+    const { data, error } = await supabase.from('glemt_autoridades').select('*').order('nome');
+    if (error) { setSemTabAut(tabelaAusente(error)); setAutoridades([]); return []; }
+    setSemTabAut(false); setAutoridades(data || []); return data || [];
+  };
+  useEffect(() => { carregarAut(); }, []);
+
+  // Garante que as autoridades da gestão vigente (Dados da Loja) estejam no cadastro
+  const importarAtuais = async () => {
+    const sel = AUTORIDADES_GLEMT.flatMap(a => [a.campo, a.campo + '_foto']).join(', ');
+    const { data: atual } = await supabase.from('dados_loja').select(sel).single();
+    const lista = await carregarAut();
+    const existentes = new Set(lista.map(x => x.nome.trim().toLowerCase()));
+    const novos = [];
+    AUTORIDADES_GLEMT.forEach(a => {
+      const n = String(atual?.[a.campo] || '').trim();
+      if (n && !existentes.has(n.toLowerCase())) { existentes.add(n.toLowerCase()); novos.push({ nome: n, foto: atual[a.campo + '_foto'] || null }); }
+    });
+    if (novos.length) { await supabase.from('glemt_autoridades').insert(novos); await carregarAut(); }
+  };
+
+  const salvarAut = async () => {
+    const nome = String(novaAut?.nome || '').trim();
+    if (!nome) { showError('Informe o nome da autoridade.'); return; }
+    const payload = { nome, foto: novaAut.foto || null };
+    const { data, error } = novaAut.id
+      ? await supabase.from('glemt_autoridades').update(payload).eq('id', novaAut.id).select()
+      : await supabase.from('glemt_autoridades').insert([payload]).select();
+    if (error || !data?.length) { showError('Erro ao salvar a autoridade: ' + (error?.message || 'sem permissão')); return; }
+    await carregarAut();
+    // vindo de um cargo da "Nova gestão": já seleciona
+    if (novaAut.campo) setForm(p => ({ ...p, [novaAut.campo]: data[0].nome, [novaAut.campo + '_foto']: data[0].foto || '' }));
+    setNovaAut(null);
+    showSuccess('Autoridade salva no cadastro.');
+  };
+
+  const escolher = (campo, id) => {
+    if (id === '__nova') { setNovaAut({ campo, nome: '', foto: '' }); return; }
+    const a = autoridades.find(x => x.id === id);
+    setForm(p => ({ ...p, [campo]: a ? a.nome : '', [campo + '_foto']: a ? (a.foto || '') : '' }));
+  };
 
   const carregar = async () => {
     const { data, error } = await supabase.from('glemt_gestoes').select('*').order('arquivada_em', { ascending: false });
@@ -55,7 +101,14 @@ export default function GestaoGlemt({ editando, showSuccess, showError, onAplica
   };
   useEffect(() => { carregar(); }, []);
 
-  const abrir = () => { setForm({ gestao: '' }); setModal(true); };
+  const abrir = async () => {
+    await importarAtuais();
+    const sel = AUTORIDADES_GLEMT.flatMap(a => [a.campo, a.campo + '_foto']).join(', ');
+    const { data: atual } = await supabase.from('dados_loja').select(sel).single();
+    const f = { gestao: '' };
+    AUTORIDADES_GLEMT.forEach(a => { f[a.campo] = atual?.[a.campo] || ''; f[a.campo + '_foto'] = atual?.[a.campo + '_foto'] || ''; });
+    setForm(f); setModal(true);
+  };
 
   const aplicar = async () => {
     if (!String(form.gestao || '').trim()) { showError('Informe o período da nova gestão (ex: 2027/2030).'); return; }
@@ -97,12 +150,17 @@ export default function GestaoGlemt({ editando, showSuccess, showError, onAplica
     <div style={{ gridColumn: '1 / -1', marginTop: '0.5rem', paddingTop: '1rem', borderTop: '1px solid var(--color-border)' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
         <div style={{ fontWeight: 700, color: 'var(--color-text)' }}>📜 Gestões anteriores ({anteriores.length})</div>
-        <button type="button" onClick={abrir} disabled={editando || semTabela}
+        <button type="button" onClick={async () => { await importarAtuais(); setGerencia(true); }} disabled={semTabAut}
+          style={{ padding: '0.45rem 1rem', fontSize: '0.8rem', fontWeight: 700, background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', cursor: semTabAut ? 'not-allowed' : 'pointer', opacity: semTabAut ? 0.5 : 1 }}>
+          👥 Autoridades cadastradas
+        </button>
+        <button type="button" onClick={abrir} disabled={editando || semTabela || semTabAut}
           title={editando ? 'Salve ou cancele a edição antes de registrar uma nova gestão' : ''}
-          style={{ padding: '0.45rem 1rem', fontSize: '0.8rem', fontWeight: 700, background: 'var(--color-accent)', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', cursor: (editando || semTabela) ? 'not-allowed' : 'pointer', opacity: (editando || semTabela) ? 0.5 : 1 }}>
+          style={{ padding: '0.45rem 1rem', fontSize: '0.8rem', fontWeight: 700, background: 'var(--color-accent)', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', cursor: (editando || semTabela || semTabAut) ? 'not-allowed' : 'pointer', opacity: (editando || semTabela || semTabAut) ? 0.5 : 1 }}>
           ➕ Nova gestão
         </button>
       </div>
+      {semTabAut && <p style={{ fontSize: '0.8rem', color: '#b45309', margin: '0.5rem 0 0' }}>⚠️ Rode o SQL <strong>glemt_autoridades.sql</strong> no Supabase.</p>}
       {semTabela && <p style={{ fontSize: '0.8rem', color: '#b45309', margin: '0.5rem 0 0' }}>⚠️ Rode o SQL <strong>gestao_glemt.sql</strong> no Supabase.</p>}
       {!semTabela && anteriores.length === 0 && <p style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', margin: '0.5rem 0 0' }}>Nenhuma gestão anterior registrada.</p>}
       <div style={{ display: 'grid', gap: '0.6rem', marginTop: '0.6rem' }}>
@@ -138,16 +196,75 @@ export default function GestaoGlemt({ editando, showSuccess, showError, onAplica
                 <label style={lbl}>Gestão (período) *</label>
                 <input style={inp} value={form.gestao || ''} onChange={e => setForm(p => ({ ...p, gestao: e.target.value }))} placeholder="Ex: 2027/2030" />
               </div>
-              {AUTORIDADES_GLEMT.map(a => (
-                <div key={a.campo}>
-                  <label style={lbl}>{a.rotulo}</label>
-                  <input style={inp} value={form[a.campo] || ''} onChange={e => setForm(p => ({ ...p, [a.campo]: e.target.value }))} placeholder="Nome completo" />
-                  <FotoAutoridade valor={form[a.campo + '_foto']} onChange={v => setForm(p => ({ ...p, [a.campo + '_foto']: v }))} showError={showError} />
-                </div>
-              ))}
+              {AUTORIDADES_GLEMT.map(a => {
+                const sel = autoridades.find(x => x.nome === form[a.campo]);
+                return (
+                  <div key={a.campo}>
+                    <label style={lbl}>{a.rotulo}</label>
+                    <select style={inp} value={sel?.id || ''} onChange={e => escolher(a.campo, e.target.value)}>
+                      <option value="">— Selecione —</option>
+                      {autoridades.filter(x => x.ativo).map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}
+                      <option value="__nova">➕ Cadastrar nova autoridade…</option>
+                    </select>
+                    {form[a.campo] && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.4rem' }}>
+                        <div style={{ width: 40, height: 40, borderRadius: '50%', overflow: 'hidden', background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          {form[a.campo + '_foto'] ? <img src={form[a.campo + '_foto']} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ opacity: 0.5 }}>👤</span>}
+                        </div>
+                        <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{form[a.campo]}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
                 <button type="button" onClick={() => setModal(false)} disabled={salvando} style={{ padding: '0.5rem 1rem', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', fontWeight: 600, cursor: 'pointer' }}>Cancelar</button>
                 <button type="button" onClick={aplicar} disabled={salvando} style={{ padding: '0.5rem 1.2rem', background: '#10b981', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: 700, cursor: salvando ? 'wait' : 'pointer' }}>{salvando ? 'Salvando…' : '💾 Registrar gestão'}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {gerencia && (
+        <div onClick={() => setGerencia(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 70, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '1rem', overflowY: 'auto' }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)', width: '100%', maxWidth: '34rem', margin: '2rem 0' }}>
+            <div style={{ padding: '0.9rem 1.1rem', borderBottom: '1px solid var(--color-border)', fontWeight: 700, color: 'var(--color-text)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>👥 Autoridades da GLEMT</span>
+              <button type="button" onClick={() => setNovaAut({ campo: null, nome: '', foto: '' })} style={{ padding: '0.3rem 0.8rem', fontSize: '0.78rem', fontWeight: 700, background: 'var(--color-accent)', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', cursor: 'pointer' }}>➕ Nova</button>
+            </div>
+            <div style={{ padding: '1rem 1.1rem', display: 'grid', gap: '0.6rem' }}>
+              {autoridades.length === 0 && <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Nenhuma autoridade cadastrada.</p>}
+              {autoridades.map(x => (
+                <div key={x.id} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', opacity: x.ativo ? 1 : 0.5 }}>
+                  <div style={{ width: 44, height: 44, borderRadius: '50%', overflow: 'hidden', background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    {x.foto ? <img src={x.foto} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ opacity: 0.5 }}>👤</span>}
+                  </div>
+                  <div style={{ flex: 1, fontSize: '0.88rem', fontWeight: 600, color: 'var(--color-text)' }}>{x.nome}{!x.ativo && <span style={{ fontWeight: 400, fontSize: '0.7rem' }}> (inativa)</span>}</div>
+                  <button type="button" onClick={() => setNovaAut({ id: x.id, campo: null, nome: x.nome, foto: x.foto || '' })} style={{ padding: '0.25rem 0.6rem', border: '1px solid var(--color-accent)', background: 'transparent', color: 'var(--color-accent)', borderRadius: 'var(--radius-md)', cursor: 'pointer' }}>✏️</button>
+                  <button type="button" onClick={async () => { await supabase.from('glemt_autoridades').update({ ativo: !x.ativo }).eq('id', x.id); carregarAut(); }} title={x.ativo ? 'Desativar' : 'Reativar'} style={{ padding: '0.25rem 0.6rem', border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-muted)', borderRadius: 'var(--radius-md)', cursor: 'pointer' }}>{x.ativo ? '🚫' : '↩️'}</button>
+                </div>
+              ))}
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="button" onClick={() => setGerencia(false)} style={{ padding: '0.5rem 1rem', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', fontWeight: 600, cursor: 'pointer' }}>Fechar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {novaAut && (
+        <div onClick={() => setNovaAut(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 80, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '1rem', overflowY: 'auto' }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)', width: '100%', maxWidth: '26rem', margin: '3rem 0' }}>
+            <div style={{ padding: '0.9rem 1.1rem', borderBottom: '1px solid var(--color-border)', fontWeight: 700, color: 'var(--color-text)' }}>{novaAut.id ? '✏️ Editar autoridade' : '➕ Nova autoridade'}</div>
+            <div style={{ padding: '1rem 1.1rem', display: 'grid', gap: '0.8rem' }}>
+              <div>
+                <label style={lbl}>Nome completo *</label>
+                <input style={inp} value={novaAut.nome} onChange={e => setNovaAut(p => ({ ...p, nome: e.target.value }))} placeholder="Nome completo" />
+              </div>
+              <FotoAutoridade valor={novaAut.foto} onChange={v => setNovaAut(p => ({ ...p, foto: v }))} showError={showError} tamanho={72} />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                <button type="button" onClick={() => setNovaAut(null)} style={{ padding: '0.5rem 1rem', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', fontWeight: 600, cursor: 'pointer' }}>Cancelar</button>
+                <button type="button" onClick={salvarAut} style={{ padding: '0.5rem 1.2rem', background: '#10b981', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: 700, cursor: 'pointer' }}>💾 Salvar</button>
               </div>
             </div>
           </div>
