@@ -197,6 +197,10 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
     await rpc('visita_confirmar', { p_id: v.id, p_loja_id: vinculo[v.id] ? String(vinculo[v.id]) : null, p_autoridade: !!a.on, p_cargo: a.on ? (a.cargo || '') : null }, `✅ ${v.nome} confirmado`);
     setOcupado(null);
   };
+  const desfazerVis = async (v) => {
+    if (!window.confirm(`Desfazer a confirmação de "${v.nome}"?\n\nO nome sai da lista de visitantes da sessão e o cadastro volta para Pendentes.`)) return;
+    setOcupado(v.id); await rpc('visita_desfazer', { p_id: v.id }, `↩️ Confirmação de ${v.nome} desfeita`); setOcupado(null);
+  };
   const excluirVis = async (v) => { if (!window.confirm(`Excluir o cadastro de "${v.nome}"?`)) return; setOcupado(v.id); await rpc('visita_excluir', { p_id: v.id }); setOcupado(null); };
   const confirmarTodosVis = async () => {
     if (!visPend.length || !window.confirm(`Confirmar os ${visPend.length} cadastros pendentes?`)) return;
@@ -436,6 +440,9 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
                       <button type="button" disabled={ocupado === v.id} onClick={() => excluirVis(v)} style={btn('#ef4444', { flex: 1 })}>❌</button>
                     </div>
                   </>)}
+                  {v.status === 'confirmado' && (
+                    <button type="button" disabled={ocupado === v.id} onClick={() => desfazerVis(v)} style={btn('transparent', { color: '#f59e0b', border: '1px solid #f59e0b', minHeight: '2.2em', padding: '0.4em 0.9em', fontSize: '0.85em' })}>↩️ Desfazer confirmação</button>
+                  )}
                 </div>
               );
             })}
