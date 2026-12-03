@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { supabase } from '../supabaseClient';
 import { calcularElegiveis } from '../utils/elegiveisSessao';
+import ConviteGlemt from './ConviteGlemt';
 
 // ════════════════════════════════════════════════════════════════════════
 // RECEPÇÃO DA SESSÃO — tela para o TABLET (8,5" / 10,2" / 12,5")
@@ -50,6 +51,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
   const [lojas, setLojas] = useState([]);
   const [podeGerir, setPodeGerir] = useState(false);
   const [carregando, setCarregando] = useState(true);
+  const [conviteGlemt, setConviteGlemt] = useState(false);
   const [janela, setJanela] = useState(null);                 // 'qr' | 'visitantes' | 'distancia'
   const [qrImg, setQrImg] = useState({ pres: '', vis: '' });
   const [abaVis, setAbaVis] = useState('pendente');
@@ -375,12 +377,19 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
         </Janela>
       )}
 
+      {conviteGlemt && <ConviteGlemt sessao={sessao} url={urlVis} qrImg={qrImg.vis} onFechar={() => setConviteGlemt(false)} />}
+
       {/* ── Janela: visitantes ── */}
       {janela === 'visitantes' && (
         <Janela titulo="🧑‍🤝‍🧑 Visitantes de outras Lojas" onFechar={() => setJanela(null)} largura="52em">
           <div style={{ border: '1px solid var(--color-border)', borderRadius: '0.8em', padding: '0.8em', marginBottom: '0.9em' }}>
             <div style={{ fontWeight: 800, marginBottom: '0.5em', textAlign: 'center' }}>🔗 Link/QR para os visitantes se cadastrarem</div>
             {painelLink('link de visitantes', urlVis, qrImg.vis, `qr-visitantes-${String(sessao?.data_sessao || '').substring(0, 10)}.png`, gerarLinkVisitas, desativarLinkVisitas, linkVis?.expira_em, linkVis)}
+            {urlVis && (
+              <div style={{ textAlign: 'center', marginTop: '0.7em', paddingTop: '0.7em', borderTop: '1px solid var(--color-border)' }}>
+                <button type="button" onClick={() => setConviteGlemt(true)} style={btn('#c9a84c', { color: '#0f1e3d' })}>🎖️ Convite GLEMT (autoridade)</button>
+              </div>
+            )}
           </div>
           <div style={{ display: 'flex', gap: '0.5em', flexWrap: 'wrap', marginBottom: '0.7em' }}>
             {[['pendente', `Pendentes (${visPend.length})`], ['confirmado', `Confirmados (${visitas.filter(x => x.status === 'confirmado').length})`]].map(([k, l]) => (
