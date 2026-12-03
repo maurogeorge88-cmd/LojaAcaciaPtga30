@@ -115,23 +115,27 @@ export default function GestaoGlemt({ editando, showSuccess, showError, onAplica
     if (!window.confirm(`Registrar a gestão ${form.gestao}?\n\nA gestão atual vai para o histórico (somente consulta) e os documentos passam a usar a nova.`)) return;
     setSalvando(true);
     try {
-      const sel = ['id', ...CAMPOS_GESTAO].join(', ');
+      // No dados_loja o período é "glemt_gestao"; no histórico (glemt_gestoes) é "gestao"
+      const CAMPOS_AUT = CAMPOS_GESTAO.filter(c => c !== 'gestao');
+      const sel = ['id', 'glemt_gestao', ...CAMPOS_AUT].join(', ');
       const { data: atual, error: e0 } = await supabase.from('dados_loja').select(sel).single();
       if (e0) throw e0;
-      const novo = {};
-      CAMPOS_GESTAO.forEach(c => { novo[c] = (form[c] || '').toString().trim() || null; });
-      const anterior = {};
-      CAMPOS_GESTAO.forEach(c => { anterior[c] = atual[c] ?? null; });
+      const novo = { glemt_gestao: String(form.gestao || '').trim() || null };
+      CAMPOS_AUT.forEach(c => { novo[c] = (form[c] || '').toString().trim() || null; });
+      const voltar = { glemt_gestao: atual.glemt_gestao ?? null };
+      CAMPOS_AUT.forEach(c => { voltar[c] = atual[c] ?? null; });
+      const anterior = { gestao: atual.glemt_gestao ?? null };
+      CAMPOS_AUT.forEach(c => { anterior[c] = atual[c] ?? null; });
 
       // 1) nova gestão passa a ser a vigente (campos de sempre em dados_loja)
       const { error: e1 } = await supabase.from('dados_loja').update(novo).eq('id', atual.id);
       if (e1) throw e1;
       // 2) a anterior vai para o histórico (se tinha alguma informação)
-      const tinha = CAMPOS_GESTAO.some(c => !c.endsWith('_foto') && atual[c]);
+      const tinha = CAMPOS_AUT.some(c => !c.endsWith('_foto') && atual[c]);
       if (tinha) {
         const { error: e2 } = await supabase.from('glemt_gestoes').insert([anterior]);
         if (e2) {
-          await supabase.from('dados_loja').update(anterior).eq('id', atual.id);   // desfaz
+          await supabase.from('dados_loja').update(voltar).eq('id', atual.id);   // desfaz
           throw e2;
         }
       }
