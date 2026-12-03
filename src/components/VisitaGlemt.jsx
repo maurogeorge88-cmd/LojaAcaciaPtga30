@@ -73,11 +73,11 @@ export default function VisitaGlemt({ token, campo }) {
       <div style={{ width: 150, height: 150, borderRadius: '50%', margin: '12px auto 0', border: `3px solid ${C.ouro}`, background: '#243a66', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         {info.foto ? <img src={info.foto} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center 25%' }} /> : <span style={{ fontSize: 48, fontWeight: 800, color: C.ouro }}>{iniciais(info.nome)}</span>}
       </div>
-      <div style={{ fontSize: '1.3rem', fontWeight: 800, marginTop: 10, lineHeight: 1.2 }}>{info.nome}</div>
+      <div style={{ fontSize: '1.3rem', fontWeight: 800, marginTop: 10, lineHeight: 1.2 }}>Ir∴ {info.nome}</div>
       <div style={{ color: C.ouro, fontWeight: 700, fontSize: '0.9rem', marginTop: 4 }}>{info.cargo} da GLEMT</div>
       <div style={{ color: C.suave, fontSize: '0.78rem' }}>Grande Loja do Estado de Mato Grosso</div>
 
-      <p style={{ margin: '14px 4px 10px', fontSize: '0.95rem', lineHeight: 1.5 }}>Tem a honra de convidá-lo para a Sessão Magna desta Oficina</p>
+      <p style={{ margin: '14px 4px 10px', fontSize: '0.95rem', lineHeight: 1.5 }}>Tem a honra de convidá-lo para abrilhantar a sessão em nossa Oficina!</p>
 
       <div style={{ background: 'rgba(201,168,76,0.14)', border: '1px solid rgba(201,168,76,0.5)', borderRadius: 10, padding: '10px', lineHeight: 1.5 }}>
         {dataTxt && <div style={{ fontWeight: 700 }}>{dataTxt.charAt(0).toUpperCase() + dataTxt.slice(1)}{hora ? ` · ${hora}` : ''}</div>}
