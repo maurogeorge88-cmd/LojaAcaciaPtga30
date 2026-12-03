@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../supabaseClient';
 import SeletorTema from '../configuracoes/SeletorTema';
+import GestaoGlemt, { FotoAutoridade } from './GestaoGlemt';
 
 export default function DadosLoja({ showSuccess, showError }) {
   const [loading, setLoading] = useState(true);
@@ -354,28 +355,38 @@ export default function DadosLoja({ showSuccess, showError }) {
             <label className="form-label">Sereníssimo Grão-Mestre</label>
             <input type="text" name="glemt_grao_mestre" value={dadosLoja.glemt_grao_mestre || ''} onChange={handleChange}
               disabled={!editando} className="form-input" placeholder="Nome completo" />
+            <FotoAutoridade valor={dadosLoja.glemt_grao_mestre_foto} desabilitado={!editando} showError={showError}
+              onChange={(v) => setDadosLoja(prev => ({ ...prev, glemt_grao_mestre_foto: v }))} />
           </div>
 
           <div className="md:col-span-3">
             <label className="form-label">Grão-Mestre Adjunto</label>
             <input type="text" name="glemt_grao_mestre_adjunto" value={dadosLoja.glemt_grao_mestre_adjunto || ''} onChange={handleChange}
               disabled={!editando} className="form-input" placeholder="Nome completo" />
+            <FotoAutoridade valor={dadosLoja.glemt_grao_mestre_adjunto_foto} desabilitado={!editando} showError={showError}
+              onChange={(v) => setDadosLoja(prev => ({ ...prev, glemt_grao_mestre_adjunto_foto: v }))} />
           </div>
 
           <div>
             <label className="form-label">Grande Orador</label>
             <input type="text" name="glemt_grande_orador" value={dadosLoja.glemt_grande_orador || ''} onChange={handleChange}
               disabled={!editando} className="form-input" />
+            <FotoAutoridade valor={dadosLoja.glemt_grande_orador_foto} desabilitado={!editando} showError={showError}
+              onChange={(v) => setDadosLoja(prev => ({ ...prev, glemt_grande_orador_foto: v }))} />
           </div>
           <div>
             <label className="form-label">Grande Secretário</label>
             <input type="text" name="glemt_grande_secretario" value={dadosLoja.glemt_grande_secretario || ''} onChange={handleChange}
               disabled={!editando} className="form-input" />
+            <FotoAutoridade valor={dadosLoja.glemt_grande_secretario_foto} desabilitado={!editando} showError={showError}
+              onChange={(v) => setDadosLoja(prev => ({ ...prev, glemt_grande_secretario_foto: v }))} />
           </div>
           <div>
             <label className="form-label">Grande Tesoureiro</label>
             <input type="text" name="glemt_grande_tesoureiro" value={dadosLoja.glemt_grande_tesoureiro || ''} onChange={handleChange}
               disabled={!editando} className="form-input" />
+            <FotoAutoridade valor={dadosLoja.glemt_grande_tesoureiro_foto} desabilitado={!editando} showError={showError}
+              onChange={(v) => setDadosLoja(prev => ({ ...prev, glemt_grande_tesoureiro_foto: v }))} />
           </div>
 
           <div className="md:col-span-3">
@@ -393,6 +404,8 @@ export default function DadosLoja({ showSuccess, showError }) {
             <input type="text" name="glemt_site" value={dadosLoja.glemt_site || ''} onChange={handleChange}
               disabled={!editando} className="form-input" placeholder="www.glemt.org.br" />
           </div>
+
+          <GestaoGlemt editando={editando} showSuccess={showSuccess} showError={showError} onAplicada={carregarDados} />
         </div>
       </div>
 
