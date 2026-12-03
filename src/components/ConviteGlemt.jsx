@@ -72,6 +72,8 @@ export default function ConviteGlemt({ sessao, url: urlBase, onFechar }) {
     ? dataSess.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }) : '';
   const horaTxt = sessao?.horario ? String(sessao.horario).substring(0, 5).replace(':', 'h') : '';
   const grauTxt = sessao?.graus_sessao?.nome || '';
+  const classNome = (Array.isArray(sessao?.classificacoes_sessao) ? sessao.classificacoes_sessao[0] : sessao?.classificacoes_sessao)?.nome || '';
+  const classTxt = classNome ? (/^sess/i.test(classNome) ? classNome : `Sessão ${classNome}`) : '';
   const pronto = !!dados && !!nome && !!url;
 
   const gerarBlob = () => toBlob(cartaoRef.current, { pixelRatio: 2, cacheBust: true });
@@ -146,6 +148,7 @@ export default function ConviteGlemt({ sessao, url: urlBase, onFechar }) {
               <div style={{ background: 'rgba(201,168,76,0.14)', border: '1px solid rgba(201,168,76,0.5)', borderRadius: '10px', padding: '9px 10px', fontSize: '13px', lineHeight: 1.5 }}>
                 {dataTxt && <div style={{ fontWeight: 700 }}>{dataTxt.charAt(0).toUpperCase() + dataTxt.slice(1)}{horaTxt ? ` · ${horaTxt}` : ''}</div>}
                 {grauTxt && <div>{/^sess/i.test(grauTxt) ? grauTxt : `Sessão de ${grauTxt}`}</div>}
+                {classTxt && <div style={{ fontWeight: 700, color: OURO }}>{classTxt}</div>}
                 {sessao?.observacoes && <div style={{ fontSize: '11.5px', color: OURO, marginTop: '2px' }}>{sessao.observacoes}</div>}
               </div>
 
