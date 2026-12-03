@@ -226,8 +226,8 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
         </>
       ) : (
         <>
-          {img && <img src={img} alt={`QR Code — ${titulo}`} style={{ width: 'min(20em, 100%)', background: '#fff', borderRadius: '0.8em', padding: '0.5em' }} />}
-          <div style={{ fontSize: '0.8em', wordBreak: 'break-all', margin: '0.7em 0 0.3em', padding: '0.6em 0.8em', background: 'var(--color-surface-2)', borderRadius: '0.6em', border: '1px solid var(--color-border)' }}>{url}</div>
+          {img && <img src={img} alt={`QR Code — ${titulo}`} style={{ display: 'block', margin: '0 auto', width: 'min(14em, 100%)', background: '#fff', borderRadius: '0.8em', padding: '0.5em' }} />}
+          <div style={{ fontSize: '0.8em', wordBreak: 'break-all', margin: '0.7em auto 0.3em', maxWidth: '30em', padding: '0.5em 0.8em', background: 'var(--color-surface-2)', borderRadius: '0.6em', border: '1px solid var(--color-border)' }}>{url}</div>
           {expira && <div style={{ fontSize: '0.75em', color: 'var(--color-text-muted)' }}>Válido até {new Date(expira).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>}
           <div style={{ display: 'flex', gap: '0.5em', flexWrap: 'wrap', justifyContent: 'center', marginTop: '0.8em' }}>
             <button type="button" onClick={() => compartilhar(url, titulo)} style={btn('var(--color-accent)')}>📤 Compartilhar</button>
