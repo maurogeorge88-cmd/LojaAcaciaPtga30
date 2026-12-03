@@ -78,7 +78,7 @@ export default function VisitaGlemt({ token, campo }) {
       <div style={{ color: C.ouro, fontWeight: 700, fontSize: '0.9rem', marginTop: 4 }}>{info.cargo} da GLEMT</div>
       <div style={{ color: C.suave, fontSize: '0.78rem' }}>Grande Loja do Estado de Mato Grosso</div>
 
-      <p style={{ margin: '14px 4px 10px', fontSize: '0.95rem', lineHeight: 1.5 }}>Tem a honra de convidá-lo para abrilhantar a sessão em nossa Oficina!</p>
+      <p style={{ margin: '14px 4px 10px', fontSize: '0.95rem', lineHeight: 1.5 }}>Temos a honra de convidá-lo para abrilhantar a sessão em nossa Oficina!</p>
 
       <div style={{ background: 'rgba(201,168,76,0.14)', border: '1px solid rgba(201,168,76,0.5)', borderRadius: 10, padding: '10px', lineHeight: 1.5 }}>
         {dataTxt && <div style={{ fontWeight: 700 }}>{dataTxt.charAt(0).toUpperCase() + dataTxt.slice(1)}{hora ? ` · ${hora}` : ''}</div>}
