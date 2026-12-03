@@ -12,6 +12,7 @@ export default function ModalEditarSessao({ sessaoId, onFechar, onSalvo }) {
     data_sessao: '',
     grau_sessao_id: '',
     classificacao_id: '',
+    horario: '',
     observacoes: ''
   });
 
@@ -38,6 +39,7 @@ export default function ModalEditarSessao({ sessaoId, onFechar, onSalvo }) {
         data_sessao: sessao.data_sessao,
         grau_sessao_id: sessao.grau_sessao_id,
         classificacao_id: sessao.classificacao_id || '',
+        horario: sessao.horario ? String(sessao.horario).substring(0, 5) : '',
         observacoes: sessao.observacoes || ''
       });
 
@@ -101,6 +103,7 @@ export default function ModalEditarSessao({ sessaoId, onFechar, onSalvo }) {
           data_sessao: formData.data_sessao,
           grau_sessao_id: parseInt(formData.grau_sessao_id),
           classificacao_id: formData.classificacao_id ? parseInt(formData.classificacao_id) : null,
+          horario: formData.horario || null,
           observacoes: formData.observacoes || null
         })
         .eq('id', sessaoId);
@@ -228,6 +231,20 @@ export default function ModalEditarSessao({ sessaoId, onFechar, onSalvo }) {
                     </select>
                   </div>
                 )}
+
+                {/* Horário */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Horário da sessão
+                  </label>
+                  <input
+                    type="time"
+                    name="horario"
+                    value={formData.horario}
+                    onChange={handleChange}
+                    className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
 
                 {/* Observações */}
                 <div>
