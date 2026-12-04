@@ -367,12 +367,6 @@ export default function ModalVisualizarPresenca({ sessaoId, onFechar, onEditar }
           </div>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button
-              onClick={() => gerarPdf('relatorio')} disabled={gerandoPdf || !sessao}
-              style={{ padding: '0.5rem 1.1rem', background: '#2563eb', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: '700', cursor: gerandoPdf ? 'wait' : 'pointer', fontSize: '0.875rem' }}
-            >
-              {gerandoPdf ? 'Gerando…' : '📄 Gerar PDF'}
-            </button>
-            <button
               onClick={() => gerarPdf('lista')} disabled={gerandoPdf || !sessao}
               style={{ padding: '0.5rem 1.1rem', background: '#7c3aed', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: '700', cursor: gerandoPdf ? 'wait' : 'pointer', fontSize: '0.875rem' }}
             >
