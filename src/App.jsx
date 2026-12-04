@@ -270,6 +270,7 @@ function App() {
   const [irmaoIdPerfilCompleto, setIrmaoIdPerfilCompleto] = useState(null);
   const [irmaoLogadoId, setIrmaoLogadoId] = useState(null);
   const [sessaoIdAtual, setSessaoIdAtual] = useState(null);
+  const [recepcaoJanela, setRecepcaoJanela] = useState(null);   // abre a Recepção já numa janela (ex.: 'irmaos')
   const [origemRegistroPresenca, setOrigemRegistroPresenca] = useState('cadastro-sessao');
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -2455,6 +2456,12 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
             onNovaSessao={() => setCurrentPage('cadastro-sessao')}
             onRecepcao={(sessaoId) => {
               setSessaoIdAtual(sessaoId);
+              setRecepcaoJanela(null);
+              setCurrentPage('recepcao-sessao');
+            }}
+            onLinkIrmaos={(sessaoId) => {
+              setSessaoIdAtual(sessaoId);
+              setRecepcaoJanela('irmaos');
               setCurrentPage('recepcao-sessao');
             }}
           />
@@ -2469,6 +2476,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
         {currentPage === 'recepcao-sessao' && (
           <RecepcaoSessao
             sessaoId={sessaoIdAtual}
+            janelaInicial={recepcaoJanela}
             onVoltar={() => {
               setCurrentPage('lista-sessoes');
               setSessaoIdAtual(null);
