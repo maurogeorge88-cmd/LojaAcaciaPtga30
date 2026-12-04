@@ -61,6 +61,7 @@ import RegistroPresenca from './components/RegistroPresenca';
 import RecepcaoSessao from './components/RecepcaoSessao';
 import VisitaPublica from './components/VisitaPublica';
 import VisitaGlemt from './components/VisitaGlemt';
+import PresencaIrmaos from './components/PresencaIrmaos';
 import PresencaQR from './components/PresencaQR';
 import LeitorPresencaQR from './components/LeitorPresencaQR';
 import ListaSessoes from './components/ListaSessoes';
@@ -163,6 +164,8 @@ function App() {
   // ========================================
   // LINK PÚBLICO DE VISITANTES DA SESSÃO (sem login): /?visita=CODIGO
   // ========================================
+  const codigoIrmaos = new URLSearchParams(window.location.search).get('irmaos');
+  if (codigoIrmaos) return <PresencaIrmaos token={codigoIrmaos} />;
   const codigoVisita = new URLSearchParams(window.location.search).get('visita');
   if (codigoVisita) {
     const campoGlemt = new URLSearchParams(window.location.search).get('glemt');
