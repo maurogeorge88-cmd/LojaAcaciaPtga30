@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import ModalComposicaoLoja from './ModalComposicaoLoja';
 
-export default function ListaSessoes({ onEditarPresenca, onVisualizarPresenca, onRecepcao }) {
+export default function ListaSessoes({ onEditarPresenca, onVisualizarPresenca, onRecepcao, onLinkIrmaos }) {
   const [loading, setLoading] = useState(true);
   const [sessoes, setSessoes] = useState([]);
   const [filtroMes, setFiltroMes] = useState('');
@@ -861,6 +861,15 @@ export default function ListaSessoes({ onEditarPresenca, onVisualizarPresenca, o
                                   title="Recepção da sessão (link e QR Code para visitantes, tablet)"
                                 >
                                   <svg {...svgProps}><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+                                </button>
+                              )}
+                              {onLinkIrmaos && (
+                                <button
+                                  onClick={() => onLinkIrmaos(sessao.id)}
+                                  style={estiloAcao('#3b82f6','rgba(59,130,246,0.15)','rgba(59,130,246,0.4)')}
+                                  title="Link de presença dos irmãos (QR Code, sem login)"
+                                >
+                                  <svg {...svgProps}><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h1"/></svg>
                                 </button>
                               )}
                               <button
