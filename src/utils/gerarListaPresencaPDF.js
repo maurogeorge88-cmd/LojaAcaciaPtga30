@@ -158,7 +158,13 @@ export const gerarListaPresencaPDF = ({ sessao, irmaos = [], visitantes = [], ch
       doc.setFillColor(...AZUL); doc.rect(M, y, W - 2 * M, 6.5, 'F');
       doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(255, 255, 255);
       let x = M;
-      cols.forEach(c => { c.c ? doc.text(c.t, x + c.w / 2, y + 4.4, { align: 'center' }) : doc.text(c.t, x + 1.5, y + 4.4); x += c.w; });
+      doc.setFillColor(255, 255, 255);
+      cols.forEach(c => {
+        if (c.t.includes('∴')) textoTriPontos(c.t, c.c ? x + c.w / 2 : x + 1.5, y + 4.4, c.c ? 'center' : 'left');
+        else if (c.c) doc.text(c.t, x + c.w / 2, y + 4.4, { align: 'center' });
+        else doc.text(c.t, x + 1.5, y + 4.4);
+        x += c.w;
+      });
       y += 6.5;
     };
     if (y + 25 > limite) { doc.addPage(); y = 14; }
@@ -202,10 +208,10 @@ export const gerarListaPresencaPDF = ({ sessao, irmaos = [], visitantes = [], ch
   y += 8;
 
   const colsVis = escala([
-    { t: 'Nº', w: 7 }, { t: 'Nome', w: 46 }, { t: 'CIM', w: 14 }, { t: 'Grau', w: 14, c: true, grau: true }, { t: 'Loja', w: 48 }, { t: 'Potência', w: 14, c: true }, { t: 'Oriente', w: 24 }, { t: 'Presença', w: 17, c: true, marca: true },
+    { t: 'Nº', w: 7 }, { t: 'Nome', w: 46 }, { t: 'CIM', w: 14 }, { t: 'Grau', w: 14, c: true, grau: true }, { t: 'Loja - A∴R∴L∴S∴', w: 40 }, { t: 'Potência', w: 14, c: true }, { t: 'Oriente', w: 33 }, { t: 'Presença', w: 17, c: true, marca: true },
   ]);
   tabela('IRMÃOS VISITANTES', colsVis,
-    visitantes.map((v, n) => ({ presente: true, cols: [String(n + 1), v.nome + (v.autoridade ? ' *' : ''), v.cim || '—', v.grau || '—', v.loja || '—', v.potencia || '—', v.oriente || '—', ''] })),
+    visitantes.map((v, n) => ({ presente: true, cols: [String(n + 1), v.nome + (v.autoridade ? ' *' : ''), v.cim || '—', v.grau || '—', String(v.loja || '—').replace(/^\s*(ARLS|A\.?R\.?L\.?S\.?)\s+/i, ''), v.potencia || '—', v.oriente || '—', ''] })),
     'Nenhum visitante nesta sessão.');
   if (visitantes.some(v => v.autoridade)) {
     y += 3;
