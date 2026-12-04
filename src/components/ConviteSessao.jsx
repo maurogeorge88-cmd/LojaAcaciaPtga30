@@ -67,14 +67,31 @@ export default function ConviteSessao({ sessao, url, onGerarLink, onFechar }) {
   const ok = (t) => setStatus({ tipo: 'ok', texto: t });
   const erro = (t) => setStatus({ tipo: 'erro', texto: t });
 
-  const copiarImagem = async () => {
+  // Copia imagem + texto juntos (um único Ctrl+V). Alguns aplicativos colam só a imagem: use Compartilhar.
+  const copiarTudo = async () => {
     setProcessando(true); setStatus({ tipo: '', texto: '' });
     try {
       if (!navigator.clipboard || typeof window.ClipboardItem === 'undefined') throw new Error('sem-clipboard');
-      await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': gerarBlob() })]);
-      ok('✅ Imagem copiada! Cole na conversa (Ctrl+V).');
-    } catch (e) { console.error(e); erro('Seu navegador não permitiu copiar. Use "Baixar PNG".'); }
+      await navigator.clipboard.write([new window.ClipboardItem({
+        'image/png': gerarBlob(),
+        'text/plain': new Blob([mensagem()], { type: 'text/plain' }),
+      })]);
+      ok('✅ Imagem e texto copiados! Cole na conversa (Ctrl+V).');
+    } catch (e) { console.error(e); erro('Seu navegador não permitiu copiar. Use "Compartilhar" ou "Baixar PNG".'); }
     finally { setProcessando(false); }
+  };
+  // Compartilhar: envia imagem + texto juntos pelo menu do aparelho (WhatsApp etc.)
+  const compartilhar = async () => {
+    setProcessando(true); setStatus({ tipo: '', texto: '' });
+    try {
+      const blob = await gerarBlob();
+      const arq = new File([blob], nomeArquivo, { type: 'image/png' });
+      if (!navigator.canShare || !navigator.canShare({ files: [arq] })) throw new Error('sem-share');
+      await navigator.share({ files: [arq], text: mensagem() });
+    } catch (e) {
+      if (e?.name === 'AbortError') { /* cancelou */ }
+      else { console.error(e); erro('Este aparelho não compartilha imagem com texto. Use "Copiar imagem + texto".'); }
+    } finally { setProcessando(false); }
   };
   const copiarTexto = async (txt, msg) => {
     try { await navigator.clipboard.writeText(txt); ok(msg); } catch { erro('Seu navegador não permitiu copiar.'); }
@@ -127,11 +144,12 @@ export default function ConviteSessao({ sessao, url, onGerarLink, onFechar }) {
 
         <div style={{ padding: '0.85rem 1rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <button onClick={copiarImagem} disabled={processando} style={{ ...btnBase, background: 'var(--color-accent)', color: '#fff', border: 'none' }}>📋 Copiar imagem</button>
-            <button onClick={baixar} disabled={processando} style={suave}>⬇️ Baixar PNG</button>
+            <button onClick={copiarTudo} disabled={processando} style={{ ...btnBase, background: 'var(--color-accent)', color: '#fff', border: 'none' }}>📋 Copiar imagem + texto</button>
+            <button onClick={compartilhar} disabled={processando} style={suave}>📤 Compartilhar</button>
           </div>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <button onClick={() => copiarTexto(mensagem(), '✅ Texto copiado. Cole junto com a imagem.')} style={suave}>💬 Copiar texto</button>
+            <button onClick={baixar} disabled={processando} style={suave}>⬇️ Baixar PNG</button>
+            <button onClick={() => copiarTexto(mensagem(), '✅ Texto copiado.')} style={suave}>💬 Só o texto</button>
             <button onClick={() => copiarTexto(url, '✅ Link copiado.')} disabled={!url} style={{ ...suave, opacity: url ? 1 : 0.5 }}>🔗 Copiar link</button>
           </div>
           {!url && (
@@ -140,7 +158,7 @@ export default function ConviteSessao({ sessao, url, onGerarLink, onFechar }) {
               {onGerarLink && <button onClick={onGerarLink} style={{ ...btnBase, flex: 'none', background: '#f59e0b', color: '#1f1300', border: 'none' }}>➕ Gerar link de presença</button>}
             </div>
           )}
-          <div style={{ fontSize: '0.72rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>Envie a imagem e, junto, o texto com o link.</div>
+          <div style={{ fontSize: '0.72rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>Use "Copiar imagem + texto" e cole; se o aplicativo colar só a imagem, use "Compartilhar".</div>
           {status.texto && <div style={{ fontSize: '0.78rem', textAlign: 'center', color: status.tipo === 'ok' ? 'var(--color-success)' : 'var(--color-danger)' }}>{status.texto}</div>}
         </div>
       </div>
