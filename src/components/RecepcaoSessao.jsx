@@ -53,6 +53,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
   const [podeGerir, setPodeGerir] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [conviteGlemt, setConviteGlemt] = useState(false);
+  const [modalAut, setModalAut] = useState(false);               // convite das demais autoridades (link único)
   const [janela, setJanela] = useState(janelaInicial);                 // 'qr' | 'visitantes' | 'distancia'
   const [qrImg, setQrImg] = useState({ pres: '', vis: '', irm: '' });
   const [abaVis, setAbaVis] = useState('pendente');
@@ -437,6 +438,20 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
 
       {conviteGlemt && <ConviteGlemt sessao={sessao} url={urlVis} onFechar={() => setConviteGlemt(false)} />}
 
+      {modalAut && (
+        <Janela titulo="👥 Convite — Demais Autoridades da GLEMT" onFechar={() => setModalAut(false)} largura="32em">
+          <p style={{ margin: '0 0 0.8em', fontSize: '0.88em', color: 'var(--color-text-muted)', textAlign: 'center' }}>
+            Um link único para todas as autoridades, exceto o Grão-Mestre e o Adjunto. Cada uma escolhe o próprio cargo e o cargo escolhido some da lista. Novos cargos se cadastram em Lojas Maçônicas, no painel da GLEMT.
+          </p>
+          <div style={{ fontSize: '0.8em', wordBreak: 'break-all', padding: '0.5em 0.8em', background: 'var(--color-surface-2)', borderRadius: '0.6em', border: '1px solid var(--color-border)', textAlign: 'center' }}>{urlAut}</div>
+          <div style={{ display: 'flex', gap: '0.5em', flexWrap: 'wrap', justifyContent: 'center', marginTop: '0.8em' }}>
+            <button type="button" onClick={() => compartilhar(urlAut, 'Autoridades da GLEMT')} style={btn('var(--color-accent)')}>📤 Compartilhar</button>
+            <button type="button" onClick={() => copiar(urlAut)} style={suave()}>📋 Copiar link</button>
+            <button type="button" onClick={() => copiar(mensagemAut())} style={suave()}>💬 Copiar mensagem</button>
+          </div>
+        </Janela>
+      )}
+
       {/* ── Janela: visitantes ── */}
       {janela === 'visitantes' && (
         <Janela titulo="🧑‍🤝‍🧑 Visitantes de outras Lojas" onFechar={() => setJanela(null)} largura="52em">
@@ -469,19 +484,11 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
           {/* ── Quadro 2: GLEMT (autoridades) ── */}
           <div style={quadro}>
             <div style={faixa('#8a6d1a')}>🎖️ GLEMT — Autoridades da Grande Loja</div>
-            <div style={{ padding: '0.8em', display: 'grid', gap: '0.7em' }}>
-              {!urlVis && <p style={{ margin: 0, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '0.88em' }}>Gere antes o link de visitantes (quadro acima): os convites da GLEMT usam o mesmo código.</p>}
-              <div>
-                <div style={{ fontSize: '0.78em', fontWeight: 800, color: 'var(--color-text-muted)', marginBottom: '0.3em' }}>Grão-Mestre e Grão-Mestre Adjunto — convite individual</div>
-                <button type="button" disabled={!urlVis} onClick={() => setConviteGlemt(true)} style={btn('#c9a84c', { color: '#0f1e3d', opacity: urlVis ? 1 : 0.5 })}>🎖️ Convite individual (imagem + link)</button>
-              </div>
-              <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: '0.6em' }}>
-                <div style={{ fontSize: '0.78em', fontWeight: 800, color: 'var(--color-text-muted)', marginBottom: '0.3em' }}>Demais autoridades — link único (cada uma escolhe o cargo)</div>
-                <div style={{ display: 'flex', gap: '0.4em', flexWrap: 'wrap' }}>
-                  <button type="button" disabled={!urlAut} onClick={() => compartilhar(urlAut, 'Autoridades da GLEMT')} style={btn('var(--color-accent)', { padding: '0.5em 0.9em', minHeight: '2.4em', fontSize: '0.9em', opacity: urlAut ? 1 : 0.5 })}>📤 Compartilhar</button>
-                  <button type="button" disabled={!urlAut} onClick={() => copiar(urlAut)} style={suave({ opacity: urlAut ? 1 : 0.5 })}>📋 Copiar link</button>
-                  <button type="button" disabled={!urlAut} onClick={() => copiar(mensagemAut())} style={suave({ opacity: urlAut ? 1 : 0.5 })}>💬 Copiar mensagem</button>
-                </div>
+            <div style={{ padding: '0.8em', display: 'flex', flexWrap: 'wrap', gap: '0.6em', justifyContent: 'center' }}>
+              <button type="button" disabled={!urlVis} onClick={() => setConviteGlemt(true)} style={btn('#c9a84c', { color: '#0f1e3d', opacity: urlVis ? 1 : 0.5 })}>🎖️ Convite Individual GLEMT</button>
+              <button type="button" disabled={!urlVis} onClick={() => setModalAut(true)} style={btn('#c9a84c', { color: '#0f1e3d', opacity: urlVis ? 1 : 0.5 })}>👥 Convite Demais Autoridades GLEMT</button>
+              <div style={{ width: '100%', textAlign: 'center', fontSize: '0.78em', color: 'var(--color-text-muted)' }}>
+                {urlVis ? 'Individual: Grão-Mestre e Grão-Mestre Adjunto (imagem + link). Demais autoridades: link único, cada uma escolhe o seu cargo.' : 'Gere antes o link no quadro acima: os convites da GLEMT usam o mesmo código.'}
               </div>
             </div>
           </div>
