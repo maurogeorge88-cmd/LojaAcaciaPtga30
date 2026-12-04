@@ -4,7 +4,7 @@ import { supabase } from '../supabaseClient';
 // ════════════════════════════════════════════════════════════════════════
 // PÁGINA PÚBLICA (sem login) — o irmão da Loja registra a própria presença.
 // Endereço: /?irmaos=CODIGO   (gerado na Recepção da Sessão)
-// Confere CIM + ano de nascimento. Só aparece quem ainda não registrou.
+// O irmão escolhe só o nome. Só aparece quem ainda não registrou.
 // ════════════════════════════════════════════════════════════════════════
 const fmtData = (d) => (d ? String(d).substring(0, 10).split('-').reverse().join('/') : '');
 const C = { fundo: '#0f172a', card: '#1e293b', borda: '#334155', texto: '#f1f5f9', suave: '#94a3b8', ouro: '#d4a017', azul: '#3b82f6', ok: '#10b981', erro: '#ef4444' };
@@ -12,20 +12,10 @@ const inp = { width: '100%', boxSizing: 'border-box', padding: '0.75rem 0.8rem',
 const lab = { display: 'block', fontSize: '0.78rem', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: C.suave, margin: '0.8rem 0 0.3rem' };
 const GRUPOS = [['Aprendiz', 'Aprendizes'], ['Companheiro', 'Companheiros'], ['Mestre', 'Mestres']];
 
-const idAparelho = () => {
-  try {
-    let v = localStorage.getItem('pi_aparelho');
-    if (!v) { v = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('pi_aparelho', v); }
-    return v;
-  } catch { return ''; }
-};
-
 export default function PresencaIrmaos({ token }) {
   const [estado, setEstado] = useState('carregando');   // carregando | invalido | form | feito
   const [info, setInfo] = useState(null);
   const [sel, setSel] = useState('');
-  const [cim, setCim] = useState('');
-  const [ano, setAno] = useState('');
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [feito, setFeito] = useState(null);
@@ -47,18 +37,14 @@ export default function PresencaIrmaos({ token }) {
   const registrar = async (e) => {
     e.preventDefault(); setErro('');
     if (!sel) { setErro('Escolha o seu nome na lista.'); return; }
-    if (!/^[0-9]{1,12}$/.test(cim.trim())) { setErro('Informe o seu CIM (somente números).'); return; }
-    if (!/^(19|20)[0-9]{2}$/.test(ano.trim())) { setErro('Informe o ano de nascimento com 4 números. Ex.: 1960'); return; }
     setEnviando(true);
-    const { data, error } = await supabase.rpc('presenca_link_irm_registrar', {
-      p_token: token, p_membro_id: sel, p_cim: cim.trim(), p_ano: parseInt(ano, 10), p_aparelho: idAparelho(),
-    });
+    const { data, error } = await supabase.rpc('presenca_link_irm_registrar_nome', { p_token: token, p_membro_id: sel });
     setEnviando(false);
     if (error) { setErro('Não foi possível enviar agora. Tente novamente.'); return; }
     if (!data?.ok) { setErro(data?.msg || 'Não foi possível registrar.'); return; }
     setFeito(data); setEstado('feito');
   };
-  const voltar = () => { setSel(''); setCim(''); setAno(''); setErro(''); setFeito(null); carregar(); };
+  const voltar = () => { setSel(''); setErro(''); setFeito(null); carregar(); };
 
   const classTxt = info?.classificacao ? (/^sess/i.test(info.classificacao) ? info.classificacao : `Sessão ${info.classificacao}`) : '';
   const moldura = (children) => (
@@ -108,17 +94,6 @@ export default function PresencaIrmaos({ token }) {
           </optgroup>
         ))}
       </select>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        <div>
-          <label style={lab}>Seu CIM *</label>
-          <input style={inp} value={cim} onChange={e => setCim(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="Somente números" maxLength={12} />
-        </div>
-        <div>
-          <label style={lab}>Ano de nascimento *</label>
-          <input style={inp} value={ano} onChange={e => setAno(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" placeholder="Ex.: 1960" maxLength={4} />
-        </div>
-      </div>
 
       {erro && <div style={{ marginTop: 14, padding: '0.7rem 0.85rem', borderRadius: 10, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.4)', color: '#fca5a5', fontSize: '0.95rem', fontWeight: 600 }}>{erro}</div>}
 
