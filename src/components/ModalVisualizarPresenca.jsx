@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import { gerarPresencaSessaoPDF } from '../utils/gerarPresencaSessaoPDF';
+import { gerarListaPresencaPDF } from '../utils/gerarListaPresencaPDF';
 import { normalizarCargo } from './administracao/cargosAdmin';
 
 const calcularIdade = (dataNascimento) => {
@@ -125,7 +126,7 @@ export default function ModalVisualizarPresenca({ sessaoId, onFechar, onEditar }
   const pct = est.total > 0 ? Math.round((est.pres / est.total) * 100) : 0;
 
   const [gerandoPdf, setGerandoPdf] = useState(false);
-  const gerarPdf = async () => {
+  const gerarPdf = async (modo = 'relatorio') => {
     setGerandoPdf(true);
     try {
       const { data: loja } = await supabase.from('dados_loja').select('*').limit(1).maybeSingle();
@@ -167,17 +168,29 @@ export default function ModalVisualizarPresenca({ sessaoId, onFechar, onEditar }
           loja: l ? rotuloLoja(l) : v.nome_loja, potencia: l?.potencia || '', oriente: l?.oriente || v.cidade, autoridade: v.eh_autoridade };
       })
         .sort(ordem);
-      // Chanceler da gestão do ano da sessão (assinatura)
-      let chanceler = null;
+      // Chanceler e Venerável Mestre da gestão do ano da sessão (assinaturas)
+      let chanceler = null; let veneravel = null;
       try {
         const anoSessao = String(sessao?.data_sessao || '').substring(0, 4);
         const { data: cargos } = await supabase.from('corpo_administrativo').select('cargo, irmao_id, ano_exercicio').eq('ano_exercicio', anoSessao);
-        const ch = (cargos || []).find(c => normalizarCargo(c.cargo) === 'chanceler');
-        if (ch?.irmao_id) {
-          const { data: ir } = await supabase.from('irmaos').select('nome').eq('id', ch.irmao_id).maybeSingle();
-          if (ir?.nome) chanceler = { nome: ir.nome, cargo: ch.cargo };
-        }
-      } catch (e) { /* sem chanceler: assinatura em branco */ }
+        const buscar = async (chave) => {
+          const reg = (cargos || []).find(c => normalizarCargo(c.cargo) === chave);
+          if (!reg?.irmao_id) return null;
+          const { data: ir } = await supabase.from('irmaos').select('nome').eq('id', reg.irmao_id).maybeSingle();
+          return ir?.nome ? { nome: ir.nome, cargo: reg.cargo } : null;
+        };
+        chanceler = await buscar('chanceler');
+        veneravel = await buscar('veneravel mestre');
+      } catch (e) { /* sem assinaturas: linhas em branco */ }
+      if (modo === 'lista') {
+        // Licenciado só aparece se compareceu; prerrogativa aparece normalmente
+        const lista = presencas
+          .filter(p => p.presente || p.irmaos?.situacao?.toLowerCase() !== 'licenciado')
+          .map(p => ({ nome: p.irmaos?.nome || '', cim: p.irmaos?.cim, grau: p.grau || p.irmaos?.grau, presente: !!p.presente }))
+          .sort(ordem);
+        gerarListaPresencaPDF({ sessao, irmaos: lista, visitantes: vis, chanceler, veneravel, dadosLoja: loja || {}, logo });
+        return;
+      }
       gerarPresencaSessaoPDF({ sessao, presentes, ausentes, visitantes: vis, elegiveis: presencas.length, chanceler, dadosLoja: loja || {}, logo });
     } catch (e) { console.error('Erro ao gerar PDF:', e); alert('Não foi possível gerar o PDF.'); }
     finally { setGerandoPdf(false); }
@@ -354,10 +367,16 @@ export default function ModalVisualizarPresenca({ sessaoId, onFechar, onEditar }
           </div>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button
-              onClick={gerarPdf} disabled={gerandoPdf || !sessao}
+              onClick={() => gerarPdf('relatorio')} disabled={gerandoPdf || !sessao}
               style={{ padding: '0.5rem 1.1rem', background: '#2563eb', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: '700', cursor: gerandoPdf ? 'wait' : 'pointer', fontSize: '0.875rem' }}
             >
               {gerandoPdf ? 'Gerando…' : '📄 Gerar PDF'}
+            </button>
+            <button
+              onClick={() => gerarPdf('lista')} disabled={gerandoPdf || !sessao}
+              style={{ padding: '0.5rem 1.1rem', background: '#7c3aed', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: '700', cursor: gerandoPdf ? 'wait' : 'pointer', fontSize: '0.875rem' }}
+            >
+              {gerandoPdf ? 'Gerando…' : '📋 Lista de Presença'}
             </button>
             <button
               onClick={() => { onFechar(); if (onEditar) onEditar(sessaoId); }}
