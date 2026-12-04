@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { supabase } from '../supabaseClient';
 import { calcularElegiveis } from '../utils/elegiveisSessao';
 import ConviteGlemt from './ConviteGlemt';
+import ConviteSessao from './ConviteSessao';
 
 // ════════════════════════════════════════════════════════════════════════
 // RECEPÇÃO DA SESSÃO — tela para o TABLET (8,5" / 10,2" / 12,5")
@@ -53,6 +54,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
   const [podeGerir, setPodeGerir] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [conviteGlemt, setConviteGlemt] = useState(false);
+  const [conviteSessao, setConviteSessao] = useState(false);   // convite da sessão para os irmãos (imagem + texto)
   const [modalAut, setModalAut] = useState(false);               // convite das demais autoridades (link único)
   const [janela, setJanela] = useState(janelaInicial);                 // 'qr' | 'visitantes' | 'distancia'
   const [qrImg, setQrImg] = useState({ pres: '', vis: '', irm: '' });
@@ -313,6 +315,9 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
         </div>
         <button type="button" onClick={telaCheia} style={suave()}>⛶</button>
         {podeGerir && (
+          <button type="button" onClick={() => setConviteSessao(true)} style={suave()} title="Imagem e texto da sessão para enviar aos irmãos">🖼️ Convite da Sessão</button>
+        )}
+        {podeGerir && (
           <button type="button" onClick={() => setJanela('irmaos')} style={suave()} title="Link de presença dos irmãos (sem login)" aria-label="Link de presença dos irmãos">
             <svg viewBox="0 0 24 24" width="1.15em" height="1.15em" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" style={{ display: 'block' }}>
               <rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" />
@@ -436,6 +441,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
         </Janela>
       )}
 
+      {conviteSessao && <ConviteSessao sessao={sessao} url={urlIrm} onFechar={() => setConviteSessao(false)} />}
       {conviteGlemt && <ConviteGlemt sessao={sessao} url={urlVis} onFechar={() => setConviteGlemt(false)} />}
 
       {/* ── Janela: visitantes ── */}
