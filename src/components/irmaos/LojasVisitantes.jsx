@@ -29,7 +29,38 @@ const inp = { width: '100%', padding: '0.55rem 0.8rem', borderRadius: 'var(--rad
 export default function LojasVisitantes({ showSuccess, showError, permissoes }) {
   // Painel "dados da GLEMT" (puxados de Dados da Loja, somente leitura)
   const [glemt, setGlemt] = useState(null);
+  // Outros cargos de autoridade da GLEMT (além dos de Dados da Loja): entram no link único
+  const [extras, setExtras] = useState([]);
+  const [novoCargo, setNovoCargo] = useState('');
+  const carregarExtras = async () => {
+    const { data, error } = await supabase.from('glemt_cargos_extras').select('*').order('cargo');
+    if (error) { console.warn('glemt_cargos_extras:', error.message); return; }
+    setExtras(data || []);
+  };
+  const addCargoExtra = async () => {
+    const c = novoCargo.trim();
+    if (!c) return;
+    const { data, error } = await supabase.from('glemt_cargos_extras').insert([{ cargo: c }]).select();
+    if (error || !data?.length) {
+      const dup = error?.code === '23505' || /duplicate|unique/i.test(error?.message || '');
+      showError?.(dup ? 'Este cargo já está cadastrado.' : 'Erro ao salvar o cargo: ' + (error?.message || 'sem permissão'));
+      return;
+    }
+    setNovoCargo(''); showSuccess?.('Cargo cadastrado!'); carregarExtras();
+  };
+  const alternarCargoExtra = async (x) => {
+    const { error } = await supabase.from('glemt_cargos_extras').update({ ativo: !x.ativo }).eq('id', x.id);
+    if (error) { showError?.('Erro: ' + error.message); return; }
+    carregarExtras();
+  };
+  const excluirCargoExtra = async (x) => {
+    if (!window.confirm(`Remover o cargo "${x.cargo}"?`)) return;
+    const { data, error } = await supabase.from('glemt_cargos_extras').delete().eq('id', x.id).select();
+    if (error || !data?.length) { showError?.('Erro ao remover: ' + (error?.message || 'sem permissão')); return; }
+    carregarExtras();
+  };
   const abrirGlemt = async () => {
+    carregarExtras();
     const campos = ['glemt_gestao', 'glemt_endereco', 'glemt_email', 'glemt_site', ...AUTORIDADES_GLEMT.flatMap(a => [a.campo, a.campo + '_foto'])].join(', ');
     const { data, error } = await supabase.from('dados_loja').select(campos).limit(1).maybeSingle();
     if (error) { showError?.('Erro ao buscar os dados da GLEMT: ' + error.message); return; }
@@ -253,6 +284,27 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
                 <div>📍 {glemt.glemt_endereco || '—'}</div>
                 <div>✉️ {glemt.glemt_email || '—'}</div>
                 <div>🌐 {glemt.glemt_site || '—'}</div>
+              </div>
+              <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: '0.6rem' }}>
+                <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--color-text)', marginBottom: '0.4rem' }}>➕ Outros cargos de autoridade</div>
+                {extras.length === 0 && <p style={{ margin: '0 0 0.4rem', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Nenhum cargo extra cadastrado.</p>}
+                {extras.map(x => (
+                  <div key={x.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.3rem 0', opacity: x.ativo ? 1 : 0.5 }}>
+                    <div style={{ flex: 1, fontSize: '0.85rem', color: 'var(--color-text)', fontWeight: 600 }}>{x.cargo}{!x.ativo && <span style={{ fontWeight: 400, fontSize: '0.7rem' }}> (inativo)</span>}</div>
+                    {podeEditar && (<>
+                      <button type="button" onClick={() => alternarCargoExtra(x)} title={x.ativo ? 'Desativar' : 'Reativar'} style={{ padding: '0.2rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-muted)', cursor: 'pointer' }}>{x.ativo ? '🚫' : '↩️'}</button>
+                      <button type="button" onClick={() => excluirCargoExtra(x)} title="Remover" style={{ padding: '0.2rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.12)', color: '#ef4444', cursor: 'pointer' }}>🗑️</button>
+                    </>)}
+                  </div>
+                ))}
+                {podeEditar && (
+                  <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.3rem' }}>
+                    <input style={{ ...inp, flex: 1 }} value={novoCargo} onChange={e => setNovoCargo(e.target.value)} placeholder="Ex.: Grande Chanceler" maxLength={80}
+                      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCargoExtra(); } }} />
+                    <button type="button" onClick={addCargoExtra} style={{ padding: '0 0.9rem', borderRadius: 'var(--radius-lg)', border: 'none', background: 'var(--color-accent)', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>Adicionar</button>
+                  </div>
+                )}
+                <p style={{ margin: '0.4rem 0 0', fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>Aparecem no link único das autoridades, junto com Grande Orador, Secretário e Tesoureiro.</p>
               </div>
               <p style={{ margin: 0, fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>Dados vindos de Dados da Loja. Para alterar, edite lá (ou use “Nova gestão”).</p>
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
