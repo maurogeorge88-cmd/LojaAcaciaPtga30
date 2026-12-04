@@ -22,7 +22,7 @@ const paraDataUrl = async (url) => {
 };
 const cap = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : '');
 
-export default function ConviteSessao({ sessao, url, onFechar }) {
+export default function ConviteSessao({ sessao, url, onGerarLink, onFechar }) {
   const cartaoRef = useRef(null);
   const [logo, setLogo] = useState(null);
   const [processando, setProcessando] = useState(false);
@@ -134,7 +134,12 @@ export default function ConviteSessao({ sessao, url, onFechar }) {
             <button onClick={() => copiarTexto(mensagem(), '✅ Texto copiado. Cole junto com a imagem.')} style={suave}>💬 Copiar texto</button>
             <button onClick={() => copiarTexto(url, '✅ Link copiado.')} disabled={!url} style={{ ...suave, opacity: url ? 1 : 0.5 }}>🔗 Copiar link</button>
           </div>
-          {!url && <div style={{ fontSize: '0.78rem', color: '#f59e0b', textAlign: 'center' }}>Gere antes o link de presença dos irmãos (ícone de QR, no alto da tela) para o texto sair com o link.</div>}
+          {!url && (
+            <div style={{ border: '1px solid #f59e0b', borderRadius: 'var(--radius-lg)', padding: '0.6rem', textAlign: 'center', display: 'grid', gap: '0.4rem' }}>
+              <div style={{ fontSize: '0.78rem', color: '#f59e0b' }}>O link de presença dos irmãos ainda não foi gerado, por isso o texto está sem o link.</div>
+              {onGerarLink && <button onClick={onGerarLink} style={{ ...btnBase, flex: 'none', background: '#f59e0b', color: '#1f1300', border: 'none' }}>➕ Gerar link de presença</button>}
+            </div>
+          )}
           <div style={{ fontSize: '0.72rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>Envie a imagem e, junto, o texto com o link.</div>
           {status.texto && <div style={{ fontSize: '0.78rem', textAlign: 'center', color: status.tipo === 'ok' ? 'var(--color-success)' : 'var(--color-danger)' }}>{status.texto}</div>}
         </div>
