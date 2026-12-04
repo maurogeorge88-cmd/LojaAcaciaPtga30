@@ -55,7 +55,7 @@ const linhaLoja = (doc, nomeLoja, y, W) => {
  * @param {string} p.nomeArquivo
  */
 export const gerarRelatorioEventoPDF = ({
-  evento, dadosLoja = {}, logo = null, cards = [], resumo = [], despesas = [], totalDespesas = '',
+  evento, dadosLoja = {}, logo = null, cards = [], resumo = [], despesas = [], totalDespesas = '', creditos = [], totalCreditos = '',
   irmaos = null, externos = null, custoLoja = null, totalRateio = '', notasCusteio = [], nomeArquivo,
 }) => {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
@@ -160,6 +160,27 @@ export const gerarRelatorioEventoPDF = ({
       head: [['Data', 'Descrição', 'Status', 'Valor']],
       body: despesas.map(d => [fmtData(d.data), limpar(d.descricao), d.pago ? 'Pago' : 'Pendente', d.valor]),
       foot: [['', '', 'Total', totalDespesas]],
+      columnStyles: { 0: { cellWidth: 22, halign: 'center' }, 2: { cellWidth: 20, halign: 'center' }, 3: { cellWidth: 28, halign: 'right', fontStyle: 'bold' } },
+      didParseCell: (d) => {
+        if (d.section === 'body' && d.column.index === 2) {
+          d.cell.styles.textColor = d.cell.raw === 'Pago' ? VERDE : [217, 119, 6];
+          d.cell.styles.fontStyle = 'bold';
+        }
+        if (d.section === 'foot') d.cell.styles.halign = d.column.index >= 2 ? 'right' : 'left';
+      },
+    });
+    y = doc.lastAutoTable.finalY + 7;
+  }
+
+  // ── Créditos avulsos ──
+  if (creditos.length) {
+    secao(`Créditos avulsos (${creditos.length})`);
+    doc.autoTable({
+      ...baseTabela(AZUL),
+      startY: y,
+      head: [['Data', 'Descrição', 'Status', 'Valor']],
+      body: creditos.map(d => [fmtData(d.data), limpar(d.descricao), d.pago ? 'Pago' : 'Pendente', d.valor]),
+      foot: [['', '', 'Total', totalCreditos]],
       columnStyles: { 0: { cellWidth: 22, halign: 'center' }, 2: { cellWidth: 20, halign: 'center' }, 3: { cellWidth: 28, halign: 'right', fontStyle: 'bold' } },
       didParseCell: (d) => {
         if (d.section === 'body' && d.column.index === 2) {
