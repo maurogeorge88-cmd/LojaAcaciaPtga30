@@ -185,12 +185,16 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
   const cadastrarLojaDe = async (v) => {
     setOcupado(v.id);
     try {
-      const m = String(v.nome_loja || '').trim().match(/^(ARLS|A\.?R\.?L\.?S\.?)\s+(.+)$/i);
+      // o link público acrescenta a Potência escolhida ao nome: "Nome da Loja (GOB)"
+      const mp = String(v.nome_loja || '').trim().match(/^(.*?)\s*\((GLEMT|GOEMT|GOB)\)\s*$/i);
+      const potencia = mp ? mp[2].toUpperCase() : 'GLEMT';
+      const nomeBruto = (mp ? mp[1] : String(v.nome_loja || '')).trim();
+      const m = nomeBruto.match(/^(ARLS|A\.?R\.?L\.?S\.?)\s+(.+)$/i);
       const prefixo = 'ARLS';
-      const nome = (m ? m[2] : String(v.nome_loja || '')).trim();
+      const nome = (m ? m[2] : nomeBruto).trim();
       const oriente = String(v.oriente || '').trim();
       const { data, error } = await supabase.from('lojas_visitantes')
-        .insert([{ prefixo, nome, oriente, potencia: 'GLEMT', eh_potencia: false, ativa: true }]).select();
+        .insert([{ prefixo, nome, oriente, potencia, eh_potencia: false, ativa: true }]).select();
       if (error) {
         const dup = error.code === '23505' || /duplicate|unique/i.test(error.message || '');
         if (!dup) throw error;
