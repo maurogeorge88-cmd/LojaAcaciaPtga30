@@ -58,7 +58,7 @@ export default function ConviteSessao({ sessao, url, onFechar }) {
     'Prezados Irmãos,',
     `Convocamos para a ${grauTxt}${classTxt ? ` (${classTxt})` : ''} da nossa Oficina${quando ? `, ${quando}` : ''}${hora ? `, às ${hora}` : ''}.`,
     obs,
-    url ? `Registre a sua presença pelo link:\n${url}` : '',
+    url ? `Link Presença: ${url}` : '',
     'Tríplice e Fraternal Abraço!',
   ].filter(Boolean).join('\n\n');
 
