@@ -177,7 +177,9 @@ export function resumirEvento(evento, participantes, lancamentos, despesasDireta
     + (despesasDiretas || []).reduce((s, d) => s + num(d.valor), 0));
   const contribuicaoLoja = num(evento?.contribuicao_loja);
   const contribuicaoParticipantes = somaContribuicoes(parts);
-  const baseRateio = Math.max(0, totalDespesas - contribuicaoLoja - contribuicaoParticipantes);
+  // Créditos avulsos: receitas vinculadas ao evento que não são cotas emitidas pelo rateio (pendentes ou pagas)
+  const creditosAvulsos = r2(lancs.filter((l) => (l.origem_tipo === 'Loja' || l.origem_tipo === 'Irmao') && l.tipo === 'receita' && l.cota_rateio !== true).reduce((s, l) => s + num(l.valor), 0));
+  const baseRateio = Math.max(0, totalDespesas - contribuicaoLoja - contribuicaoParticipantes - creditosAvulsos);
   const totalCotas = parts.reduce((s, p) => s + num(p.cotas), 0);
   const valorCalc = totalCotas > 0 ? baseRateio / totalCotas : 0;
   const ajustado = num(evento?.valor_ajustado);
@@ -193,7 +195,7 @@ export function resumirEvento(evento, participantes, lancamentos, despesasDireta
   const convIrmaosValor = r2(irmaos.reduce((s, p) => s + (rateio.porParticipante[p.id]?.custoConvidados || 0), 0));
   const cobradoIrmaos = rateio.resumo.cobradoIrmaos;
 
-  const lancIrmaos = lancs.filter((l) => l.origem_tipo === 'Irmao' && l.tipo !== 'despesa');
+  const lancIrmaos = lancs.filter((l) => l.origem_tipo === 'Irmao' && l.tipo !== 'despesa' && l.cota_rateio === true);
   const lancado = r2(lancIrmaos.reduce((s, l) => s + num(l.valor), 0));
   const recebido = r2(lancIrmaos.filter((l) => l.status === 'pago').reduce((s, l) => s + num(l.valor), 0));
   const pendente = r2(lancado - recebido);
@@ -202,7 +204,7 @@ export function resumirEvento(evento, participantes, lancamentos, despesasDireta
   const idsLancados = new Set(lancIrmaos.map((l) => l.origem_irmao_id).filter(Boolean));
 
   return {
-    totalDespesas, contribuicaoLoja, totalCotas, valorCota, valorAjustado: ajustado > 0,
+    totalDespesas, contribuicaoLoja, creditosAvulsos, totalCotas, valorCota, valorAjustado: ajustado > 0,
     // pessoas
     qtdIrmaos: irmaos.length,
     pessoasFamilia: irmaos.reduce((s, p) => s + pessoasGrupo(p), 0),
