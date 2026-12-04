@@ -63,7 +63,7 @@ export default function VisitaPublica({ token }) {
     setErro('');
     if (!lojaSel) { setErro('Selecione a sua Loja.'); return; }
     if (usaLista && !nomeSel) { setErro('Escolha o seu nome na lista.'); return; }
-    let n = (usaLista && nomeSel !== NOVO_NOME ? nomeSel : nome).trim().replace(/\s+/g, ' ');
+    let n = (usaLista && nomeSel !== NOVO_NOME ? (nome || nomeSel) : nome).trim().replace(/\s+/g, ' ');
     if (n.length < 5 || !n.includes(' ')) { setErro('Informe o nome completo.'); return; }
     // se o nome digitado é igual a um da lista (sem acento/maiúscula), usa o da lista
     const igual = irmaosLoja.find(x => norm(x.nome) === norm(n));
@@ -152,11 +152,17 @@ export default function VisitaPublica({ token }) {
 
       <label style={lab}>Seu nome *</label>
       {usaLista && (
-        <select style={inp} value={nomeSel} onChange={e => { const v = e.target.value; setNomeSel(v); setNome(''); const ir = irmaosLoja.find(x => x.nome === v); if (ir?.grau) setGrau(ir.grau); }}>
+        <select style={inp} value={nomeSel} onChange={e => { const v = e.target.value; setNomeSel(v); const ir = irmaosLoja.find(x => x.nome === v); setNome(v && v !== NOVO_NOME ? v : ''); setCim(ir?.cim ? String(ir.cim).replace(/\D/g, '') : ''); setGrau(ir?.grau || ''); }}>
           <option value="">Escolha o seu nome…</option>
           {irmaosLoja.map(i => <option key={i.nome} value={i.nome}>{i.nome}</option>)}
           <option value={NOVO_NOME}>Meu nome não está na lista</option>
         </select>
+      )}
+      {usaLista && nomeSel && nomeSel !== NOVO_NOME && (
+        <div style={{ marginTop: 8 }}>
+          <div style={{ fontSize: '0.72rem', color: C.suave, marginBottom: 3 }}>Confira o seu nome e corrija se estiver errado:</div>
+          <input style={inp} value={nome} onChange={e => setNome(e.target.value)} placeholder="Nome completo" maxLength={120} autoCapitalize="words" />
+        </div>
       )}
       {digitando && (
         <input style={{ ...inp, marginTop: usaLista ? 8 : 0 }} value={nome} onChange={e => setNome(e.target.value)} placeholder="Nome completo" maxLength={120} autoCapitalize="words" disabled={!lojaSel} />
