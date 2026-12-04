@@ -1587,38 +1587,47 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
                   Receitas vinculadas ao evento (pendentes ou pagas) — abatem a base do rateio
                 </span>
               </div>
-              <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-                  <thead>
-                    <tr style={{ background: 'var(--color-surface-2)' }}>
-                      {['Data', 'Descrição', 'Status', 'Forma', 'Valor'].map(h => (
-                        <th key={h} style={{ padding: '0.5rem 0.75rem', textAlign: h === 'Valor' ? 'right' : 'left', fontSize: '0.72rem', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {creditos.map((c, i) => (
-                      <tr key={c.id} style={{ borderBottom: '1px solid var(--color-border)', background: i % 2 === 0 ? 'transparent' : 'var(--color-surface-2)' }}>
-                        <td style={{ padding: '0.55rem 0.75rem', color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>{fmtD(c.data_vencimento)}</td>
-                        <td style={{ padding: '0.55rem 0.75rem', fontWeight: 600, color: 'var(--color-text)' }}>
-                          {c.descricao}
-                          {c.irmaos?.nome && <div style={{ fontSize: '0.7rem', fontWeight: 600, color: '#8b5cf6', marginTop: '0.1rem' }}>👤 {c.irmaos.nome}</div>}
-                        </td>
-                        <td style={{ padding: '0.55rem 0.75rem' }}>
-                          <span style={{ padding: '0.15rem 0.5rem', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 600, background: c.status === 'pago' ? 'rgba(16,185,129,0.15)' : 'rgba(245,158,11,0.15)', color: c.status === 'pago' ? '#10b981' : '#f59e0b' }}>
-                            {c.status === 'pago' ? '✅ Pago' : '⏳ Pendente'}
-                          </span>
-                        </td>
-                        <td style={{ padding: '0.55rem 0.75rem', color: 'var(--color-text-muted)', fontSize: '0.8rem', textTransform: 'uppercase' }}>{c.tipo_pagamento}</td>
-                        <td style={{ padding: '0.55rem 0.75rem', textAlign: 'right', fontWeight: 700, color: '#10b981' }}>{fmtR(c.valor)}</td>
-                      </tr>
+              {(() => {
+                const meio = Math.ceil(creditos.length / 2);
+                const colunas = creditos.length > 6 ? [creditos.slice(0, meio), creditos.slice(meio)] : [creditos];
+                return (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: '0.75rem', alignItems: 'start' }}>
+                    {colunas.map((lista, k) => (
+                      <div key={k} style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', overflow: 'hidden', minWidth: 0 }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                          <thead>
+                            <tr style={{ background: 'var(--color-surface-2)' }}>
+                              {['Data', 'Irmão / descrição', 'Status', 'Valor'].map(h => (
+                                <th key={h} style={{ padding: '0.4rem 0.6rem', textAlign: h === 'Valor' ? 'right' : 'left', fontSize: '0.68rem', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>{h}</th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {lista.map((c, i) => (
+                              <tr key={c.id} style={{ borderBottom: '1px solid var(--color-border)', background: i % 2 === 0 ? 'transparent' : 'var(--color-surface-2)' }}>
+                                <td style={{ padding: '0.35rem 0.6rem', color: 'var(--color-text-muted)', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>{fmtD(c.data_vencimento)}</td>
+                                <td style={{ padding: '0.35rem 0.6rem', minWidth: 0 }} title={`${c.descricao} • ${c.tipo_pagamento || ''}`}>
+                                  <div style={{ fontWeight: 600, color: c.irmaos?.nome ? '#8b5cf6' : 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '16rem' }}>{c.irmaos?.nome || c.descricao}</div>
+                                  {c.irmaos?.nome && <div style={{ fontSize: '0.68rem', color: 'var(--color-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '16rem' }}>{c.descricao}</div>}
+                                </td>
+                                <td style={{ padding: '0.35rem 0.6rem' }}>
+                                  <span style={{ padding: '0.1rem 0.4rem', borderRadius: '999px', fontSize: '0.66rem', fontWeight: 600, background: c.status === 'pago' ? 'rgba(16,185,129,0.15)' : 'rgba(245,158,11,0.15)', color: c.status === 'pago' ? '#10b981' : '#f59e0b' }}>
+                                    {c.status === 'pago' ? '✅ Pago' : '⏳ Pendente'}
+                                  </span>
+                                </td>
+                                <td style={{ padding: '0.35rem 0.6rem', textAlign: 'right', fontWeight: 700, color: '#10b981', whiteSpace: 'nowrap' }}>{fmtR(c.valor)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     ))}
-                    <tr style={{ background: 'var(--color-surface-2)', borderTop: '2px solid var(--color-border)' }}>
-                      <td colSpan={4} style={{ padding: '0.55rem 0.75rem', fontWeight: 700, color: 'var(--color-text)' }}>TOTAL DE CRÉDITOS</td>
-                      <td style={{ padding: '0.55rem 0.75rem', textAlign: 'right', fontWeight: 800, color: '#10b981', fontSize: '0.95rem' }}>{fmtR(totalCreditos)}</td>
-                    </tr>
-                  </tbody>
-                </table>
+                  </div>
+                );
+              })()}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.6rem', padding: '0.5rem 0.75rem', background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
+                <span style={{ fontWeight: 700, fontSize: '0.8rem', color: 'var(--color-text)' }}>TOTAL DE CRÉDITOS</span>
+                <span style={{ fontWeight: 800, fontSize: '0.95rem', color: '#10b981' }}>{fmtR(totalCreditos)}</span>
               </div>
               <p style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', margin: '0.6rem 0 0' }}>
                 Base do rateio: {fmtR(totalDespesas)} (despesas) − {fmtR(totalCreditos)} (créditos){contribuicaoLoja > 0 ? ` − ${fmtR(contribuicaoLoja)} (Loja)` : ''}{contribuicaoPart > 0 ? ` − ${fmtR(contribuicaoPart)} (voluntárias)` : ''} = <strong style={{ color: 'var(--color-text)' }}>{fmtR(baseRateio)}</strong>
