@@ -225,6 +225,15 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
     rpc('visita_confirmar_todos', { p_sessao_id: String(sessaoId) }, `✅ ${visPend.length} confirmados`);
   };
 
+  // Link único das demais autoridades da GLEMT + mensagem pronta
+  const urlAut = urlVis ? `${urlVis}&glemt=autoridades` : '';
+  const mensagemAut = () => {
+    const d = sessao?.data_sessao ? new Date(String(sessao.data_sessao).substring(0, 10) + 'T00:00:00') : null;
+    const dataTxt = d && !isNaN(d) ? d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }) : '';
+    const horaTxt = sessao?.horario ? String(sessao.horario).substring(0, 5).replace(':', 'h') : '';
+    return `Prezadas Autoridades da GLEMT,\n\nTemos a honra de convidá-las para abrilhantar a sessão em nossa Oficina, A∴R∴L∴S∴ Acácia de Paranatinga nº 30${dataTxt ? `, em ${dataTxt}` : ''}${horaTxt ? `, às ${horaTxt}` : ''}!\n\nEscolha o seu cargo e confirme sua visita: ${urlAut}\n\nTríplice e Fraternal Abraço de seus Irmãos!`;
+  };
+
   const copiar = async (u) => { try { await navigator.clipboard.writeText(u); aviso('🔗 Link copiado!'); } catch { window.prompt('Copie o link:', u); } };
   const compartilhar = async (u, titulo) => {
     if (navigator.share) { try { await navigator.share({ title: titulo, text: titulo, url: u }); return; } catch { /* cancelou */ } }
@@ -266,6 +275,9 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
       )}
     </div>
   );
+
+  const quadro = { border: '1px solid var(--color-border)', borderRadius: '0.8em', overflow: 'hidden', marginBottom: '0.9em', background: 'var(--color-surface)' };
+  const faixa = (cor) => ({ background: cor, color: '#fff', fontWeight: 800, fontSize: '0.95em', padding: '0.5em 0.9em', textAlign: 'center' });
 
   const cartaoStat = (rotulo, valor, cor, sub) => (
     <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderTop: `3px solid ${cor}`, borderRadius: '0.9em', padding: '0.6em 0.8em', minWidth: 0 }}>
@@ -428,15 +440,52 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
       {/* ── Janela: visitantes ── */}
       {janela === 'visitantes' && (
         <Janela titulo="🧑‍🤝‍🧑 Visitantes de outras Lojas" onFechar={() => setJanela(null)} largura="52em">
-          <div style={{ border: '1px solid var(--color-border)', borderRadius: '0.8em', padding: '0.8em', marginBottom: '0.9em' }}>
-            <div style={{ fontWeight: 800, marginBottom: '0.5em', textAlign: 'center' }}>🔗 Link/QR para os visitantes se cadastrarem</div>
-            {painelLink('link de visitantes', urlVis, qrImg.vis, `qr-visitantes-${String(sessao?.data_sessao || '').substring(0, 10)}.png`, gerarLinkVisitas, desativarLinkVisitas, linkVis?.expira_em, linkVis)}
-            {urlVis && (
-              <div style={{ textAlign: 'center', marginTop: '0.7em', paddingTop: '0.7em', borderTop: '1px solid var(--color-border)' }}>
-                <button type="button" onClick={() => setConviteGlemt(true)} style={btn('#c9a84c', { color: '#0f1e3d' })}>🎖️ Convite GLEMT (autoridade)</button>
-              </div>
-            )}
+          {/* ── Quadro 1: Lojas Maçônicas (link para visitantes de outras Lojas) ── */}
+          <div style={quadro}>
+            <div style={faixa('#1e3a8a')}>🏛️ Visitantes de Lojas Maçônicas</div>
+            <div style={{ padding: '0.8em', display: 'flex', flexWrap: 'wrap', gap: '0.9em', alignItems: 'center' }}>
+              {urlVis ? (<>
+                {qrImg.vis && <img src={qrImg.vis} alt="QR Code — link de visitantes" style={{ width: '9em', height: '9em', background: '#fff', borderRadius: '0.6em', padding: '0.35em', flexShrink: 0 }} />}
+                <div style={{ flex: '1 1 16em', minWidth: 0 }}>
+                  <div style={{ fontSize: '0.78em', wordBreak: 'break-all', padding: '0.45em 0.7em', background: 'var(--color-surface-2)', borderRadius: '0.6em', border: '1px solid var(--color-border)' }}>{urlVis}</div>
+                  {linkVis?.expira_em && <div style={{ fontSize: '0.74em', color: 'var(--color-text-muted)', margin: '0.3em 0 0.6em' }}>Válido até {new Date(linkVis.expira_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>}
+                  <div style={{ display: 'flex', gap: '0.4em', flexWrap: 'wrap' }}>
+                    <button type="button" onClick={() => compartilhar(urlVis, 'link de visitantes')} style={btn('var(--color-accent)', { padding: '0.5em 0.9em', minHeight: '2.4em', fontSize: '0.9em' })}>📤 Compartilhar</button>
+                    <button type="button" onClick={() => copiar(urlVis)} style={suave()}>📋 Copiar link</button>
+                    {qrImg.vis && <button type="button" onClick={() => baixarQr(qrImg.vis, `qr-visitantes-${String(sessao?.data_sessao || '').substring(0, 10)}.png`)} style={suave()}>🖼️ Salvar imagem</button>}
+                    <button type="button" onClick={gerarLinkVisitas} style={suave()}>🔄 Gerar novo</button>
+                    <button type="button" onClick={desativarLinkVisitas} style={suave({ color: '#ef4444', borderColor: 'rgba(239,68,68,0.5)' })}>⛔ Desativar</button>
+                  </div>
+                </div>
+              </>) : (
+                <div style={{ width: '100%', textAlign: 'center' }}>
+                  <p style={{ margin: '0 0 0.7em', color: 'var(--color-text-muted)', fontSize: '0.92em' }}>{linkVis && !linkVis.ativo ? 'Desativado.' : 'Ainda não foi gerado para esta sessão.'}</p>
+                  <button type="button" onClick={gerarLinkVisitas} style={btn('var(--color-accent)')}>➕ Gerar link de visitantes</button>
+                </div>
+              )}
+            </div>
           </div>
+
+          {/* ── Quadro 2: GLEMT (autoridades) ── */}
+          <div style={quadro}>
+            <div style={faixa('#8a6d1a')}>🎖️ GLEMT — Autoridades da Grande Loja</div>
+            <div style={{ padding: '0.8em', display: 'grid', gap: '0.7em' }}>
+              {!urlVis && <p style={{ margin: 0, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '0.88em' }}>Gere antes o link de visitantes (quadro acima): os convites da GLEMT usam o mesmo código.</p>}
+              <div>
+                <div style={{ fontSize: '0.78em', fontWeight: 800, color: 'var(--color-text-muted)', marginBottom: '0.3em' }}>Grão-Mestre e Grão-Mestre Adjunto — convite individual</div>
+                <button type="button" disabled={!urlVis} onClick={() => setConviteGlemt(true)} style={btn('#c9a84c', { color: '#0f1e3d', opacity: urlVis ? 1 : 0.5 })}>🎖️ Convite individual (imagem + link)</button>
+              </div>
+              <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: '0.6em' }}>
+                <div style={{ fontSize: '0.78em', fontWeight: 800, color: 'var(--color-text-muted)', marginBottom: '0.3em' }}>Demais autoridades — link único (cada uma escolhe o cargo)</div>
+                <div style={{ display: 'flex', gap: '0.4em', flexWrap: 'wrap' }}>
+                  <button type="button" disabled={!urlAut} onClick={() => compartilhar(urlAut, 'Autoridades da GLEMT')} style={btn('var(--color-accent)', { padding: '0.5em 0.9em', minHeight: '2.4em', fontSize: '0.9em', opacity: urlAut ? 1 : 0.5 })}>📤 Compartilhar</button>
+                  <button type="button" disabled={!urlAut} onClick={() => copiar(urlAut)} style={suave({ opacity: urlAut ? 1 : 0.5 })}>📋 Copiar link</button>
+                  <button type="button" disabled={!urlAut} onClick={() => copiar(mensagemAut())} style={suave({ opacity: urlAut ? 1 : 0.5 })}>💬 Copiar mensagem</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div style={{ display: 'flex', gap: '0.5em', flexWrap: 'wrap', marginBottom: '0.7em' }}>
             {[['pendente', `Pendentes (${visPend.length})`], ['confirmado', `Confirmados (${visitas.filter(x => x.status === 'confirmado').length})`]].map(([k, l]) => (
               <button key={k} type="button" onClick={() => setAbaVis(k)}
