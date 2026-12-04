@@ -211,7 +211,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
   const semGrau = (v) => ({ Aprendiz: 1, Companheiro: 2, Mestre: 3 }[v.grau] || 99) < (sessao?.graus_sessao?.grau_minimo_requerido || 1);
   const confirmarVis = async (v) => {
     setOcupado(v.id);
-    const a = autor[v.id] || {};
+    const a = autor[v.id] || (v.cargo_autoridade ? { on: true, cargo: v.cargo_autoridade } : {});
     await rpc('visita_confirmar', { p_id: v.id, p_loja_id: vinculo[v.id] ? String(vinculo[v.id]) : null, p_autoridade: !!a.on, p_cargo: a.on ? (a.cargo || '') : null }, `✅ ${v.nome} confirmado`);
     setOcupado(null);
   };
@@ -449,7 +449,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
           )}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(17em, 1fr))', gap: '0.6em' }}>
             {visitas.filter(x => x.status === abaVis).map(v => {
-              const a = autor[v.id] || {};
+              const a = autor[v.id] || (v.cargo_autoridade ? { on: true, cargo: v.cargo_autoridade } : {});
               return (
                 <div key={v.id} style={{ background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', borderLeft: `4px solid ${v.status === 'pendente' ? '#f59e0b' : '#10b981'}`, borderRadius: '0.8em', padding: '0.7em 0.8em', display: 'flex', flexDirection: 'column', gap: '0.4em' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5em', alignItems: 'baseline' }}>
