@@ -32,6 +32,8 @@ export default function ConviteGlemt({ sessao, url: urlBase, onFechar }) {
   const [foto, setFoto] = useState(null);
   const [processando, setProcessando] = useState(false);
   const [status, setStatus] = useState({ tipo: '', texto: '' });
+  // Convite individual só para o Grão-Mestre e o Adjunto; as demais autoridades usam o link único
+  const INDIVIDUAIS = AUTORIDADES_GLEMT.slice(0, 2);
 
   useEffect(() => {
     let vivo = true;
@@ -41,7 +43,7 @@ export default function ConviteGlemt({ sessao, url: urlBase, onFechar }) {
       const l = await paraDataUrl(data?.logo_url);
       if (!vivo) return;
       setDados(data || {}); setLogo(l);
-      const primeira = AUTORIDADES_GLEMT.find(a => data?.[a.campo]);
+      const primeira = INDIVIDUAIS.find(a => data?.[a.campo]);
       setCampo(primeira?.campo || '');
     })();
     return () => { vivo = false; };
@@ -67,6 +69,10 @@ export default function ConviteGlemt({ sessao, url: urlBase, onFechar }) {
   const classNome = (Array.isArray(sessao?.classificacoes_sessao) ? sessao.classificacoes_sessao[0] : sessao?.classificacoes_sessao)?.nome || '';
   const classTxt = classNome ? (/^sess/i.test(classNome) ? classNome : `Sessão ${classNome}`) : '';
   const pronto = !!dados && !!nome;
+
+  // Link único das demais autoridades (escolhem o cargo na própria página)
+  const urlAut = urlBase ? `${urlBase}&glemt=autoridades` : '';
+  const mensagemAut = () => `Prezadas Autoridades da GLEMT,\n\nTemos a honra de convidá-las para abrilhantar a sessão em nossa Oficina, ${NOME_LOJA}${dataTxt ? `, em ${dataTxt}` : ''}${horaTxt ? `, às ${horaTxt}` : ''}!\n\nEscolha o seu cargo e confirme sua visita: ${urlAut}\n\nTríplice e Fraternal Abraço de seus Irmãos!`;
 
   const gerarBlob = () => toBlob(cartaoRef.current, { pixelRatio: 2, cacheBust: true });
   const nomeArquivo = `convite-glemt-${String(nome || 'autoridade').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-')}.png`;
@@ -116,7 +122,7 @@ export default function ConviteGlemt({ sessao, url: urlBase, onFechar }) {
           <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-muted)', display: 'block', marginBottom: '0.2rem' }}>Autoridade convidada</label>
           <select value={campo} onChange={e => { setCampo(e.target.value); setStatus({ tipo: '', texto: '' }); }}
             style={{ width: '100%', padding: '0.5rem 0.7rem', borderRadius: 'var(--radius-md)', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', fontSize: '0.9rem' }}>
-            {AUTORIDADES_GLEMT.map(a => <option key={a.campo} value={a.campo} disabled={!dados?.[a.campo]}>{a.rotulo}{dados?.[a.campo] ? ` — ${dados[a.campo]}` : ' (não informado)'}</option>)}
+            {INDIVIDUAIS.map(a => <option key={a.campo} value={a.campo} disabled={!dados?.[a.campo]}>{a.rotulo}{dados?.[a.campo] ? ` — ${dados[a.campo]}` : ' (não informado)'}</option>)}
           </select>
           {dados && !url && <div style={{ fontSize: '0.78rem', color: '#f59e0b', marginTop: '0.5rem' }}>Gere antes o link de visitantes (botão "Gerar link de visitantes" nesta tela) para poder copiar a mensagem com o link.</div>}
         </div>
@@ -160,6 +166,14 @@ export default function ConviteGlemt({ sessao, url: urlBase, onFechar }) {
             <button onClick={() => copiarTexto(mensagem(), '✅ Mensagem copiada. Cole junto com a imagem.')} disabled={!pronto || !url} style={{ ...btnBase, background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', opacity: (pronto && url) ? 1 : 0.5 }}>💬 Copiar mensagem</button>
           </div>
           <div style={{ fontSize: '0.72rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>Envie a imagem e, junto, a mensagem com o link (ele é clicável na mensagem).</div>
+          <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: '0.7rem' }}>
+            <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--color-text)', marginBottom: '0.4rem' }}>👥 Demais autoridades (link único)</div>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button onClick={() => copiarTexto(urlAut, '✅ Link único copiado.')} disabled={!urlAut} style={{ ...btnBase, background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', opacity: urlAut ? 1 : 0.5 }}>🔗 Copiar link</button>
+              <button onClick={() => copiarTexto(mensagemAut(), '✅ Mensagem copiada.')} disabled={!urlAut} style={{ ...btnBase, background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', opacity: urlAut ? 1 : 0.5 }}>💬 Copiar mensagem</button>
+            </div>
+            <div style={{ fontSize: '0.72rem', textAlign: 'center', color: 'var(--color-text-muted)', marginTop: '0.4rem' }}>Cada autoridade escolhe o próprio cargo; o cargo escolhido some da lista.</div>
+          </div>
           {status.texto && <div style={{ fontSize: '0.78rem', textAlign: 'center', color: status.tipo === 'ok' ? 'var(--color-success)' : 'var(--color-danger)' }}>{status.texto}</div>}
         </div>
       </div>
