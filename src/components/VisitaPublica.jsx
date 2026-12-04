@@ -10,6 +10,7 @@ import { supabase } from '../supabaseClient';
 const fmtData = (d) => (d ? String(d).substring(0, 10).split('-').reverse().join('/') : '');
 const OUTRA = '__outra__';
 const NOVO_NOME = '__novo_nome__';
+const POTENCIAS = ['GLEMT', 'GOEMT', 'GOB'];
 const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
 
 const C = { fundo: '#0f172a', card: '#1e293b', borda: '#334155', texto: '#f1f5f9', suave: '#94a3b8', ouro: '#d4a017', azul: '#3b82f6', ok: '#10b981', erro: '#ef4444' };
@@ -20,6 +21,8 @@ export default function VisitaPublica({ token }) {
   const [estado, setEstado] = useState('carregando');   // carregando | invalido | form | enviado
   const [info, setInfo] = useState(null);
   const [nome, setNome] = useState('');
+  const [potSel, setPotSel] = useState('');
+  const [lojasTodas, setLojasTodas] = useState([]);
   const [lojaSel, setLojaSel] = useState('');
   const [lojaTxt, setLojaTxt] = useState('');
   const [oriente, setOriente] = useState('');
@@ -38,16 +41,28 @@ export default function VisitaPublica({ token }) {
       const { data, error } = await supabase.rpc('visita_publica_info', { p_token: token });
       if (error || !data?.valido) { setEstado('invalido'); return; }
       setInfo(data);
+      // Lojas com a Potência de cada uma (função nova); se ainda não existir, usa a lista de sempre
+      const { data: lj, error: eLj } = await supabase.rpc('visita_publica_lojas', { p_token: token });
+      setLojasTodas(!eLj && Array.isArray(lj) && lj.length ? lj : (data.lojas || []));
       setEstado('form');
     })();
   }, [token]);
 
+  // Só mostra o passo da Potência se o cadastro das Lojas informa a Potência de cada uma
+  const temPot = lojasTodas.some(l => l.potencia);
+  const lojasDaPot = temPot ? lojasTodas.filter(l => l.potencia === potSel) : lojasTodas;
+
+  const escolherPot = (p) => {
+    setPotSel(p); setLojaSel(''); setLojaTxt(''); setOriente(''); setNomeSel(''); setNome(''); setIrmaosLoja([]); setGrau(''); setCim(''); setEditando(false);
+  };
   const escolherLoja = async (id) => {
     setLojaSel(id); setNomeSel(''); setNome(''); setIrmaosLoja([]); setGrau(''); setCim(''); setEditando(false);
-    const l = info?.lojas?.find(x => String(x.id) === String(id));
+    const l = lojasTodas.find(x => String(x.id) === String(id));
     if (l) setOriente(l.oriente || '');
     if (id && id !== OUTRA) {
-      const { data } = await supabase.rpc('visita_publica_irmaos', { p_token: token, p_loja_id: String(id) });
+      // lista já sem os irmãos que foram cadastrados nesta sessão (função nova); se não existir, usa a de sempre
+      let { data, error } = await supabase.rpc('visita_publica_irmaos_disp', { p_token: token, p_loja_id: String(id) });
+      if (error) ({ data } = await supabase.rpc('visita_publica_irmaos', { p_token: token, p_loja_id: String(id) }));
       setIrmaosLoja(Array.isArray(data) ? data : []);
     }
   };
@@ -63,6 +78,7 @@ export default function VisitaPublica({ token }) {
   const enviar = async (e) => {
     e.preventDefault();
     setErro('');
+    if (temPot && !potSel) { setErro('Selecione a sua Potência.'); return; }
     if (!lojaSel) { setErro('Selecione a sua Loja.'); return; }
     if (usaLista && !nomeSel) { setErro('Escolha o seu nome na lista.'); return; }
     let n = (usaLista && nomeSel !== NOVO_NOME ? (nome || nomeSel) : nome).trim().replace(/\s+/g, ' ');
@@ -79,7 +95,7 @@ export default function VisitaPublica({ token }) {
     const { data, error } = await supabase.rpc('visita_publica_enviar', {
       p_token: token, p_nome: n,
       p_loja_id: lojaSel === OUTRA ? '' : String(lojaSel),
-      p_loja_texto: lojaSel === OUTRA ? lojaTxt.trim() : '',
+      p_loja_texto: lojaSel === OUTRA ? (temPot ? `${lojaTxt.trim()} (${potSel})` : lojaTxt.trim()) : '',
       p_oriente: oriente.trim(), p_cim: cim.trim(), p_grau: grau, p_site: site,
     });
     setEnviando(false);
@@ -89,7 +105,7 @@ export default function VisitaPublica({ token }) {
     setEstado('enviado');
   };
 
-  const novoCadastro = () => { setCim(''); setGrau(''); setNome(''); setNomeSel(''); setIrmaosLoja([]); setLojaSel(''); setLojaTxt(''); setOriente(''); setErro(''); setEstado('form'); };
+  const novoCadastro = () => { setCim(''); setGrau(''); setNome(''); setNomeSel(''); setIrmaosLoja([]); setPotSel(''); setLojaSel(''); setLojaTxt(''); setOriente(''); setErro(''); setEstado('form'); };
 
   const moldura = (children) => (
     <div style={{ minHeight: '100vh', background: C.fundo, color: C.texto, display: 'flex', justifyContent: 'center', padding: '0.7rem 0.8rem', fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif' }}>
@@ -139,10 +155,18 @@ export default function VisitaPublica({ token }) {
 
   return moldura(
     <form onSubmit={enviar} autoComplete="off">
-      <label style={{ ...lab, marginTop: 0 }}>Sua Loja *</label>
-      <select style={inp} value={lojaSel} onChange={e => escolherLoja(e.target.value)}>
-        <option value="">Selecione…</option>
-        {(info?.lojas || []).map(l => <option key={l.id} value={l.id}>{l.rotulo} – {l.oriente}</option>)}
+      {temPot && (<>
+        <label style={{ ...lab, marginTop: 0 }}>Sua Potência *</label>
+        <select style={inp} value={potSel} onChange={e => escolherPot(e.target.value)}>
+          <option value="">Selecione…</option>
+          {POTENCIAS.map(p => <option key={p} value={p}>{p}</option>)}
+        </select>
+      </>)}
+
+      <label style={temPot ? lab : { ...lab, marginTop: 0 }}>Sua Loja *</label>
+      <select style={inp} value={lojaSel} onChange={e => escolherLoja(e.target.value)} disabled={temPot && !potSel}>
+        <option value="">{temPot && !potSel ? 'Escolha a Potência primeiro…' : 'Selecione…'}</option>
+        {lojasDaPot.map(l => <option key={l.id} value={l.id}>{l.rotulo} – {l.oriente}</option>)}
         <option value={OUTRA}>Minha Loja não está na lista</option>
       </select>
       {lojaSel === OUTRA && (
