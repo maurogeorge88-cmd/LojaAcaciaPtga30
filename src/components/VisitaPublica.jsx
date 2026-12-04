@@ -31,6 +31,7 @@ export default function VisitaPublica({ token }) {
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [duplicado, setDuplicado] = useState(false);
+  const [editando, setEditando] = useState(false);     // corrigir os dados vindos do cadastro da Loja
 
   useEffect(() => {
     (async () => {
@@ -42,7 +43,7 @@ export default function VisitaPublica({ token }) {
   }, [token]);
 
   const escolherLoja = async (id) => {
-    setLojaSel(id); setNomeSel(''); setNome(''); setIrmaosLoja([]); setGrau('');
+    setLojaSel(id); setNomeSel(''); setNome(''); setIrmaosLoja([]); setGrau(''); setCim(''); setEditando(false);
     const l = info?.lojas?.find(x => String(x.id) === String(id));
     if (l) setOriente(l.oriente || '');
     if (id && id !== OUTRA) {
@@ -53,6 +54,7 @@ export default function VisitaPublica({ token }) {
   // com a Loja escolhida e lista disponível, o nome vem da lista (ou "Meu nome não está na lista")
   const usaLista = lojaSel && lojaSel !== OUTRA && irmaosLoja.length > 0;
   const digitando = !usaLista || nomeSel === NOVO_NOME;
+  const resumo = usaLista && !!nomeSel && nomeSel !== NOVO_NOME && !editando && !!cim && !!grau;
   const NIVEL = { Aprendiz: 1, Companheiro: 2, Mestre: 3 };
   const gmin = info?.grau_min || 1;
   const inelegivel = !!grau && (NIVEL[grau] || 0) < gmin;
@@ -152,15 +154,15 @@ export default function VisitaPublica({ token }) {
 
       <label style={lab}>Seu nome *</label>
       {usaLista && (
-        <select style={inp} value={nomeSel} onChange={e => { const v = e.target.value; setNomeSel(v); const ir = irmaosLoja.find(x => x.nome === v); setNome(v && v !== NOVO_NOME ? v : ''); setCim(ir?.cim ? String(ir.cim).replace(/\D/g, '') : ''); setGrau(ir?.grau || ''); }}>
+        <select style={inp} value={nomeSel} onChange={e => { const v = e.target.value; setNomeSel(v); setEditando(false); const ir = irmaosLoja.find(x => x.nome === v); setNome(v && v !== NOVO_NOME ? v : ''); setCim(ir?.cim ? String(ir.cim).replace(/\D/g, '') : ''); setGrau(ir?.grau || ''); }}>
           <option value="">Escolha o seu nome…</option>
           {irmaosLoja.map(i => <option key={i.nome} value={i.nome}>{i.nome}</option>)}
           <option value={NOVO_NOME}>Meu nome não está na lista</option>
         </select>
       )}
-      {usaLista && nomeSel && nomeSel !== NOVO_NOME && (
+      {usaLista && nomeSel && nomeSel !== NOVO_NOME && editando && (
         <div style={{ marginTop: 8 }}>
-          <div style={{ fontSize: '0.72rem', color: C.suave, marginBottom: 3 }}>Confira o seu nome e corrija se estiver errado:</div>
+          <div style={{ fontSize: '0.72rem', color: C.suave, marginBottom: 3 }}>Corrija o seu nome:</div>
           <input style={inp} value={nome} onChange={e => setNome(e.target.value)} placeholder="Nome completo" maxLength={120} autoCapitalize="words" />
         </div>
       )}
@@ -168,7 +170,17 @@ export default function VisitaPublica({ token }) {
         <input style={{ ...inp, marginTop: usaLista ? 8 : 0 }} value={nome} onChange={e => setNome(e.target.value)} placeholder="Nome completo" maxLength={120} autoCapitalize="words" disabled={!lojaSel} />
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+      {resumo && (
+        <div style={{ marginTop: 10, padding: '0.6rem 0.8rem', borderRadius: 10, background: '#0b1220', border: `1px solid ${C.borda}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <div style={{ fontSize: '0.9rem', lineHeight: 1.5 }}>
+            <div><span style={{ color: C.suave }}>CIM:</span> <strong>{cim}</strong></div>
+            <div><span style={{ color: C.suave }}>Grau:</span> <strong>{grau}</strong></div>
+          </div>
+          <button type="button" onClick={() => setEditando(true)}
+            style={{ padding: '0.45rem 0.8rem', borderRadius: 9, border: `1px solid ${C.borda}`, background: 'transparent', color: C.texto, fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer' }}>✏️ Editar</button>
+        </div>
+      )}
+      {!resumo && <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
         <div>
           <label style={lab}>CIM *</label>
           <input style={inp} value={cim} onChange={e => setCim(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="Somente números" maxLength={12} />
@@ -182,7 +194,7 @@ export default function VisitaPublica({ token }) {
             <option value="Mestre">Mestre</option>
           </select>
         </div>
-      </div>
+      </div>}
       {inelegivel && <div style={{ marginTop: 10, padding: '0.6rem 0.8rem', borderRadius: 10, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.4)', color: '#fca5a5', fontSize: '0.85rem', fontWeight: 600 }}>{msgInelegivel}</div>}
 
       {/* isca anti-robô: pessoas não veem nem preenchem */}
