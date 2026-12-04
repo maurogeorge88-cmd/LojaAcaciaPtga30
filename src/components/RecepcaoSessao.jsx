@@ -48,12 +48,13 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
   const [totVisitantes, setTotVisitantes] = useState(0);
   const [linkVis, setLinkVis] = useState(null);
   const [linkPres, setLinkPres] = useState(null);
+  const [linkIrm, setLinkIrm] = useState(null);                // link de presença dos irmãos (sem login)
   const [lojas, setLojas] = useState([]);
   const [podeGerir, setPodeGerir] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [conviteGlemt, setConviteGlemt] = useState(false);
   const [janela, setJanela] = useState(null);                 // 'qr' | 'visitantes' | 'distancia'
-  const [qrImg, setQrImg] = useState({ pres: '', vis: '' });
+  const [qrImg, setQrImg] = useState({ pres: '', vis: '', irm: '' });
   const [abaVis, setAbaVis] = useState('pendente');
   const [abaDist, setAbaDist] = useState('confirmado');
   const [vinculo, setVinculo] = useState({});
@@ -67,11 +68,12 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
   const aviso = (t) => { setMsg(t); setTimeout(() => setMsg(''), 3500); };
 
   const urlPres = linkPres?.ativo && linkPres?.token ? `${window.location.origin}/?presenca=${linkPres.token}` : '';
+  const urlIrm = linkIrm?.ativo && linkIrm?.token ? `${window.location.origin}/?irmaos=${linkIrm.token}` : '';
   const urlVis = linkVis?.ativo && linkVis?.token ? `${window.location.origin}/?visita=${linkVis.token}` : '';
 
   // ── carga que muda durante a sessão ──
   const carregarDinamico = async () => {
-    const [reg, qp, vp, vs, lv, lp, bq] = await Promise.all([
+    const [reg, qp, vp, vs, lv, lp, bq, li] = await Promise.all([
       supabase.from('registros_presenca').select('membro_id, presente').eq('sessao_id', sessaoId),
       supabase.from('presencas_qr').select('*').eq('sessao_id', sessaoId).order('created_at', { ascending: true }),
       supabase.from('visitas_pendentes').select('*').eq('sessao_id', sessaoId).order('created_at', { ascending: true }),
@@ -79,7 +81,9 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
       supabase.from('sessao_link_visitas').select('*').eq('sessao_id', sessaoId).maybeSingle(),
       supabase.from('sessao_presenca_qr').select('*').eq('sessao_id', sessaoId).maybeSingle(),
       supabase.from('presencas_qr_bloqueios').select('*').eq('sessao_id', sessaoId).order('created_at', { ascending: false }),
+      supabase.from('sessao_link_presenca_irm').select('*').eq('sessao_id', sessaoId).maybeSingle(),
     ]);
+    setLinkIrm(li?.data || null);
     setBloqueios(bq.data || []);
     setPresentes(new Set((reg.data || []).filter(r => r.presente).map(r => String(r.membro_id))));
     setQrPend(qp.data || []);
@@ -118,8 +122,8 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
   // QR Codes (imagens) das duas ligações
   useEffect(() => {
     const gerar = (u) => (u ? QRCode.toDataURL(u, { width: 640, margin: 1, errorCorrectionLevel: 'M' }).catch(() => '') : Promise.resolve(''));
-    Promise.all([gerar(urlPres), gerar(urlVis)]).then(([pres, vis]) => setQrImg({ pres, vis }));
-  }, [urlPres, urlVis]);
+    Promise.all([gerar(urlPres), gerar(urlVis), gerar(urlIrm)]).then(([pres, vis, irm]) => setQrImg({ pres, vis, irm }));
+  }, [urlPres, urlVis, urlIrm]);
 
   // ── números ──
   const mapaQr = useMemo(() => {
@@ -154,6 +158,16 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
     rpc('presenca_qr_gerar', { p_sessao_id: String(sessaoId) });
   };
   const desativarQrPresenca = () => { if (window.confirm('Desativar o QR de presença?')) rpc('presenca_qr_desativar', { p_sessao_id: String(sessaoId) }); };
+  // Link de presença dos irmãos: usa a mesma lista de elegíveis (e o grau) que a tela já calcula
+  const listaIrmaos = () => elegiveis
+    .filter(e => e.grau_atual && e.grau_atual !== 'Não Iniciado')
+    .map(e => ({ id: String(e.membro_id), grau: String(e.grau_atual).startsWith('Mestre') ? 'Mestre' : e.grau_atual }));
+  const gerarLinkIrmaos = () => {
+    if (linkIrm?.ativo && !window.confirm('Gerar um NOVO link? O link/QR atual deixa de funcionar.')) return;
+    rpc('presenca_link_irm_gerar', { p_sessao_id: String(sessaoId), p_lista: listaIrmaos(), p_novo: true });
+  };
+  const atualizarListaIrmaos = () => rpc('presenca_link_irm_gerar', { p_sessao_id: String(sessaoId), p_lista: listaIrmaos(), p_novo: false }, '🔄 Lista do link atualizada');
+  const desativarLinkIrmaos = () => { if (window.confirm('Desativar o link de presença dos irmãos?')) rpc('presenca_link_irm_desativar', { p_sessao_id: String(sessaoId) }); };
   const gerarLinkVisitas = () => {
     if (linkVis?.ativo && !window.confirm('Gerar um NOVO link? O link/QR atual deixa de funcionar.')) return;
     rpc('visita_link_gerar', { p_sessao_id: String(sessaoId) });
@@ -281,6 +295,14 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
           ))}
         </div>
         <button type="button" onClick={telaCheia} style={suave()}>⛶</button>
+        {podeGerir && (
+          <button type="button" onClick={() => setJanela('irmaos')} style={suave()} title="Link de presença dos irmãos (sem login)" aria-label="Link de presença dos irmãos">
+            <svg viewBox="0 0 24 24" width="1.15em" height="1.15em" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" style={{ display: 'block' }}>
+              <rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" />
+              <path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h1" />
+            </svg>
+          </button>
+        )}
       </div>
 
       {msg && <div style={{ position: 'sticky', top: 4, zIndex: 20, marginBottom: '0.6em', padding: '0.7em 1em', borderRadius: '0.7em', background: 'var(--color-surface)', border: '1px solid var(--color-accent)', fontWeight: 700 }}>{msg}</div>}
@@ -313,6 +335,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
             ) : ultimos.map(x => (
               <div key={x.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.6em', padding: '0.4em 0', borderTop: '1px solid var(--color-border)', fontSize: '0.95em' }}>
                 <span style={{ fontWeight: 700, color: x.tipo === 'bloqueado' ? '#ef4444' : 'inherit' }}>{x.tipo === 'bloqueado' ? '🚫' : x.tipo === 'pendente' ? '⏳' : '✅'} {nomeDe(x.membro_id)}{x.tipo === 'bloqueado' ? ' — bloqueado (grau)' : ''}</span>
+                {x.via_link && <span style={{ fontSize: '0.75em', fontWeight: 700, color: '#3b82f6', marginLeft: '0.4em' }}>🔗 pelo link</span>}
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '0.85em' }}>{hora(x.created_at)}</span>
               </div>
             ))}
@@ -344,6 +367,21 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
             O irmão da Loja escaneia (câmera do celular ou “Registrar Presença (QR)” dentro do sistema) e a presença é registrada na hora. Vale até o fim do dia da sessão. Irmãos de outras Lojas usam o link de Visitantes.
           </p>
           {painelLink('QR de presença', urlPres, qrImg.pres, `qr-presenca-${String(sessao?.data_sessao || '').substring(0, 10)}.png`, gerarQrPresenca, desativarQrPresenca, linkPres?.expira_em, linkPres)}
+        </Janela>
+      )}
+
+      {janela === 'irmaos' && (
+        <Janela titulo="🔗 Link de presença dos irmãos" onFechar={() => setJanela(null)} largura="32em">
+          <p style={{ margin: '0 0 0.8em', fontSize: '0.88em', color: 'var(--color-text-muted)', textAlign: 'center' }}>
+            Envie no grupo do grau da sessão. O irmão escolhe o nome (só aparece quem ainda não registrou), informa o CIM e o ano de nascimento e a presença entra na hora. A lista segue o grau da sessão. Vale até o fim do dia.
+          </p>
+          {painelLink('link de presença dos irmãos', urlIrm, qrImg.irm, `qr-presenca-irmaos-${String(sessao?.data_sessao || '').substring(0, 10)}.png`, gerarLinkIrmaos, desativarLinkIrmaos, linkIrm?.expira_em, linkIrm)}
+          {urlIrm && (
+            <div style={{ textAlign: 'center', marginTop: '0.7em' }}>
+              <button type="button" onClick={atualizarListaIrmaos} style={suave()}>🔄 Atualizar lista (mantém o link)</button>
+              <div style={{ fontSize: '0.74em', color: 'var(--color-text-muted)', marginTop: '0.3em' }}>Use se algum irmão foi cadastrado ou regularizado depois de gerar o link.</div>
+            </div>
+          )}
         </Janela>
       )}
 
