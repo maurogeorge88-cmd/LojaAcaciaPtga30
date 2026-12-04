@@ -903,6 +903,7 @@ const TabelaParticipantes = ({ participantes, valorCota, encerrado, setPartEdit,
 const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, showError, podeEditar = false, categorias = [], onEventoAtualizado }) => {
   const [evento, setEvento] = useState(eventoInit);
   const [despesas, setDespesas] = useState([]);
+  const [creditos, setCreditos] = useState([]);   // receitas avulsas vinculadas ao evento (não são cotas do rateio)
   const [despDiretas, setDespDiretas] = useState([]);   // despesas lançadas direto no evento (sem Finanças Loja)
   const [modalDespDireta, setModalDespDireta] = useState(false);
   const [despDiretaEdit, setDespDiretaEdit] = useState(null);
@@ -935,7 +936,7 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
   const carregar = useCallback(async () => {
     setCarregando(true);
     const [{ data: desp }, { data: parts }, { data: ev }, { data: diretas }] = await Promise.all([
-      supabase.from('lancamentos_loja').select('id,descricao,valor,data_pagamento,data_vencimento,status,tipo_pagamento,tipo,origem_tipo,origem_irmao_id,irmaos(nome)').eq('evento_comemorativo_id', evento.id).or('origem_tipo.eq.Loja,and(origem_tipo.eq.Irmao,tipo.eq.despesa)').order('data_vencimento'),
+      supabase.from('lancamentos_loja').select('id,descricao,valor,data_pagamento,data_vencimento,status,tipo_pagamento,tipo,origem_tipo,origem_irmao_id,cota_rateio,irmaos(nome)').eq('evento_comemorativo_id', evento.id).or('origem_tipo.eq.Loja,and(origem_tipo.eq.Irmao,tipo.eq.despesa)').order('data_vencimento'),
       supabase.from('evento_rateio_participantes').select('*, irmaos(nome)').eq('evento_id', evento.id).order('criado_em'),
       supabase.from('eventos_comemorativos_fin').select('*').eq('id', evento.id).single(),
       supabase.from('evento_despesas_diretas').select('*').eq('evento_id', evento.id).order('data_despesa'),
@@ -943,19 +944,25 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
     setDespDiretas(diretas || []);
     const despArr = desp || [];
     const partsArr = parts || [];
-    setDespesas(despArr);
+    setDespesas(despArr.filter(d => d.tipo !== 'receita'));
     setParticipantes(partsArr);
     if (ev) setEvento(ev);
 
     // Calcular status das cotas — quantos participantes irmãos já têm lançamento
     const { data: cotasExist } = await supabase
       .from('lancamentos_loja')
-      .select('id,origem_irmao_id,valor,status,descricao,tipo')
+      .select('id,origem_irmao_id,valor,status,descricao,tipo,data_vencimento,data_pagamento,tipo_pagamento,cota_rateio,irmaos(nome)')
       .eq('evento_comemorativo_id', evento.id)
       .eq('origem_tipo', 'Irmao')
       .neq('tipo', 'despesa');
-    setLancCotas(cotasExist || []);
-    const idsComLanc = new Set((cotasExist || []).map(l => l.origem_irmao_id).filter(Boolean));
+    const cotasArr = (cotasExist || []).filter(l => l.cota_rateio === true);
+    setLancCotas(cotasArr);
+    // Créditos avulsos: receitas vinculadas ao evento que não são cotas emitidas pelo rateio
+    setCreditos([
+      ...despArr.filter(d => d.tipo === 'receita'),
+      ...(cotasExist || []).filter(l => l.cota_rateio !== true),
+    ].sort((a, b) => String(a.data_vencimento || '').localeCompare(String(b.data_vencimento || ''))));
+    const idsComLanc = new Set(cotasArr.map(l => l.origem_irmao_id).filter(Boolean));
     const totalParticIrmaos = partsArr.filter(p => p.irmao_id && !semCobranca(p)).length;
     const lancados = partsArr.filter(p => p.irmao_id && !semCobranca(p) && idsComLanc.has(p.irmao_id)).length;
     setStatusCotas({ total: totalParticIrmaos, lancados });
@@ -971,7 +978,8 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
                          + despDiretas.reduce((s, d) => s + parseFloat(d.valor || 0), 0);
   const contribuicaoLoja = evento.contribuicao_loja ? parseFloat(evento.contribuicao_loja) : 0;
   const contribuicaoPart = somaContribuicoes(participantes);   // contribuições voluntárias (irmãos e convidados)
-  const baseRateio       = Math.max(0, totalDespesas - contribuicaoLoja - contribuicaoPart);
+  const totalCreditos    = creditos.reduce((s, c) => s + parseFloat(c.valor || 0), 0);   // pendente ou pago
+  const baseRateio       = Math.max(0, totalDespesas - contribuicaoLoja - contribuicaoPart - totalCreditos);
   const totalCotas       = participantes.reduce((s, p) => s + parseFloat(p.cotas || 0), 0);
   const valorCalc        = totalCotas > 0 ? baseRateio / totalCotas : 0;
   const valorCota        = evento.valor_ajustado ? parseFloat(evento.valor_ajustado) : valorCalc;
@@ -1019,6 +1027,7 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
       .eq('evento_comemorativo_id', evento.id)
       .eq('origem_tipo', 'Irmao')
       .neq('tipo', 'despesa')
+      .eq('cota_rateio', true)
       .eq('status', 'pendente');
 
     const jaLancados = {};
@@ -1073,6 +1082,7 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
           origem_tipo: 'Irmao',
           origem_irmao_id: p.irmao_id,
           evento_comemorativo_id: evento.id,
+          cota_rateio: true,
         };
       });
       const { error } = await supabase.from('lancamentos_loja').insert(inserts);
@@ -1123,7 +1133,8 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
       .select('id,origem_irmao_id,valor,status,descricao,tipo')
       .eq('evento_comemorativo_id', evento.id)
       .eq('origem_tipo', 'Irmao')
-      .neq('tipo', 'despesa');
+      .neq('tipo', 'despesa')
+      .eq('cota_rateio', true);
     setLancCotas(data || []);
     setRecalcSel({});
     setModalRecalc(true);
@@ -1248,7 +1259,7 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
     const externos_part = participantes.filter(p => !p.irmao_id).sort(porNome);
     const cotasIrmaos   = irmaos_part.reduce((s2, p) => s2 + parseFloat(p.cotas), 0);
     const cotasExternos = externos_part.reduce((s2, p) => s2 + parseFloat(p.cotas), 0);
-    const diferencaLoja = valorCota > 0 ? Math.max(0, totalDespesas - (cotasIrmaos + cotasExternos) * valorCota) : 0;
+    const diferencaLoja = valorCota > 0 ? Math.max(0, totalDespesas - totalCreditos - (cotasIrmaos + cotasExternos) * valorCota) : 0;
     const AZ = [30, 58, 138], VD = [22, 163, 74], VM = [220, 38, 38], PT = [30, 41, 59];
 
     const cards = [
@@ -1262,7 +1273,8 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
       ['Total de despesas', fmtM(totalDespesas)],
       ...(contribuicaoLoja > 0 ? [['Contribuição da Loja', `- ${fmtM(contribuicaoLoja)}`]] : []),
       ...(contribuicaoPart > 0 ? [['Contribuições voluntárias', `- ${fmtM(contribuicaoPart)}`]] : []),
-      ...((contribuicaoLoja > 0 || contribuicaoPart > 0) ? [['Base do rateio', fmtM(baseRateio)]] : []),
+      ...(totalCreditos > 0 ? [['Créditos avulsos', `- ${fmtM(totalCreditos)}`]] : []),
+      ...((contribuicaoLoja > 0 || contribuicaoPart > 0 || totalCreditos > 0) ? [['Base do rateio', fmtM(baseRateio)]] : []),
       ['Total de cotas', totalCotas.toFixed(1)],
       ['Valor calculado por cota', fmtM(valorCalc), PT],
       ['Valor ajustado por cota', evento.valor_ajustado ? fmtM(evento.valor_ajustado) : 'Não definido', evento.valor_ajustado ? VD : null],
@@ -1297,6 +1309,8 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
         ...despesas.map(d => ({ data: d.data_vencimento, descricao: d.descricao, pago: d.status === 'pago', valor: fmtM(d.valor) })),
         ...despDiretas.map(d => ({ data: d.data_despesa, descricao: d.descricao, pago: d.status === 'pago', valor: fmtM(d.valor) })),
       ],
+      creditos: creditos.map(c => ({ data: c.data_vencimento, descricao: `${c.descricao}${c.irmaos?.nome ? ' — ' + c.irmaos.nome : ''}`, pago: c.status === 'pago', valor: fmtM(c.valor) })),
+      totalCreditos: fmtM(totalCreditos),
       totalDespesas: fmtM(despesas.reduce((s2, d) => s2 + parseFloat(d.valor || 0), 0) + despDiretas.reduce((s2, d) => s2 + parseFloat(d.valor || 0), 0)),
       irmaos: {
         linhas: linhasIrmaos,
@@ -1413,7 +1427,8 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
               { label: 'Total Despesas', val: fmtR(totalDespesas), cor: '#ef4444', bg: 'rgba(239,68,68,0.1)' },
               ...(contribuicaoLoja > 0 ? [{ label: 'Contribuição Loja', val: fmtR(contribuicaoLoja), cor: '#8b5cf6', bg: 'rgba(139,92,246,0.1)' }] : []),
               ...(contribuicaoPart > 0 ? [{ label: 'Contribuições voluntárias', val: fmtR(contribuicaoPart), cor: '#ec4899', bg: 'rgba(236,72,153,0.1)' }] : []),
-              ...((contribuicaoLoja > 0 || contribuicaoPart > 0) ? [{ label: 'Base do Rateio', val: fmtR(baseRateio), cor: '#f97316', bg: 'rgba(249,115,22,0.1)' }] : []),
+              ...(totalCreditos > 0 ? [{ label: 'Créditos avulsos', val: fmtR(totalCreditos), cor: '#10b981', bg: 'rgba(16,185,129,0.1)' }] : []),
+              ...((contribuicaoLoja > 0 || contribuicaoPart > 0 || totalCreditos > 0) ? [{ label: 'Base do Rateio', val: fmtR(baseRateio), cor: '#f97316', bg: 'rgba(249,115,22,0.1)' }] : []),
               { label: 'Total Cotas', val: totalCotas.toFixed(1), cor: '#3b82f6', bg: 'rgba(59,130,246,0.1)' },
               { label: 'Valor/Cota Calculado', val: fmtR(valorCalc), cor: '#f59e0b', bg: 'rgba(245,158,11,0.1)' },
               { label: 'Valor/Cota Ajustado', val: evento.valor_ajustado ? fmtR(parseFloat(evento.valor_ajustado)) : '—', cor: '#10b981', bg: 'rgba(16,185,129,0.1)' },
@@ -1560,6 +1575,56 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
               </div>
             )}
           </div>
+
+          {/* Créditos avulsos (receitas vinculadas que não são cotas do rateio) */}
+          {creditos.length > 0 && (
+            <div style={card}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <h3 style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--color-text)', margin: 0 }}>
+                  💰 Créditos avulsos ({creditos.length})
+                </h3>
+                <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+                  Receitas vinculadas ao evento (pendentes ou pagas) — abatem a base do rateio
+                </span>
+              </div>
+              <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+                  <thead>
+                    <tr style={{ background: 'var(--color-surface-2)' }}>
+                      {['Data', 'Descrição', 'Status', 'Forma', 'Valor'].map(h => (
+                        <th key={h} style={{ padding: '0.5rem 0.75rem', textAlign: h === 'Valor' ? 'right' : 'left', fontSize: '0.72rem', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {creditos.map((c, i) => (
+                      <tr key={c.id} style={{ borderBottom: '1px solid var(--color-border)', background: i % 2 === 0 ? 'transparent' : 'var(--color-surface-2)' }}>
+                        <td style={{ padding: '0.55rem 0.75rem', color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>{fmtD(c.data_vencimento)}</td>
+                        <td style={{ padding: '0.55rem 0.75rem', fontWeight: 600, color: 'var(--color-text)' }}>
+                          {c.descricao}
+                          {c.irmaos?.nome && <div style={{ fontSize: '0.7rem', fontWeight: 600, color: '#8b5cf6', marginTop: '0.1rem' }}>👤 {c.irmaos.nome}</div>}
+                        </td>
+                        <td style={{ padding: '0.55rem 0.75rem' }}>
+                          <span style={{ padding: '0.15rem 0.5rem', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 600, background: c.status === 'pago' ? 'rgba(16,185,129,0.15)' : 'rgba(245,158,11,0.15)', color: c.status === 'pago' ? '#10b981' : '#f59e0b' }}>
+                            {c.status === 'pago' ? '✅ Pago' : '⏳ Pendente'}
+                          </span>
+                        </td>
+                        <td style={{ padding: '0.55rem 0.75rem', color: 'var(--color-text-muted)', fontSize: '0.8rem', textTransform: 'uppercase' }}>{c.tipo_pagamento}</td>
+                        <td style={{ padding: '0.55rem 0.75rem', textAlign: 'right', fontWeight: 700, color: '#10b981' }}>{fmtR(c.valor)}</td>
+                      </tr>
+                    ))}
+                    <tr style={{ background: 'var(--color-surface-2)', borderTop: '2px solid var(--color-border)' }}>
+                      <td colSpan={4} style={{ padding: '0.55rem 0.75rem', fontWeight: 700, color: 'var(--color-text)' }}>TOTAL DE CRÉDITOS</td>
+                      <td style={{ padding: '0.55rem 0.75rem', textAlign: 'right', fontWeight: 800, color: '#10b981', fontSize: '0.95rem' }}>{fmtR(totalCreditos)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', margin: '0.6rem 0 0' }}>
+                Base do rateio: {fmtR(totalDespesas)} (despesas) − {fmtR(totalCreditos)} (créditos){contribuicaoLoja > 0 ? ` − ${fmtR(contribuicaoLoja)} (Loja)` : ''}{contribuicaoPart > 0 ? ` − ${fmtR(contribuicaoPart)} (voluntárias)` : ''} = <strong style={{ color: 'var(--color-text)' }}>{fmtR(baseRateio)}</strong>
+              </p>
+            </div>
+          )}
 
           {/* Participantes / Rateio */}
           <div style={card}>
@@ -2048,7 +2113,7 @@ export default function EventosComemorativos({ showSuccess, showError, podeEdita
       const [parts, lancs, diretas] = await Promise.all([
         paginarTodos(() => supabase.from('evento_rateio_participantes').select('*').in('evento_id', ids).order('id')),
         paginarTodos(() => supabase.from('lancamentos_loja')
-          .select('id,evento_comemorativo_id,origem_tipo,origem_irmao_id,tipo,valor,status')
+          .select('id,evento_comemorativo_id,origem_tipo,origem_irmao_id,tipo,valor,status,cota_rateio')
           .in('evento_comemorativo_id', ids).in('origem_tipo', ['Loja', 'Irmao']).order('id')),
         paginarTodos(() => supabase.from('evento_despesas_diretas').select('evento_id,valor').in('evento_id', ids).order('id')).catch(() => []),
       ]);
