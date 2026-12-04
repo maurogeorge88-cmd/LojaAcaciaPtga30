@@ -84,7 +84,7 @@ function VisitaAutoridades({ token }) {
   return moldura(
     <div style={{ background: C.card, border: `1px solid ${C.ouro}`, borderRadius: 16, padding: '1.1rem 1rem 1.2rem' }}>
       <div style={{ fontSize: '0.72rem', letterSpacing: '0.2em', color: C.ouro, fontWeight: 700 }}>CONVITE ESPECIAL</div>
-      <div style={{ color: C.suave, fontSize: '0.8rem', marginTop: 4 }}>Autoridades da Grande Loja do Estado de Mato Grosso</div>
+      <div style={{ color: C.suave, fontSize: '0.8rem', marginTop: 4 }}>Autoridades da Grande Loja Maçônica do Estado de Mato Grosso</div>
       <p style={{ margin: '12px 4px 10px', fontSize: '0.95rem', lineHeight: 1.5 }}>Temos a honra de convidá-lo para abrilhantar a sessão em nossa Oficina!</p>
       <div style={{ background: 'rgba(201,168,76,0.14)', border: '1px solid rgba(201,168,76,0.5)', borderRadius: 10, padding: '10px', lineHeight: 1.5 }}>
         {dataTxt && <div style={{ fontWeight: 700 }}>{dataTxt.charAt(0).toUpperCase() + dataTxt.slice(1)}</div>}
@@ -194,7 +194,7 @@ function VisitaGlemtIndividual({ token, campo }) {
       </div>
       <div style={{ fontSize: '1.3rem', fontWeight: 800, marginTop: 10, lineHeight: 1.2 }}>Ir∴ {info.nome}</div>
       <div style={{ color: C.ouro, fontWeight: 700, fontSize: '0.9rem', marginTop: 4 }}>{info.cargo} da GLEMT</div>
-      <div style={{ color: C.suave, fontSize: '0.78rem' }}>Grande Loja do Estado de Mato Grosso</div>
+      <div style={{ color: C.suave, fontSize: '0.78rem' }}>Grande Loja Maçônica do Estado de Mato Grosso</div>
 
       <p style={{ margin: '14px 4px 10px', fontSize: '0.95rem', lineHeight: 1.5 }}>Temos a honra de convidá-lo para abrilhantar a sessão em nossa Oficina!</p>
 
