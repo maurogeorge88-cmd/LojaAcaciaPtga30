@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../supabaseClient';
-import { AUTORIDADES_GLEMT } from '../sistema/GestaoGlemt';
+import { AUTORIDADES_GLEMT, FotoAutoridade } from '../sistema/GestaoGlemt';
 
 // ════════════════════════════════════════════════════════════════════════
 // LOJAS MAÇÔNICAS — cadastro único das Lojas: usado nas visitas que recebemos
@@ -31,22 +31,26 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
   const [glemt, setGlemt] = useState(null);
   // Outros cargos de autoridade da GLEMT (além dos de Dados da Loja): entram no link único
   const [extras, setExtras] = useState([]);
-  const [novoCargo, setNovoCargo] = useState('');
+  const [formExtra, setFormExtra] = useState({ id: null, cargo: '', nome: '', foto: '' });
+  const limparExtra = () => setFormExtra({ id: null, cargo: '', nome: '', foto: '' });
   const carregarExtras = async () => {
     const { data, error } = await supabase.from('glemt_cargos_extras').select('*').order('cargo');
     if (error) { console.warn('glemt_cargos_extras:', error.message); return; }
     setExtras(data || []);
   };
-  const addCargoExtra = async () => {
-    const c = novoCargo.trim();
-    if (!c) return;
-    const { data, error } = await supabase.from('glemt_cargos_extras').insert([{ cargo: c }]).select();
+  const salvarCargoExtra = async () => {
+    const cargo = formExtra.cargo.trim(), nome = formExtra.nome.trim();
+    if (!cargo || !nome) { showError?.('Informe o cargo e o nome da autoridade.'); return; }
+    const payload = { cargo, nome, foto: formExtra.foto || null };
+    const { data, error } = formExtra.id
+      ? await supabase.from('glemt_cargos_extras').update(payload).eq('id', formExtra.id).select()
+      : await supabase.from('glemt_cargos_extras').insert([payload]).select();
     if (error || !data?.length) {
       const dup = error?.code === '23505' || /duplicate|unique/i.test(error?.message || '');
-      showError?.(dup ? 'Este cargo já está cadastrado.' : 'Erro ao salvar o cargo: ' + (error?.message || 'sem permissão'));
+      showError?.(dup ? 'Este cargo já está cadastrado.' : 'Erro ao salvar: ' + (error?.message || 'sem permissão'));
       return;
     }
-    setNovoCargo(''); showSuccess?.('Cargo cadastrado!'); carregarExtras();
+    limparExtra(); showSuccess?.('Autoridade salva!'); carregarExtras();
   };
   const alternarCargoExtra = async (x) => {
     const { error } = await supabase.from('glemt_cargos_extras').update({ ativo: !x.ativo }).eq('id', x.id);
@@ -286,22 +290,34 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
                 <div>🌐 {glemt.glemt_site || '—'}</div>
               </div>
               <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: '0.6rem' }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--color-text)', marginBottom: '0.4rem' }}>➕ Outros cargos de autoridade</div>
-                {extras.length === 0 && <p style={{ margin: '0 0 0.4rem', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Nenhum cargo extra cadastrado.</p>}
+                <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--color-text)', marginBottom: '0.4rem' }}>➕ Outras autoridades (cargo + nome)</div>
+                {extras.length === 0 && <p style={{ margin: '0 0 0.4rem', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Nenhuma autoridade extra cadastrada.</p>}
                 {extras.map(x => (
-                  <div key={x.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.3rem 0', opacity: x.ativo ? 1 : 0.5 }}>
-                    <div style={{ flex: 1, fontSize: '0.85rem', color: 'var(--color-text)', fontWeight: 600 }}>{x.cargo}{!x.ativo && <span style={{ fontWeight: 400, fontSize: '0.7rem' }}> (inativo)</span>}</div>
+                  <div key={x.id} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.35rem 0', opacity: x.ativo ? 1 : 0.5 }}>
+                    <div style={{ width: 40, height: 40, borderRadius: '50%', overflow: 'hidden', background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      {x.foto ? <img src={x.foto} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ opacity: 0.5 }}>👤</span>}
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--color-text)' }}>{x.nome || <span style={{ fontWeight: 400, color: '#f59e0b' }}>sem nome</span>}{!x.ativo && <span style={{ fontWeight: 400, fontSize: '0.7rem' }}> (inativo)</span>}</div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>{x.cargo}</div>
+                    </div>
                     {podeEditar && (<>
+                      <button type="button" onClick={() => setFormExtra({ id: x.id, cargo: x.cargo, nome: x.nome || '', foto: x.foto || '' })} title="Editar" style={{ padding: '0.2rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-accent)', background: 'transparent', color: 'var(--color-accent)', cursor: 'pointer' }}>✏️</button>
                       <button type="button" onClick={() => alternarCargoExtra(x)} title={x.ativo ? 'Desativar' : 'Reativar'} style={{ padding: '0.2rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-muted)', cursor: 'pointer' }}>{x.ativo ? '🚫' : '↩️'}</button>
                       <button type="button" onClick={() => excluirCargoExtra(x)} title="Remover" style={{ padding: '0.2rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.12)', color: '#ef4444', cursor: 'pointer' }}>🗑️</button>
                     </>)}
                   </div>
                 ))}
                 {podeEditar && (
-                  <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.3rem' }}>
-                    <input style={{ ...inp, flex: 1 }} value={novoCargo} onChange={e => setNovoCargo(e.target.value)} placeholder="Ex.: Grande Chanceler" maxLength={80}
-                      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCargoExtra(); } }} />
-                    <button type="button" onClick={addCargoExtra} style={{ padding: '0 0.9rem', borderRadius: 'var(--radius-lg)', border: 'none', background: 'var(--color-accent)', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>Adicionar</button>
+                  <div style={{ marginTop: '0.4rem', padding: '0.6rem', background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', display: 'grid', gap: '0.4rem' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-text-muted)' }}>{formExtra.id ? '✏️ Editando autoridade' : 'Nova autoridade'}</div>
+                    <input style={inp} value={formExtra.cargo} onChange={e => setFormExtra({ ...formExtra, cargo: e.target.value })} placeholder="Cargo. Ex.: Grande Chanceler" maxLength={80} />
+                    <input style={inp} value={formExtra.nome} onChange={e => setFormExtra({ ...formExtra, nome: e.target.value })} placeholder="Nome completo" maxLength={120} />
+                    <FotoAutoridade valor={formExtra.foto} onChange={v => setFormExtra(p => ({ ...p, foto: v }))} showError={showError} tamanho={56} />
+                    <div style={{ display: 'flex', gap: '0.4rem' }}>
+                      <button type="button" onClick={salvarCargoExtra} style={{ flex: 1, height: 34, borderRadius: 'var(--radius-lg)', border: 'none', background: 'var(--color-accent)', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>{formExtra.id ? '💾 Salvar' : '➕ Adicionar'}</button>
+                      {formExtra.id && <button type="button" onClick={limparExtra} style={{ height: 34, padding: '0 0.9rem', borderRadius: 'var(--radius-lg)', border: '1px solid var(--color-border)', background: 'var(--color-surface)', color: 'var(--color-text)', fontWeight: 700, cursor: 'pointer' }}>Cancelar</button>}
+                    </div>
                   </div>
                 )}
                 <p style={{ margin: '0.4rem 0 0', fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>Aparecem no link único das autoridades, junto com Grande Orador, Secretário e Tesoureiro.</p>
