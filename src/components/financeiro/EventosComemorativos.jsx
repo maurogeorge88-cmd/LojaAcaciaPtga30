@@ -1510,69 +1510,74 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
                 Nenhuma despesa vinculada. Registre despesas na FinançasLoja e selecione este evento.
               </p>
             ) : (
-              <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-                  <thead>
-                    <tr style={{ background: 'var(--color-surface-2)', borderBottom: '1px solid var(--color-border)' }}>
-                      {['Data','Descrição','Status','Tipo Pag.','Valor',''].map((h, hi) => (
-                        <th key={h} style={{ padding: '0.55rem 0.75rem', textAlign: h === 'Valor' ? 'right' : 'left', fontSize: '0.72rem', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>{h}</th>
+              (() => {
+                const itens = [...despDiretas.map(d => ({ ...d, _dir: true })), ...despesas];
+                const meio = Math.ceil(itens.length / 2);
+                const colunas = itens.length > 6 ? [itens.slice(0, meio), itens.slice(meio)] : [itens];
+                const editavel = podeEditar && !encerrado;
+                const pill = (bg, cor) => ({ padding: '0.1rem 0.4rem', borderRadius: '999px', fontSize: '0.66rem', fontWeight: 600, background: bg, color: cor, whiteSpace: 'nowrap' });
+                return (
+                  <>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: '0.75rem', alignItems: 'start' }}>
+                      {colunas.map((lista, k) => (
+                        <div key={k} style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', overflow: 'hidden', minWidth: 0 }}>
+                          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                            <thead>
+                              <tr style={{ background: 'var(--color-surface-2)' }}>
+                                {['Data', 'Descrição', 'Status', 'Valor', ...(editavel ? [''] : [])].map((h, hi) => (
+                                  <th key={hi} style={{ padding: '0.4rem 0.6rem', textAlign: h === 'Valor' ? 'right' : 'left', fontSize: '0.68rem', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>{h}</th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {lista.map((d, i) => {
+                                const sub = d._dir ? { txt: '📝 Lançada no evento', cor: '#38bdf8' } : d.origem_tipo === 'Irmao' ? { txt: `👤 Pago por ${d.irmaos?.nome || 'irmão'}`, cor: '#8b5cf6' } : null;
+                                return (
+                                  <tr key={(d._dir ? 'dir-' : '') + d.id} style={{ borderBottom: '1px solid var(--color-border)', background: d._dir ? 'rgba(56,189,248,0.06)' : (i % 2 === 0 ? 'transparent' : 'var(--color-surface-2)') }}>
+                                    <td style={{ padding: '0.35rem 0.6rem', color: 'var(--color-text-muted)', fontSize: '0.75rem', whiteSpace: 'nowrap' }}>{fmtD(d._dir ? d.data_despesa : d.data_vencimento)}</td>
+                                    <td style={{ padding: '0.35rem 0.6rem', minWidth: 0 }} title={`${d.descricao}${d.tipo_pagamento ? ' • ' + d.tipo_pagamento : ''}`}>
+                                      <div style={{ fontWeight: 600, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '16rem' }}>{d.descricao}</div>
+                                      {sub && <div style={{ fontSize: '0.68rem', fontWeight: 600, color: sub.cor, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '16rem' }}>{sub.txt}</div>}
+                                    </td>
+                                    <td style={{ padding: '0.35rem 0.6rem' }}>
+                                      {d._dir ? (
+                                        <span onClick={() => { if (editavel) alternarStatusDireta(d); }}
+                                          title={editavel ? 'Clique para alternar A Pagar / Pago (só informativo)' : ''}
+                                          style={{ ...pill(d.status === 'pago' ? 'rgba(16,185,129,0.15)' : 'rgba(245,158,11,0.15)', d.status === 'pago' ? '#10b981' : '#f59e0b'), cursor: editavel ? 'pointer' : 'default' }}>
+                                          {d.status === 'pago' ? '✅ Pago' : '⏳ A Pagar'}
+                                        </span>
+                                      ) : d.origem_tipo === 'Irmao' ? (
+                                        <span style={pill('rgba(139,92,246,0.15)', '#8b5cf6')}>💳 Crédito do irmão</span>
+                                      ) : (
+                                        <span style={pill(d.status === 'pago' ? 'rgba(16,185,129,0.15)' : 'rgba(245,158,11,0.15)', d.status === 'pago' ? '#10b981' : '#f59e0b')}>
+                                          {d.status === 'pago' ? '✅ Pago' : '⏳ Pendente'}
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td style={{ padding: '0.35rem 0.6rem', textAlign: 'right', fontWeight: 700, color: '#ef4444', whiteSpace: 'nowrap' }}>{fmtR(parseFloat(d.valor))}</td>
+                                    {editavel && (
+                                      <td style={{ padding: '0.35rem 0.4rem', whiteSpace: 'nowrap' }}>
+                                        {d._dir && <>
+                                          <button onClick={() => { setDespDiretaEdit(d); setModalDespDireta(true); }} style={btnEdit}>✏️</button>{' '}
+                                          <button onClick={() => excluirDireta(d)} style={btnDanger}>🗑️</button>
+                                        </>}
+                                      </td>
+                                    )}
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
                       ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {despDiretas.map((d, i) => (
-                      <tr key={'dir-' + d.id} style={{ borderBottom: '1px solid var(--color-border)', background: 'rgba(56,189,248,0.06)' }}>
-                        <td style={{ padding: '0.55rem 0.75rem', color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>{fmtD(d.data_despesa)}</td>
-                        <td style={{ padding: '0.55rem 0.75rem', fontWeight: 600, color: 'var(--color-text)' }}>
-                          {d.descricao}
-                          <div style={{ fontSize: '0.7rem', fontWeight: 600, color: '#38bdf8', marginTop: '0.1rem' }}>📝 Lançada no próprio evento (sem Finanças Loja)</div>
-                        </td>
-                        <td style={{ padding: '0.55rem 0.75rem' }}>
-                          <span onClick={() => { if (podeEditar && !encerrado) alternarStatusDireta(d); }}
-                            title={podeEditar && !encerrado ? 'Clique para alternar A Pagar / Pago (só informativo)' : ''}
-                            style={{ padding: '0.15rem 0.5rem', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 600, cursor: podeEditar && !encerrado ? 'pointer' : 'default', background: d.status === 'pago' ? 'rgba(16,185,129,0.15)' : 'rgba(245,158,11,0.15)', color: d.status === 'pago' ? '#10b981' : '#f59e0b' }}>
-                            {d.status === 'pago' ? '✅ Pago' : '⏳ A Pagar'}
-                          </span>
-                        </td>
-                        <td style={{ padding: '0.55rem 0.75rem', color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>—</td>
-                        <td style={{ padding: '0.55rem 0.75rem', textAlign: 'right', fontWeight: 700, color: '#ef4444' }}>{fmtR(parseFloat(d.valor))}</td>
-                        <td style={{ padding: '0.55rem 0.5rem', whiteSpace: 'nowrap' }}>
-                          {podeEditar && !encerrado && <>
-                            <button onClick={() => { setDespDiretaEdit(d); setModalDespDireta(true); }} style={btnEdit}>✏️</button>{' '}
-                            <button onClick={() => excluirDireta(d)} style={btnDanger}>🗑️</button>
-                          </>}
-                        </td>
-                      </tr>
-                    ))}
-                    {despesas.map((d, i) => (
-                      <tr key={d.id} style={{ borderBottom: '1px solid var(--color-border)', background: i % 2 === 0 ? 'transparent' : 'var(--color-surface-2)' }}>
-                        <td style={{ padding: '0.55rem 0.75rem', color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>{fmtD(d.data_vencimento)}</td>
-                        <td style={{ padding: '0.55rem 0.75rem', fontWeight: 600, color: 'var(--color-text)' }}>
-                          {d.descricao}
-                          {d.origem_tipo === 'Irmao' && <div style={{ fontSize: '0.7rem', fontWeight: 600, color: '#8b5cf6', marginTop: '0.1rem' }}>👤 Pago por {d.irmaos?.nome || 'irmão'} (crédito do irmão)</div>}
-                        </td>
-                        <td style={{ padding: '0.55rem 0.75rem' }}>
-                          {d.origem_tipo === 'Irmao' ? (
-                            <span style={{ padding: '0.15rem 0.5rem', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 600, background: 'rgba(139,92,246,0.15)', color: '#8b5cf6' }}>💳 Crédito do irmão</span>
-                          ) : (
-                          <span style={{ padding: '0.15rem 0.5rem', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 600, background: d.status === 'pago' ? 'rgba(16,185,129,0.15)' : 'rgba(245,158,11,0.15)', color: d.status === 'pago' ? '#10b981' : '#f59e0b' }}>
-                            {d.status === 'pago' ? '✅ Pago' : '⏳ Pendente'}
-                          </span>
-                          )}
-                        </td>
-                        <td style={{ padding: '0.55rem 0.75rem', color: 'var(--color-text-muted)', fontSize: '0.8rem', textTransform: 'uppercase' }}>{d.tipo_pagamento}</td>
-                        <td style={{ padding: '0.55rem 0.75rem', textAlign: 'right', fontWeight: 700, color: '#ef4444' }}>{fmtR(d.valor)}</td>
-                        <td />
-                      </tr>
-                    ))}
-                    <tr style={{ background: 'var(--color-surface-2)', borderTop: '2px solid var(--color-border)' }}>
-                      <td colSpan={4} style={{ padding: '0.55rem 0.75rem', fontWeight: 700, color: 'var(--color-text)' }}>TOTAL</td>
-                      <td style={{ padding: '0.55rem 0.75rem', textAlign: 'right', fontWeight: 800, color: '#ef4444', fontSize: '0.95rem' }}>{fmtR(totalDespesas)}</td>
-                      <td />
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.6rem', padding: '0.5rem 0.75rem', background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
+                      <span style={{ fontWeight: 700, fontSize: '0.8rem', color: 'var(--color-text)' }}>TOTAL DE DESPESAS</span>
+                      <span style={{ fontWeight: 800, fontSize: '0.95rem', color: '#ef4444' }}>{fmtR(totalDespesas)}</span>
+                    </div>
+                  </>
+                );
+              })()
             )}
           </div>
 
