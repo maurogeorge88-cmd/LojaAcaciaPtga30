@@ -37,7 +37,7 @@ function Janela({ titulo, onFechar, largura = '44em', children }) {
   );
 }
 
-export default function RecepcaoSessao({ sessaoId, onVoltar }) {
+export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = null }) {
   const [tamanho, setTamanho] = useState(() => { try { return localStorage.getItem('recepcao_tamanho') || 'auto'; } catch { return 'auto'; } });
   const [sessao, setSessao] = useState(null);
   const [elegiveis, setElegiveis] = useState([]);
@@ -53,7 +53,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar }) {
   const [podeGerir, setPodeGerir] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [conviteGlemt, setConviteGlemt] = useState(false);
-  const [janela, setJanela] = useState(null);                 // 'qr' | 'visitantes' | 'distancia'
+  const [janela, setJanela] = useState(janelaInicial);                 // 'qr' | 'visitantes' | 'distancia'
   const [qrImg, setQrImg] = useState({ pres: '', vis: '', irm: '' });
   const [abaVis, setAbaVis] = useState('pendente');
   const [abaDist, setAbaDist] = useState('confirmado');
