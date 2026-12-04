@@ -438,20 +438,6 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
 
       {conviteGlemt && <ConviteGlemt sessao={sessao} url={urlVis} onFechar={() => setConviteGlemt(false)} />}
 
-      {modalAut && (
-        <Janela titulo="👥 Convite — Demais Autoridades da GLEMT" onFechar={() => setModalAut(false)} largura="32em">
-          <p style={{ margin: '0 0 0.8em', fontSize: '0.88em', color: 'var(--color-text-muted)', textAlign: 'center' }}>
-            Um link único para todas as autoridades, exceto o Grão-Mestre e o Adjunto. Cada uma escolhe o próprio cargo e o cargo escolhido some da lista. Novos cargos se cadastram em Lojas Maçônicas, no painel da GLEMT.
-          </p>
-          <div style={{ fontSize: '0.8em', wordBreak: 'break-all', padding: '0.5em 0.8em', background: 'var(--color-surface-2)', borderRadius: '0.6em', border: '1px solid var(--color-border)', textAlign: 'center' }}>{urlAut}</div>
-          <div style={{ display: 'flex', gap: '0.5em', flexWrap: 'wrap', justifyContent: 'center', marginTop: '0.8em' }}>
-            <button type="button" onClick={() => compartilhar(urlAut, 'Autoridades da GLEMT')} style={btn('var(--color-accent)')}>📤 Compartilhar</button>
-            <button type="button" onClick={() => copiar(urlAut)} style={suave()}>📋 Copiar link</button>
-            <button type="button" onClick={() => copiar(mensagemAut())} style={suave()}>💬 Copiar mensagem</button>
-          </div>
-        </Janela>
-      )}
-
       {/* ── Janela: visitantes ── */}
       {janela === 'visitantes' && (
         <Janela titulo="🧑‍🤝‍🧑 Visitantes de outras Lojas" onFechar={() => setJanela(null)} largura="52em">
@@ -544,6 +530,20 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
                 </div>
               );
             })}
+          </div>
+        </Janela>
+      )}
+
+      {modalAut && (
+        <Janela titulo="👥 Convite — Demais Autoridades da GLEMT" onFechar={() => setModalAut(false)} largura="32em">
+          <p style={{ margin: '0 0 0.8em', fontSize: '0.88em', color: 'var(--color-text-muted)', textAlign: 'center' }}>
+            Um link único para todas as autoridades, exceto o Grão-Mestre e o Adjunto. Cada uma escolhe o próprio cargo e o cargo escolhido some da lista. Novos cargos se cadastram em Lojas Maçônicas, no painel da GLEMT.
+          </p>
+          <div style={{ fontSize: '0.8em', wordBreak: 'break-all', padding: '0.5em 0.8em', background: 'var(--color-surface-2)', borderRadius: '0.6em', border: '1px solid var(--color-border)', textAlign: 'center' }}>{urlAut}</div>
+          <div style={{ display: 'flex', gap: '0.5em', flexWrap: 'wrap', justifyContent: 'center', marginTop: '0.8em' }}>
+            <button type="button" onClick={() => compartilhar(urlAut, 'Autoridades da GLEMT')} style={btn('var(--color-accent)')}>📤 Compartilhar</button>
+            <button type="button" onClick={() => copiar(urlAut)} style={suave()}>📋 Copiar link</button>
+            <button type="button" onClick={() => copiar(mensagemAut())} style={suave()}>💬 Copiar mensagem</button>
           </div>
         </Janela>
       )}
