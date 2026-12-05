@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { pode, ehAdminTotal, ehTesoureiro, ehLiderancaLoja } from '../../config/permissoes';
+import { pode, ehAdminTotal, ehTesoureiro, ehLiderancaLoja, podeLojasMaconicas } from '../../config/permissoes';
 
 // ════════════════════════════════════════════════════════════════════════
 // Menu do portal dos irmãos — gerado pelas permissões por módulo.
@@ -76,7 +76,7 @@ export default function MenuLoja({
     { tipo: 'item', pagina: 'estatisticas', icone: '📊', label: 'Estatísticas', mostrar: true },
     { tipo: 'item', pagina: 'ler-qr-presenca', icone: '📷', label: 'Registrar Presença (QR)', mostrar: true },
     { tipo: 'item', pagina: 'dashboard-presenca', icone: '✅', label: 'Dashboard de Presença', mostrar: !editar('presenca') },
-    { tipo: 'item', pagina: 'lojas-visitantes', icone: '🏛️', label: 'Lojas Maçônicas', mostrar: true },
+    { tipo: 'item', pagina: 'lojas-visitantes', icone: '🏛️', label: 'Lojas Maçônicas', mostrar: podeLojasMaconicas(userData) },
     { tipo: 'item', pagina: 'visao-geral', icone: '🗓️', label: 'Visão Geral', mostrar: true },
     { tipo: 'item', pagina: 'aniversariantes', icone: '🎉', label: 'Festividades', mostrar: true },
 
