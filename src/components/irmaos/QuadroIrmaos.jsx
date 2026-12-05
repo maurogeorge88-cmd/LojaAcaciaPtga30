@@ -93,7 +93,16 @@ const COLUNAS = [
 const GRID = COLUNAS.map(c => c.largura).join(' ');
 const ORDEM_GRAU = { 'Mestre Instalado': 0, 'Mestre': 1, 'Companheiro': 2, 'Aprendiz': 3, 'Não iniciado': 4 };
 
-const QuadroIrmaos = ({ irmaos, onViewPerfilCompleto }) => {
+const PREPOSICOES = ['de', 'da', 'do', 'das', 'dos', 'e'];
+// Dois nomes, mantendo a preposição junto do nome que vem depois dela
+const nomeCurto = (nome) => {
+  const partes = String(nome || '').trim().split(/\s+/);
+  if (partes.length <= 2) return partes.join(' ');
+  if (PREPOSICOES.includes(partes[1].toLowerCase())) return `${partes[0]} ${partes[1]} ${partes[2]}`;
+  return `${partes[0]} ${partes[1]}`;
+};
+
+const QuadroIrmaos = ({ irmaos, onViewPerfilCompleto, mobile = false }) => {
   const [grauSel, setGrauSel] = useState('todos');
   const [situacaoSel, setSituacaoSel] = useState('ativos');
   const [busca, setBusca] = useState('');
@@ -344,6 +353,170 @@ const QuadroIrmaos = ({ irmaos, onViewPerfilCompleto }) => {
       {i._aniversarioMes && <span title="Aniversariante do mês" style={{ marginLeft: 6, fontSize: '0.8rem' }}>🎂</span>}
     </>
   );
+
+
+  // ══════════════ VERSÃO CELULAR ══════════════
+  if (mobile) {
+    const kpiBox = (valor, rot, cor) => (
+      <div style={{ ...card, borderTop: `3px solid ${cor}`, padding: '0.45rem 0.2rem', textAlign: 'center', minWidth: 0 }}>
+        <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--color-text)', lineHeight: 1.1 }}>{valor}</div>
+        <div style={{ fontSize: '0.62rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-text-muted)' }}>{rot}</div>
+      </div>
+    );
+    const miniBox = (rot, valor) => (
+      <div style={{ ...card, padding: '0.4rem 0.6rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: '0.74rem', color: 'var(--color-text-muted)' }}>
+        <span>{rot}</span><strong style={{ color: 'var(--color-text)', fontSize: '0.85rem' }}>{valor}</strong>
+      </div>
+    );
+    // Chips organizados: 4 por linha se couber, senão 3; sobra centralizada
+    const linhaChips = (itens, ativoFn, onClick) => {
+      const porLinha = itens.length % 4 === 0 ? 4 : 3;
+      return (
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 6 }}>
+          {itens.map(([v, r, cor]) => {
+            const ativo = ativoFn(v);
+            return (
+              <button key={v} onClick={() => onClick(v)}
+                style={{ width: `calc((100% - ${(porLinha - 1) * 6}px) / ${porLinha})`, padding: '0.4rem 0.2rem', borderRadius: 999, fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', boxSizing: 'border-box',
+                  border: `1px solid ${ativo ? (cor || 'var(--color-accent)') : 'var(--color-border)'}`,
+                  background: ativo ? (cor || 'var(--color-accent)') : 'var(--color-surface-2)', color: ativo ? '#fff' : 'var(--color-text-muted)' }}>{r}</button>
+            );
+          })}
+        </div>
+      );
+    };
+    const itensGrau = [
+      ['todos', `Todos (${contaGrau('todos')})`],
+      ['Mestre', `Mestres (${contaGrau('Mestre')})`, COR_GRAU.Mestre],
+      ['Companheiro', `Comp. (${contaGrau('Companheiro')})`, COR_GRAU.Companheiro],
+      ['Aprendiz', `Aprend. (${contaGrau('Aprendiz')})`, COR_GRAU.Aprendiz],
+    ];
+    if (situacaoSel !== 'ativos' && contaGrau('Não iniciado') > 0) itensGrau.push(['Não iniciado', `Não inic. (${contaGrau('Não iniciado')})`, COR_GRAU['Não iniciado']]);
+    const itensSit = [
+      ['ativos', `Ativos (${ativos.length})`],
+      ['licenciados', `Licenc. (${kpi.licenciados})`],
+      ['prerrogativa', `70+ (${kpi.prerrogativa})`],
+      ['outras', `Outras (${outras.length})`],
+      ['todas', `Todas (${lista.length})`],
+    ];
+    const mostrarSit = situacaoSel === 'outras' || situacaoSel === 'todas';
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', overflowX: 'hidden' }}>
+        <div style={{ ...card, borderTop: '3px solid var(--color-accent)', padding: '0.5rem 0.8rem' }}>
+          <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)' }}>{kpi.total} irmãos ativos · posição em {new Date().toLocaleDateString('pt-BR')}</div>
+        </div>
+
+        <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}>
+          {kpiBox(kpi.total, 'Ativos', 'var(--color-text-muted)')}
+          {kpiBox(kpi.mestres, 'Mestres', COR_GRAU.Mestre)}
+          {kpiBox(kpi.companheiros, 'Comp.', COR_GRAU.Companheiro)}
+          {kpiBox(kpi.aprendizes, 'Aprend.', COR_GRAU.Aprendiz)}
+        </div>
+        <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
+          {miniBox('Idade média', kpi.idadeMedia != null ? `${kpi.idadeMedia} anos` : '-')}
+          {miniBox('Tempo médio', formatarMeses(kpi.tempoMedio))}
+          {miniBox('Prerrogativa 70+', kpi.prerrogativa)}
+          {miniBox('Licenciados', kpi.licenciados)}
+        </div>
+
+        <div style={{ ...card, padding: '0.6rem 0.8rem' }}>
+          <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--color-text)' }}>Composição por grau</div>
+          <div style={{ height: 150 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={dadosPizza} dataKey="valor" nameKey="nome" innerRadius={38} outerRadius={62} paddingAngle={2} stroke="none">
+                  {dadosPizza.map(d => <Cell key={d.nome} fill={d.cor} />)}
+                </Pie>
+                <Tooltip contentStyle={tooltipStyle} itemStyle={{ color: 'var(--color-text)' }} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '0.7rem', flexWrap: 'wrap', fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
+            {dadosPizza.map(d => (
+              <span key={d.nome} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span style={{ width: 9, height: 9, borderRadius: 3, background: d.cor }} />{d.nome} ({d.valor})
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ ...card, padding: '0.6rem 0.8rem' }}>
+          <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--color-text)' }}>Faixa etária</div>
+          <div style={{ height: 150 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={dadosFaixa} margin={{ top: 20, right: 6, left: -26, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
+                <XAxis dataKey="faixa" tick={{ fill: 'var(--color-text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} domain={[0, topoFaixa]} ticks={ticksFaixa} tick={{ fill: 'var(--color-text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgba(148,163,184,0.12)' }} formatter={(v) => [v, 'Irmãos']} />
+                <Bar dataKey="irmaos" fill="var(--color-accent)" radius={[5, 5, 0, 0]} label={{ position: 'top', fill: 'var(--color-text-muted)', fontSize: 11 }} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          {extremos && (
+            <div style={{ marginTop: 4, paddingTop: 4, borderTop: '1px solid var(--color-border)', fontSize: '0.72rem', color: 'var(--color-text-muted)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <div>🌱 Mais novo: <strong style={{ color: 'var(--color-text)' }}>{nomeCurto(extremos.novo.nome)}</strong> ({extremos.novo._idade} anos)</div>
+              <div>🏛️ Mais velho: <strong style={{ color: 'var(--color-text)' }}>{nomeCurto(extremos.velho.nome)}</strong> ({extremos.velho._idade} anos)</div>
+            </div>
+          )}
+        </div>
+
+        <div style={{ ...card, padding: '0.6rem 0.8rem' }}>
+          <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--color-text)' }}>Tempo de maçonaria</div>
+          <div style={{ height: 150 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={dadosTempo} margin={{ top: 20, right: 6, left: -26, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
+                <XAxis dataKey="faixa" tick={{ fill: 'var(--color-text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} domain={[0, topoTempo]} ticks={ticksTempo} tick={{ fill: 'var(--color-text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgba(148,163,184,0.12)' }} formatter={(v) => [v, 'Irmãos']} />
+                <Bar dataKey="irmaos" fill="#10b981" radius={[5, 5, 0, 0]} label={{ position: 'top', fill: 'var(--color-text-muted)', fontSize: 11 }} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          {extremosTempo && (
+            <div style={{ marginTop: 4, paddingTop: 4, borderTop: '1px solid var(--color-border)', fontSize: '0.72rem', color: 'var(--color-text-muted)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <div>🌱 Mais recente: <strong style={{ color: 'var(--color-text)' }}>{extremosTempo.recentes.map(i => nomeCurto(i.nome)).join(', ')}</strong> ({fmtTempo(extremosTempo.recentes[0]._meses)})</div>
+              <div>🏛️ Mais antigo: <strong style={{ color: 'var(--color-text)' }}>{extremosTempo.antigos.map(i => nomeCurto(i.nome)).join(', ')}</strong> ({fmtTempo(extremosTempo.antigos[0]._meses)})</div>
+            </div>
+          )}
+        </div>
+
+        <div style={{ ...card, padding: '0.6rem', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="🔍 Buscar por nome ou CIM..."
+            style={{ width: '100%', boxSizing: 'border-box', padding: '0.5rem 0.8rem', borderRadius: 'var(--radius-lg)', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+          {linhaChips(itensGrau, (v) => grauSel === v, setGrauSel)}
+          {linhaChips(itensSit, (v) => situacaoSel === v, (v) => { setSituacaoSel(v); setGrauSel('todos'); })}
+        </div>
+
+        <div style={{ ...card, overflow: 'hidden' }}>
+          {exibidos.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '1.5rem 1rem', color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>Nenhum irmão encontrado</div>
+          ) : exibidos.map((i, idx) => (
+            <div key={i.id} onClick={() => abrirPerfil(i)}
+              style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0.55rem 0.7rem', cursor: 'pointer', borderLeft: `4px solid ${COR_GRAU[i._grau] || 'var(--color-border)'}`,
+                borderTop: idx ? '1px solid var(--color-border)' : 'none', background: idx % 2 ? 'var(--color-surface-2)' : 'var(--color-surface)' }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: '0.88rem', color: 'var(--color-text)', wordBreak: 'break-word' }}>
+                  {nomeCurto(i.nome)}<Marcadores i={i} />
+                  <span style={{ marginLeft: 6, fontSize: '0.66rem', fontWeight: 600, color: 'var(--color-text-muted)' }}>CIM {i.cim || '-'}</span>
+                </div>
+                <div style={{ fontSize: '0.74rem', color: 'var(--color-text-muted)' }}>
+                  {ROTULO_GRAU_CURTO[i._grau] || i._grau} · {i._idade != null ? `${i._idade} anos` : '-'} · {formatarMeses(i._meses)}
+                  {mostrarSit && <span style={{ marginLeft: 6, color: corSituacao(i.situacao), fontWeight: 700 }}>· {rotuloSituacao(i.situacao)}</span>}
+                </div>
+              </div>
+              <span style={{ color: 'var(--color-text-muted)', fontSize: '1.1rem' }}>›</span>
+            </div>
+          ))}
+        </div>
+        <div style={{ textAlign: 'center', fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
+          Exibindo {exibidos.length} irmão(s) · toque para abrir o perfil
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ background: 'var(--color-bg)', minHeight: '100vh', padding: '0.5rem', overflowX: 'hidden', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
