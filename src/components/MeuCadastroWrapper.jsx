@@ -7,7 +7,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import PerfilIrmao from './irmaos/PerfilIrmao';
 
-export default function MeuCadastroWrapper({ userEmail, showSuccess, showError, userData, permissoes }) {
+export default function MeuCadastroWrapper({ userEmail, showSuccess, showError, userData, permissoes, mobile = false }) {
   const [irmaoId, setIrmaoId] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -70,6 +70,7 @@ export default function MeuCadastroWrapper({ userEmail, showSuccess, showError, 
       userEmail={userEmail}
       permissoes={permissoes}
       userData={userData}
+      mobile={mobile}
     />
   );
 }
