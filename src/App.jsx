@@ -1716,6 +1716,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
       'cronograma': verM('cronograma'),
       'projetos': verM('projetos'),
       'comissoes': verM('comissoes'),
+      'sessoes': pode(mapaPermissoes, 'presenca', 'editar'),
       'aniversariantes': true,
       'visualizar': true,
     };
