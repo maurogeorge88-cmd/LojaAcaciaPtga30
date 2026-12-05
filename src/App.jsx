@@ -51,6 +51,7 @@ import Caridade from './components/caridade/Caridade';
 import Eventos from './components/filantropia/Eventos';
 import Sobre from './components/Sobre';
 import Aniversariantes from './components/aniversariantes/Aniversariantes';
+import AppMobile, { modoMobileAtivo } from './components/mobile/AppMobile';
 import Sindicancia from './components/sindicancia/Sindicancia';
 import LivroNegro from './components/irmaos/LivroNegro';
 import Comodatos from './components/comodatos/Comodatos';
@@ -1697,6 +1698,40 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
       );
     }
     // areaEscolhida === 'loja' → segue o fluxo normal abaixo
+  }
+
+  // ── Versão celular (teste) — somente Admin, ativada por ?m=1 ─────────────
+  if (userData?.nivel_acesso === 'admin' && modoMobileAtivo()) {
+    return (
+      <AppMobile
+        userData={userData}
+        irmaoLogadoId={irmaoLogadoId}
+        permissoes={permissoes}
+        permissoesCronograma={{ ...permissoes, canEdit: pode(mapaPermissoes, 'cronograma', 'editar'), canEditMembers: pode(mapaPermissoes, 'cronograma', 'editar') }}
+        onAbrirTela={(id) => { if (id === 'balaustres') setCurrentPage('balaustres'); }}
+        balaustresNode={
+          <Balaustres
+            balaustres={balaustres}
+            userData={userData}
+            tiposSessao={tiposSessao}
+            session={session}
+            onUpdate={() => loadBalaustres()}
+            showSuccess={showSuccess}
+            showError={showError}
+            permissoes={permissoes}
+            podeEditarModelos={pode(mapaPermissoes, 'modelos', 'editar')}
+            onAbrirModelos={() => {}}
+            onAbrirEleicaoPosse={() => {}}
+            grauUsuario={grauUsuarioLogado}
+          />
+        }
+        onSair={handleLogout}
+        showSuccess={showSuccess}
+        showError={showError}
+        successMessage={successMessage}
+        errorMessage={error}
+      />
+    );
   }
 
   // Contagens por situação
