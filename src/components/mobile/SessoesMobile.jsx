@@ -123,7 +123,18 @@ export default function SessoesMobile() {
   const abrirComposicao = async (s) => {
     const { data, error } = await supabase.from('vw_resumo_sessoes').select('*').eq('id', s.id).maybeSingle();
     if (error || !data) { avisar('erro', 'Não foi possível carregar a composição.'); return; }
-    setComposicao(data);
+    const { data: aut } = await supabase.from('visitantes_sessao').select('sessao_id').eq('eh_autoridade', true).eq('sessao_id', s.id);
+    setComposicao({
+      ...data,
+      graus_presentes: {
+        aprendizes: data.presentes_aprendizes,
+        companheiros: data.presentes_companheiros,
+        mestres: data.presentes_mestres,
+        mestres_instalados: data.presentes_mestres_instalados,
+      },
+      qtd_autoridades: (aut || []).length,
+      teve_visita_autoridade: (aut || []).length > 0,
+    });
   };
 
   const abrirNova = () => {
