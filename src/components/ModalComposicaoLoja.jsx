@@ -95,6 +95,22 @@ export default function ModalComposicaoLoja({ sessao, onFechar }) {
     }
   };
 
+  const podeCompartilhar = typeof navigator !== 'undefined' && !!navigator.share && !!navigator.canShare;
+  const compartilhar = async () => {
+    setProcessando(true);
+    setStatus({ tipo: '', texto: '' });
+    try {
+      const blob = await gerarBlob();
+      const arquivo = new File([blob], nomeArquivo, { type: 'image/png' });
+      if (!navigator.canShare({ files: [arquivo] })) throw new Error('sem-share');
+      await navigator.share({ files: [arquivo], title: 'Composição da Loja' });
+    } catch (e) {
+      if (e?.name !== 'AbortError') setStatus({ tipo: 'erro', texto: 'Não foi possível compartilhar. Use "Baixar PNG".' });
+    } finally {
+      setProcessando(false);
+    }
+  };
+
   const baixar = async () => {
     setProcessando(true);
     setStatus({ tipo: '', texto: '' });
@@ -217,6 +233,15 @@ export default function ModalComposicaoLoja({ sessao, onFechar }) {
 
         {/* Ações */}
         <div style={{ padding: '0.85rem 1rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+          {podeCompartilhar && (
+            <button
+              onClick={compartilhar}
+              disabled={processando}
+              style={{ padding: '0.7rem', background: '#25d366', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: 700, fontSize: '0.9rem', cursor: processando ? 'wait' : 'pointer', opacity: processando ? 0.7 : 1 }}
+            >
+              📤 Compartilhar (WhatsApp...)
+            </button>
+          )}
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button
               onClick={copiar}
