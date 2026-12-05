@@ -4,7 +4,7 @@
  * ou pelo botão "Versão completa"). Reaproveita as telas existentes; nada do PC é alterado.
  * Para incluir uma tela nova: adicionar um item em TELAS e o case em renderTela().
  */
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import MinhasFinancas from '../MinhasFinancas';
 import MinhaPresenca from '../MinhaPresenca';
 import MeuCadastroWrapper from '../MeuCadastroWrapper';
@@ -40,6 +40,14 @@ export default function AppMobile({
   showSuccess, showError, successMessage, errorMessage,
 }) {
   const [tela, setTela] = useState(null);
+
+  // Escala geral das fontes menor no celular (tudo em rem acompanha); restaura ao sair.
+  useEffect(() => {
+    const raiz = document.documentElement;
+    const antes = raiz.style.fontSize;
+    raiz.style.fontSize = '14px';
+    return () => { raiz.style.fontSize = antes; };
+  }, []);
 
   const abrir = (id) => { setTela(id); onAbrirTela?.(id); };
   const voltar = () => setTela(null);
@@ -77,12 +85,38 @@ export default function AppMobile({
   return (
     <div className="m-shell" style={{ minHeight: '100vh', background: 'var(--color-bg, #f1f5f9)', color: 'var(--color-text)' }}>
       <style>{`
-        .m-shell { -webkit-text-size-adjust: 100%; }
-        .m-shell .m-conteudo { padding: 0.75rem; overflow-x: hidden; }
-        .m-shell .m-conteudo table { font-size: 0.78rem; }
-        .m-shell .m-conteudo .overflow-x-auto, .m-shell .m-conteudo .overflow-auto { max-width: 100%; }
-        .m-shell .m-conteudo .px-8 { padding-left: 0.5rem; padding-right: 0.5rem; }
-        .m-shell .m-conteudo .py-6 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+        .m-shell { -webkit-text-size-adjust: 100%; max-width: 100vw; overflow-x: hidden; }
+        .m-shell, .m-shell * { box-sizing: border-box; }
+        .m-shell .m-conteudo { padding: 0.6rem; max-width: 100vw; overflow-x: hidden; }
+        .m-shell .m-conteudo img, .m-shell .m-conteudo canvas, .m-shell .m-conteudo svg { max-width: 100%; height: auto; }
+        .m-shell .m-conteudo input, .m-shell .m-conteudo select, .m-shell .m-conteudo textarea { max-width: 100%; }
+        .m-shell .m-conteudo h1, .m-shell .m-conteudo h2 { font-size: 1.1rem !important; }
+        .m-shell .m-conteudo .card { padding: 0.75rem !important; }
+        .m-shell .m-conteudo table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; font-size: 0.78rem; }
+        .m-shell .m-conteudo .px-8 { padding-left: 0.4rem; padding-right: 0.4rem; }
+        .m-shell .m-conteudo .py-6 { padding-top: 0.4rem; padding-bottom: 0.4rem; }
+        /* grades com colunas fixas passam a se adaptar à largura da tela (exceto calendário de 7 colunas) */
+        .m-shell .m-conteudo [style*="grid-template-columns"]:not([style*="repeat(7"]):not([style*="repeat(12"]) {
+          grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)) !important;
+        }
+        .m-shell .m-conteudo [style*="display: grid"] > *, .m-shell .m-conteudo [style*="display: flex"] > * { min-width: 0; }
+        /* linhas de botões: ocupam a largura toda, centralizados (nada colado à esquerda) */
+        .m-shell .m-conteudo [style*="flex-wrap: wrap"], .m-shell .m-conteudo .flex-wrap { justify-content: center; }
+        .m-shell .m-conteudo [style*="flex-wrap: wrap"] > button, .m-shell .m-conteudo .flex-wrap > button { flex: 1 1 auto; text-align: center; }
+        .m-shell .m-conteudo [style*="position: fixed"] { padding: 0.4rem !important; }
+        .m-shell .m-conteudo [style*="position: fixed"] > div { max-width: 100% !important; }
+        /* Balaustres */
+        .m-shell .bal-titulo { display: none; }
+        .m-shell .bal-acoes { display: grid !important; grid-template-columns: 1fr 1fr; gap: 0.4rem !important; width: 100%; }
+        .m-shell .bal-acoes button { width: 100%; height: auto !important; min-height: 40px; padding: 0.4rem 0.5rem !important; font-size: 0.78rem !important; white-space: normal; text-align: center; }
+        .m-shell .bal-acoes button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+        .m-shell .bal-resumo { flex-wrap: nowrap !important; gap: 0.4rem !important; }
+        .m-shell .bal-resumo-card { flex: 1 1 0 !important; min-width: 0; padding: 0.5rem 0.35rem !important; text-align: center; }
+        .m-shell .bal-resumo-card > div:nth-child(1) { font-size: 0.56rem !important; line-height: 1.2; }
+        .m-shell .bal-resumo-card > div:nth-child(2) { font-size: 1.05rem !important; }
+        .m-shell .bal-resumo-card > div:nth-child(3) { font-size: 0.62rem !important; line-height: 1.2; }
+        .m-shell .bal-graus { display: flex !important; gap: 0.35rem !important; }
+        .m-shell .bal-graus > button { flex: 1 1 0 !important; min-width: 0; padding: 0.55rem 0.15rem !important; font-size: 0.74rem !important; white-space: nowrap; text-align: center; }
         .m-btn { transition: transform .08s; }
         .m-btn:active { transform: scale(0.97); }
       `}</style>
