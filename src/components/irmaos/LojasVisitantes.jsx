@@ -26,7 +26,7 @@ const VAZIO = { prefixo: 'ARLS', nome: '', oriente: '', potencia: 'GLEMT', eh_po
 const lab = { fontSize: '0.7rem', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', display: 'block', marginBottom: '0.25rem' };
 const inp = { width: '100%', padding: '0.55rem 0.8rem', borderRadius: 'var(--radius-lg)', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', fontSize: '0.88rem', outline: 'none', boxSizing: 'border-box' };
 
-export default function LojasVisitantes({ showSuccess, showError, permissoes }) {
+export default function LojasVisitantes({ showSuccess, showError, permissoes, mobile = false }) {
   // Painel "dados da GLEMT" (puxados de Dados da Loja, somente leitura)
   const [glemt, setGlemt] = useState(null);
   // Outros cargos de autoridade da GLEMT (além dos de Dados da Loja): entram no link único
@@ -76,6 +76,8 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
   const [editando, setEditando] = useState(null);
   const [modal, setModal] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [filtroPot, setFiltroPot] = useState('todas');
+  const [maisId, setMaisId] = useState(null);
 
   const podeEditar = permissoes?.pode_editar_presenca !== false;
 
@@ -203,21 +205,32 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
   };
 
   const t = busca.trim().toLowerCase();
-  const filtradas = lojas.filter(l => !t || `${l.nome} ${l.oriente} ${l.potencia || ''}`.toLowerCase().includes(t));
+  const filtradas = lojas.filter(l => (!t || `${l.nome} ${l.oriente} ${l.potencia || ''}`.toLowerCase().includes(t)) && (!mobile || filtroPot === 'todas' || l.potencia === filtroPot));
 
   return (
-    <div style={{ padding: '0.5rem', maxWidth: '1000px', margin: '0 auto' }}>
+    <div style={{ padding: mobile ? 0 : '0.5rem', maxWidth: '1000px', margin: '0 auto' }}>
 
-      <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.9rem' }}>
-        <input type="text" placeholder="🔍 Buscar Loja, oriente ou potência..." value={busca} onChange={e => setBusca(e.target.value)}
-          style={{ ...inp, flex: 1, minWidth: '220px', width: 'auto' }} />
+      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: mobile ? 'nowrap' : 'wrap', alignItems: 'center', marginBottom: mobile ? '0.5rem' : '0.9rem' }}>
+        <input type="text" placeholder={mobile ? '🔍 Buscar loja, oriente...' : '🔍 Buscar Loja, oriente ou potência...'} value={busca} onChange={e => setBusca(e.target.value)}
+          style={{ ...inp, flex: 1, minWidth: mobile ? 0 : '220px', width: 'auto' }} />
         {podeEditar && (
           <button type="button" onClick={abrirNova}
-            style={{ padding: '0.55rem 1rem', borderRadius: 'var(--radius-lg)', border: 'none', background: 'var(--color-accent)', color: '#fff', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer' }}>
-            ➕ Nova Loja
+            style={{ padding: '0.55rem 1rem', borderRadius: 'var(--radius-lg)', border: mobile ? '1px solid #c9a84c' : 'none', background: mobile ? '#14284f' : 'var(--color-accent)', color: '#fff', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+            {mobile ? '+ Nova' : '➕ Nova Loja'}
           </button>
         )}
       </div>
+      {mobile && (
+        <div style={{ display: 'flex', gap: 6, justifyContent: 'center', marginBottom: '0.6rem' }}>
+          {['todas', ...POTENCIAS].map(p => {
+            const ativo = filtroPot === p;
+            return <button key={p} type="button" onClick={() => setFiltroPot(p)}
+              style={{ padding: '0.35rem 0.9rem', borderRadius: 999, fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer', border: '1px solid ' + (ativo ? '#14284f' : 'var(--color-border)'), background: ativo ? '#14284f' : 'var(--color-surface-2)', color: ativo ? '#fff' : 'var(--color-text-muted)' }}>
+              {p === 'todas' ? `Todas (${lojas.length})` : p}
+            </button>;
+          })}
+        </div>
+      )}
 
       <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden' }}>
         <div style={{ padding: '0.6rem 1rem', background: 'var(--color-surface-2)', borderBottom: '1px solid var(--color-border)', fontSize: '0.8rem', fontWeight: 700, color: 'var(--color-text)' }}>
@@ -228,7 +241,35 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
             Nenhuma Loja encontrada.
           </p>
         )}
-        {filtradas.map((l, i) => (
+        {mobile ? filtradas.map((l) => {
+          const nIrm = irmaosDa(l.id).filter(i => i.ativo).length;
+          const vm = vmDa(l.id);
+          const btn = { textAlign: 'center', border: '1px solid var(--color-border)', background: 'var(--color-surface-2)', borderRadius: 8, padding: '0.5rem 0.2rem', fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-text)', cursor: 'pointer' };
+          return (
+            <div key={l.id} style={{ margin: '0.5rem', borderRadius: 10, overflow: 'hidden', border: l.eh_potencia ? '1px solid #c9a84c' : '1px solid var(--color-border)', borderLeft: l.eh_potencia ? '1px solid #c9a84c' : '4px solid #378ADD', background: l.eh_potencia ? '#14284f' : 'var(--color-surface)', color: l.eh_potencia ? '#fff' : 'var(--color-text)', opacity: l.ativa ? 1 : 0.6, padding: '0.65rem 0.75rem' }}>
+              {l.eh_potencia && <div style={{ fontSize: '0.62rem', letterSpacing: '0.1em', color: '#c9a84c', fontWeight: 700 }}>POTÊNCIA</div>}
+              <div style={{ fontSize: '0.9rem', fontWeight: 700, wordBreak: 'break-word' }}>{nomeCompletoLoja(l)}</div>
+              {!l.ativa && <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>Inativa</div>}
+              {!l.eh_potencia && (
+                <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: 2 }}>
+                  👥 {nIrm} irmão(s){vm && <> · <span style={{ color: '#f59e0b', fontWeight: 700 }}>VM: {vm.nome}</span></>}
+                </div>
+              )}
+              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.max(1, (l.eh_potencia ? ((l.potencia === 'GLEMT' ? 1 : 0) + (podeEditar ? 1 : 0)) : (podeEditar ? 3 : 0)))}, minmax(0, 1fr))`, gap: 6, marginTop: '0.55rem' }} className="m-keep">
+                {l.eh_potencia && l.potencia === 'GLEMT' && <button type="button" onClick={abrirGlemt} style={{ ...btn, background: 'rgba(201,168,76,0.2)', borderColor: '#c9a84c', color: '#c9a84c' }}>🎖️ Dados</button>}
+                {!l.eh_potencia && podeEditar && <button type="button" onClick={() => abrirIrmaos(l)} style={btn}>👥 Irmãos</button>}
+                {podeEditar && <button type="button" onClick={() => abrirEdicao(l)} style={btn}>✏️ Editar</button>}
+                {podeEditar && !l.eh_potencia && <button type="button" onClick={() => setMaisId(maisId === l.id ? null : l.id)} style={btn}>⋯ Mais</button>}
+              </div>
+              {podeEditar && maisId === l.id && (
+                <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                  <button type="button" onClick={() => { setMaisId(null); alternarAtiva(l); }} style={{ ...btn, flex: 1 }}>{l.ativa ? '🚫 Desativar' : '↩️ Reativar'}</button>
+                  <button type="button" onClick={() => { setMaisId(null); excluir(l); }} style={{ ...btn, flex: 1, color: '#ef4444', borderColor: 'rgba(239,68,68,0.4)' }}>🗑️ Excluir</button>
+                </div>
+              )}
+            </div>
+          );
+        }) : filtradas.map((l, i) => (
           <div key={l.id} style={{
             display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.6rem 1rem',
             borderTop: i ? (l.eh_potencia !== filtradas[i - 1].eh_potencia ? '2px solid var(--color-accent)' : '1px solid var(--color-border)') : 'none',
@@ -301,14 +342,14 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
                       <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--color-text)' }}>{x.nome || <span style={{ fontWeight: 400, color: '#f59e0b' }}>sem nome</span>}{!x.ativo && <span style={{ fontWeight: 400, fontSize: '0.7rem' }}> (inativo)</span>}</div>
                       <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>{x.cargo}</div>
                     </div>
-                    {podeEditar && (<>
+                    {podeEditar && !mobile && (<>
                       <button type="button" onClick={() => setFormExtra({ id: x.id, cargo: x.cargo, nome: x.nome || '', foto: x.foto || '' })} title="Editar" style={{ padding: '0.2rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-accent)', background: 'transparent', color: 'var(--color-accent)', cursor: 'pointer' }}>✏️</button>
                       <button type="button" onClick={() => alternarCargoExtra(x)} title={x.ativo ? 'Desativar' : 'Reativar'} style={{ padding: '0.2rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-muted)', cursor: 'pointer' }}>{x.ativo ? '🚫' : '↩️'}</button>
                       <button type="button" onClick={() => excluirCargoExtra(x)} title="Remover" style={{ padding: '0.2rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.12)', color: '#ef4444', cursor: 'pointer' }}>🗑️</button>
                     </>)}
                   </div>
                 ))}
-                {podeEditar && (
+                {podeEditar && !mobile && (
                   <div style={{ marginTop: '0.4rem', padding: '0.6rem', background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', display: 'grid', gap: '0.4rem' }}>
                     <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-text-muted)' }}>{formExtra.id ? '✏️ Editando autoridade' : 'Nova autoridade'}</div>
                     <input style={inp} value={formExtra.cargo} onChange={e => setFormExtra({ ...formExtra, cargo: e.target.value })} placeholder="Cargo. Ex.: Grande Chanceler" maxLength={80} />
@@ -332,13 +373,13 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
       )}
 
       {lojaIrmaos && (
-        <div onClick={() => setLojaIrmaos(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
+        <div onClick={() => setLojaIrmaos(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 50, display: 'flex', alignItems: mobile ? 'flex-end' : 'center', justifyContent: 'center', padding: mobile ? 0 : '1rem' }}>
           <div onClick={e => e.stopPropagation()}
-            style={{ background: 'var(--color-surface)', borderRadius: 'var(--radius-xl)', border: '1px solid var(--color-border)', width: '100%', maxWidth: '620px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: '1.25rem' }}>
+            style={{ background: 'var(--color-surface)', borderRadius: 'var(--radius-xl)', border: '1px solid var(--color-border)', width: '100%', maxWidth: '620px', maxHeight: mobile ? '92vh' : '90vh', display: 'flex', flexDirection: 'column', padding: mobile ? '1rem' : '1.25rem', ...(mobile ? { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, boxSizing: 'border-box' } : {}) }}>
             <h3 style={{ margin: '0 0 0.2rem', fontSize: '1rem', fontWeight: 800, color: 'var(--color-text)' }}>👥 Irmãos da Loja</h3>
             <p style={{ margin: '0 0 0.9rem', fontSize: '0.82rem', color: '#f59e0b', fontWeight: 700 }}>{nomeCompletoLoja(lojaIrmaos)}</p>
 
-            <form onSubmit={salvarIrmao} style={{ display: 'grid', gridTemplateColumns: '1fr 170px', gap: '0.5rem', marginBottom: '0.5rem' }}>
+            <form onSubmit={salvarIrmao} className="m-keep" style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : '1fr 170px', gap: '0.5rem', marginBottom: '0.5rem' }}>
               <input style={inp} required placeholder="Nome do irmão" value={irmaoForm.nome} onChange={e => setIrmaoForm({ ...irmaoForm, nome: e.target.value })} />
               <select style={inp} value={irmaoForm.cargo} onChange={e => setIrmaoForm({ ...irmaoForm, cargo: e.target.value })}>
                 {CARGOS_LOJA.map(c => <option key={c} value={c}>{c}</option>)}
@@ -397,18 +438,18 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
       )}
 
       {modal && (
-        <div onClick={() => setModal(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
+        <div onClick={() => setModal(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 50, display: 'flex', alignItems: mobile ? 'flex-end' : 'center', justifyContent: 'center', padding: mobile ? 0 : '1rem' }}>
           <form onClick={e => e.stopPropagation()} onSubmit={salvar}
-            style={{ background: 'var(--color-surface)', borderRadius: 'var(--radius-xl)', border: '1px solid var(--color-border)', width: '100%', maxWidth: '520px', padding: '1.25rem' }}>
+            style={{ background: 'var(--color-surface)', borderRadius: 'var(--radius-xl)', border: '1px solid var(--color-border)', width: '100%', maxWidth: '520px', padding: mobile ? '1rem' : '1.25rem', maxHeight: mobile ? '92vh' : undefined, overflowY: mobile ? 'auto' : undefined, boxSizing: 'border-box', ...(mobile ? { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 } : {}) }}>
             <h3 style={{ margin: '0 0 1rem', fontSize: '1rem', fontWeight: 800, color: 'var(--color-text)' }}>
               {editando ? 'Editar Loja' : 'Nova Loja'}
             </h3>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.85rem', color: 'var(--color-text)', marginBottom: '0.75rem', cursor: 'pointer' }}>
+            {(!mobile || form.eh_potencia) && <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.85rem', color: 'var(--color-text)', marginBottom: '0.75rem', cursor: 'pointer' }}>
               <input type="checkbox" checked={!!form.eh_potencia}
                 onChange={e => setForm({ ...form, eh_potencia: e.target.checked, prefixo: e.target.checked ? '' : 'ARLS' })} />
               É uma Potência (Grande Loja / Grande Oriente) — sem o prefixo ARLS
-            </label>
-            <div style={{ display: 'grid', gridTemplateColumns: form.eh_potencia ? '1fr' : '110px 1fr', gap: '0.75rem', marginBottom: '0.75rem' }}>
+            </label>}
+            <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: (form.eh_potencia || mobile) ? '1fr' : '110px 1fr', gap: '0.75rem', marginBottom: '0.75rem' }}>
               {!form.eh_potencia && (
                 <div>
                   <label style={lab}>Prefixo</label>
@@ -422,7 +463,7 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes }) 
                   value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} style={inp} />
               </div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px', gap: '0.75rem', marginBottom: '0.75rem' }}>
+            <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : '1fr 140px', gap: '0.75rem', marginBottom: '0.75rem' }}>
               <div>
                 <label style={lab}>Oriente (cidade) *</label>
                 <input type="text" required placeholder="Ex.: Paranatinga-MT"
