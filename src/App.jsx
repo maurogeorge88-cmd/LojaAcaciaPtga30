@@ -1717,6 +1717,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
       'projetos': verM('projetos'),
       'comissoes': verM('comissoes'),
       'sessoes': pode(mapaPermissoes, 'presenca', 'editar'),
+      'painel': true,
       'aniversariantes': true,
       'visualizar': true,
     };
@@ -1731,7 +1732,8 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
         comissoes={comissoes}
         onUpdateIrmaos={loadIrmaos}
         onUpdateComissoes={loadComissoes}
-        onAbrirTela={(id) => { if (id === 'balaustres') setCurrentPage('balaustres'); }}
+        onAbrirTela={(id) => { if (id === 'balaustres') setCurrentPage('balaustres'); if (id === 'painel') setCurrentPage('dashboard'); }}
+        painelNode={<Dashboard irmaos={irmaos} balaustres={balaustres} cronograma={cronograma} mobile />}
         balaustresNode={
           <Balaustres
             balaustres={balaustres}
