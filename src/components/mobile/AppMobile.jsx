@@ -1,0 +1,135 @@
+/**
+ * VERSÃO CELULAR (teste) — "Centro de telas"
+ * Acesso restrito ao Admin. Ativação: abrir o sistema com ?m=1 (desativa com ?m=0
+ * ou pelo botão "Versão completa"). Reaproveita as telas existentes; nada do PC é alterado.
+ * Para incluir uma tela nova: adicionar um item em TELAS e o case em renderTela().
+ */
+import { useState } from 'react';
+import MinhasFinancas from '../MinhasFinancas';
+import MinhaPresenca from '../MinhaPresenca';
+import MeuCadastroWrapper from '../MeuCadastroWrapper';
+import PerfilCompletoIrmao from '../irmaos/PerfilCompletoIrmao';
+import Cronograma from '../cronograma/Cronograma';
+import Aniversariantes from '../aniversariantes/Aniversariantes';
+
+export const CHAVE_MOBILE = 'sysmacom_mobile';
+
+// Ativa/desativa pelo endereço (?m=1 / ?m=0) e informa se o modo está ligado.
+export const modoMobileAtivo = () => {
+  try {
+    const q = new URLSearchParams(window.location.search).get('m');
+    if (q === '1') localStorage.setItem(CHAVE_MOBILE, '1');
+    if (q === '0') localStorage.removeItem(CHAVE_MOBILE);
+    return localStorage.getItem(CHAVE_MOBILE) === '1';
+  } catch (e) { return false; }
+};
+
+const TELAS = [
+  { id: 'meu-cadastro',   icone: '👤', titulo: 'Meu cadastro' },
+  { id: 'meus-dados',     icone: '📋', titulo: 'Meus dados completos' },
+  { id: 'balaustres',     icone: '📜', titulo: 'Balaustres' },
+  { id: 'minhas-financas',icone: '💰', titulo: 'Minhas finanças' },
+  { id: 'minhas-presencas',icone: '📊', titulo: 'Minhas presenças' },
+  { id: 'cronograma',     icone: '📅', titulo: 'Agenda' },
+  { id: 'aniversariantes',icone: '🎉', titulo: 'Aniversariantes' },
+];
+
+export default function AppMobile({
+  userData, irmaoLogadoId, permissoes, permissoesCronograma,
+  balaustresNode, onAbrirTela, onSair,
+  showSuccess, showError, successMessage, errorMessage,
+}) {
+  const [tela, setTela] = useState(null);
+
+  const abrir = (id) => { setTela(id); onAbrirTela?.(id); };
+  const voltar = () => setTela(null);
+  const versaoCompleta = () => {
+    try { localStorage.removeItem(CHAVE_MOBILE); } catch (e) { /* ignora */ }
+    window.location.replace(window.location.pathname);
+  };
+
+  const renderTela = () => {
+    switch (tela) {
+      case 'meu-cadastro':
+        return <MeuCadastroWrapper userEmail={userData?.email} userData={userData} permissoes={permissoes} showSuccess={showSuccess} showError={showError} />;
+      case 'meus-dados':
+        return irmaoLogadoId
+          ? <PerfilCompletoIrmao irmaoId={irmaoLogadoId} userData={userData} irmaoLogadoId={irmaoLogadoId} onClose={voltar} />
+          : <p style={{ color: 'var(--color-text-muted)' }}>Seu usuário não está vinculado a um cadastro de irmão.</p>;
+      case 'balaustres':
+        return balaustresNode;
+      case 'minhas-financas':
+        return <MinhasFinancas userEmail={userData?.email} />;
+      case 'minhas-presencas':
+        return <MinhaPresenca userData={userData} />;
+      case 'cronograma':
+        return <Cronograma showSuccess={showSuccess} showError={showError} userEmail={userData?.email} permissoes={permissoesCronograma || permissoes} />;
+      case 'aniversariantes':
+        return <Aniversariantes permissoes={permissoes} />;
+      default:
+        return null;
+    }
+  };
+
+  const atual = TELAS.find(t => t.id === tela);
+  const msg = successMessage || errorMessage;
+
+  return (
+    <div className="m-shell" style={{ minHeight: '100vh', background: 'var(--color-bg, #f1f5f9)', color: 'var(--color-text)' }}>
+      <style>{`
+        .m-shell { -webkit-text-size-adjust: 100%; }
+        .m-shell .m-conteudo { padding: 0.75rem; overflow-x: hidden; }
+        .m-shell .m-conteudo table { font-size: 0.78rem; }
+        .m-shell .m-conteudo .overflow-x-auto, .m-shell .m-conteudo .overflow-auto { max-width: 100%; }
+        .m-shell .m-conteudo .px-8 { padding-left: 0.5rem; padding-right: 0.5rem; }
+        .m-shell .m-conteudo .py-6 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+        .m-btn { transition: transform .08s; }
+        .m-btn:active { transform: scale(0.97); }
+      `}</style>
+
+      {/* Barra superior */}
+      <div style={{ position: 'sticky', top: 0, zIndex: 40, display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.7rem 0.9rem', background: '#1e3a8a', color: '#fff', boxShadow: '0 2px 6px rgba(0,0,0,0.2)' }}>
+        {tela && (
+          <button onClick={voltar} aria-label="Voltar ao menu" style={{ background: 'rgba(255,255,255,0.15)', border: 'none', color: '#fff', borderRadius: 8, padding: '0.35rem 0.7rem', fontSize: '1rem', cursor: 'pointer' }}>←</button>
+        )}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 700, fontSize: '1rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {atual ? `${atual.icone} ${atual.titulo}` : 'SysMaçom-MG'}
+          </div>
+          {!atual && <div style={{ fontSize: '0.72rem', opacity: 0.85 }}>Versão celular (teste)</div>}
+        </div>
+        {!tela && (
+          <button onClick={onSair} style={{ background: 'rgba(255,255,255,0.15)', border: 'none', color: '#fff', borderRadius: 8, padding: '0.35rem 0.7rem', fontSize: '0.8rem', cursor: 'pointer' }}>Sair</button>
+        )}
+      </div>
+
+      {msg && (
+        <div style={{ margin: '0.6rem 0.75rem 0', padding: '0.6rem 0.8rem', borderRadius: 8, fontSize: '0.85rem', background: successMessage ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)', color: successMessage ? '#047857' : '#b91c1c', border: `1px solid ${successMessage ? '#10b981' : '#ef4444'}` }}>
+          {msg}
+        </div>
+      )}
+
+      {!tela ? (
+        <div className="m-conteudo">
+          <p style={{ margin: '0.2rem 0 0.8rem', fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
+            Olá, {String(userData?.nome || '').split(' ')[0] || 'Irmão'}! Escolha uma tela:
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.75rem' }}>
+            {TELAS.map(t => (
+              <button key={t.id} className="m-btn" onClick={() => abrir(t.id)}
+                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.45rem', minHeight: 104, padding: '0.8rem 0.5rem', background: 'var(--color-surface, #fff)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 14, boxShadow: '0 1px 4px rgba(0,0,0,0.08)', cursor: 'pointer', fontSize: '0.88rem', fontWeight: 600, textAlign: 'center' }}>
+                <span style={{ fontSize: '2rem', lineHeight: 1 }}>{t.icone}</span>
+                {t.titulo}
+              </button>
+            ))}
+          </div>
+          <button onClick={versaoCompleta} style={{ marginTop: '1.4rem', width: '100%', padding: '0.7rem', background: 'transparent', color: 'var(--color-text-muted)', border: '1px dashed var(--color-border)', borderRadius: 10, fontSize: '0.85rem', cursor: 'pointer' }}>
+            🖥️ Abrir versão completa
+          </button>
+        </div>
+      ) : (
+        <div className="m-conteudo">{renderTela()}</div>
+      )}
+    </div>
+  );
+}
