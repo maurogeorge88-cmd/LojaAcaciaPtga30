@@ -1,0 +1,407 @@
+// Comodatos — versão celular (Filantropia): painel, equipamentos e beneficiários (consulta),
+// empréstimos com cadastro em passos, devolução e termo em PDF.
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { supabase } from '../../supabaseClient';
+import { gerarTermoComodato } from '../../utils/gerarTermoComodatoPDF';
+
+const NAVY = '#14284f';
+const GOLD = '#c9a84c';
+const hojeISO = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+const fmtData = (s) => (s ? new Date(String(s).slice(0, 10) + 'T00:00:00').toLocaleDateString('pt-BR') : '—');
+const STATUS_EQ = {
+  disponivel: { t: 'Disponível', bg: '#dcfce7', c: '#166534' },
+  emprestado: { t: 'Emprestado', bg: '#dbeafe', c: '#1e40af' },
+  manutencao: { t: 'Manutenção', bg: '#fef3c7', c: '#92400e' },
+  descartado: { t: 'Descartado', bg: '#e5e7eb', c: '#374151' },
+};
+const BEN_VAZIO = { nome: '', cpf: '', rg: '', sexo: '', data_nascimento: '', telefone: '', celular: '', email: '', cep: '', endereco: '', numero: '', complemento: '', bairro: '', cidade: '', estado: 'MT', observacoes: '' };
+
+const css = {
+  card: { background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12, padding: '10px 12px' },
+  kpi: { background: '#f3f4f6', borderRadius: 12, padding: '10px 12px' },
+  btnNavy: { background: NAVY, color: '#fff', border: 'none', borderRadius: 10, padding: '12px', fontWeight: 600, fontSize: 15, width: '100%' },
+  btnGold: { background: '#fff', color: NAVY, border: `1.5px solid ${GOLD}`, borderRadius: 12, padding: '14px 14px', fontWeight: 600, fontSize: 15, width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
+  input: { width: '100%', padding: '10px 12px', border: '1px solid #d1d5db', borderRadius: 10, fontSize: 15, boxSizing: 'border-box', background: '#fff' },
+  label: { fontSize: 12, color: '#6b7280', marginBottom: 3, display: 'block' },
+};
+
+const Pill = ({ s }) => { const x = STATUS_EQ[s] || { t: s, bg: '#e5e7eb', c: '#374151' }; return <span style={{ background: x.bg, color: x.c, borderRadius: 99, padding: '2px 9px', fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>{x.t}</span>; };
+const Chip = ({ on, children, onClick }) => (
+  <button type="button" onClick={onClick} style={{ border: `1px solid ${on ? NAVY : '#d1d5db'}`, background: on ? NAVY : '#fff', color: on ? '#fff' : '#374151', borderRadius: 99, padding: '5px 12px', fontSize: 13, whiteSpace: 'nowrap' }}>{children}</button>
+);
+const Campo = ({ label, children }) => <div style={{ marginBottom: 10 }}><span style={css.label}>{label}</span>{children}</div>;
+
+// Folha que sobe de baixo
+function Folha({ titulo, onFechar, children, rodape, alta }) {
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 3000, display: 'flex', alignItems: 'flex-end' }} onClick={onFechar}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', width: '100%', maxHeight: alta ? '96vh' : '90vh', height: alta ? '96vh' : 'auto', borderRadius: '18px 18px 0 0', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ background: NAVY, color: '#fff', padding: '12px 14px', borderRadius: '18px 18px 0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <b style={{ fontSize: 16 }}>{titulo}</b>
+          <button onClick={onFechar} aria-label="Fechar" style={{ background: 'rgba(255,255,255,0.18)', color: '#fff', border: 'none', borderRadius: 8, padding: '4px 11px', fontSize: 16 }}>✕</button>
+        </div>
+        <div style={{ padding: 14, overflowY: 'auto', flex: 1 }}>{children}</div>
+        {rodape && <div style={{ padding: 12, borderTop: '1px solid #e5e7eb', display: 'flex', gap: 8 }}>{rodape}</div>}
+      </div>
+    </div>
+  );
+}
+
+export default function ComodatosMobile({ podeEditar = false, showSuccess = () => {}, showError = () => {} }) {
+  const [view, setView] = useState('painel'); // painel | equip | benef | emp
+  const [loading, setLoading] = useState(true);
+  const [equips, setEquips] = useState([]);
+  const [bens, setBens] = useState([]);
+  const [resps, setResps] = useState({});
+  const [emps, setEmps] = useState([]);
+  const [irmaos, setIrmaos] = useState([]);
+
+  const carregar = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [e, b, r, c, i] = await Promise.all([
+        supabase.from('equipamentos').select('id, numero_patrimonio, status, descricao, estado_conservacao, tipos_equipamentos(id, nome)').order('numero_patrimonio'),
+        supabase.from('beneficiarios').select('*').order('nome'),
+        supabase.from('responsaveis').select('id, beneficiario_id, nome, parentesco, telefone, celular'),
+        supabase.from('comodatos').select('*, beneficiarios(id, nome, cpf, telefone, celular), irmao_responsavel:irmao_responsavel_id(id, nome), itens:comodato_itens(id, equipamento_id, status, data_devolucao_real, equipamentos(id, numero_patrimonio, tipos_equipamentos(nome)))').order('created_at', { ascending: false }),
+        supabase.from('irmaos').select('id, nome').in('situacao', ['regular', 'licenciado']).order('nome'),
+      ]);
+      if (e.error) throw e.error; if (b.error) throw b.error; if (c.error) throw c.error;
+      setEquips(e.data || []); setBens(b.data || []); setEmps(c.data || []); setIrmaos(i.data || []);
+      const m = {}; (r.data || []).forEach(x => { (m[x.beneficiario_id] = m[x.beneficiario_id] || []).push(x); }); setResps(m);
+    } catch (err) { console.error(err); showError('Erro ao carregar comodatos'); }
+    setLoading(false);
+  }, [showError]);
+  useEffect(() => { carregar(); }, []); // eslint-disable-line
+
+  const hoje = hojeISO();
+  const vencido = (e) => e.status === 'ativo' && e.data_devolucao_prevista && e.data_devolucao_prevista < hoje;
+  const kp = useMemo(() => {
+    const n = (s) => equips.filter(x => x.status === s).length;
+    const ativos = emps.filter(e => e.status === 'ativo');
+    return { total: equips.length, disp: n('disponivel'), emp: n('emprestado'), man: n('manutencao'), des: n('descartado'), ativos: ativos.length, venc: ativos.filter(vencido).length, bens: bens.length };
+  }, [equips, emps, bens]); // eslint-disable-line
+
+  if (loading) return <div style={{ padding: 40, textAlign: 'center', color: '#6b7280' }}>Carregando…</div>;
+
+  const Topo = ({ titulo }) => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+      <button onClick={() => setView('painel')} style={{ background: '#e5e7eb', border: 'none', borderRadius: 8, padding: '6px 11px', fontSize: 15 }}>‹</button>
+      <b style={{ fontSize: 17, color: NAVY }}>{titulo}</b>
+    </div>
+  );
+
+  if (view === 'equip') return <div style={{ padding: 12 }}><Topo titulo="Equipamentos" /><TelaEquip equips={equips} /></div>;
+  if (view === 'benef') return <div style={{ padding: 12 }}><Topo titulo="Beneficiários" /><TelaBenef bens={bens} resps={resps} emps={emps} podeEditar={podeEditar} recarregar={carregar} showSuccess={showSuccess} showError={showError} /></div>;
+  if (view === 'emp') return <div style={{ padding: 12 }}><Topo titulo="Empréstimos" /><TelaEmp emps={emps} bens={bens} equips={equips} irmaos={irmaos} podeEditar={podeEditar} vencido={vencido} recarregar={carregar} showSuccess={showSuccess} showError={showError} /></div>;
+
+  return (
+    <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: NAVY }}>{kp.total}</div><div style={{ fontSize: 12, color: '#6b7280' }}>Equipamentos</div></div>
+        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: '#16a34a' }}>{kp.disp}</div><div style={{ fontSize: 12, color: '#6b7280' }}>Disponíveis</div></div>
+        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: '#2563eb' }}>{kp.emp}</div><div style={{ fontSize: 12, color: '#6b7280' }}>Emprestados</div></div>
+        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: '#d97706' }}>{kp.man}</div><div style={{ fontSize: 12, color: '#6b7280' }}>Manutenção</div></div>
+      </div>
+      <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: NAVY }}>{kp.ativos}</div><div style={{ fontSize: 12, color: '#6b7280' }}>Empréstimos ativos</div></div>
+        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: kp.venc ? '#dc2626' : '#16a34a' }}>{kp.venc}</div><div style={{ fontSize: 12, color: '#6b7280' }}>Vencidos</div></div>
+      </div>
+      <button style={css.btnGold} onClick={() => setView('equip')}><span>♿ Equipamentos</span><span>›</span></button>
+      <button style={css.btnGold} onClick={() => setView('benef')}><span>👥 Beneficiários ({kp.bens})</span><span>›</span></button>
+      <button style={css.btnGold} onClick={() => setView('emp')}><span>🤝 Empréstimos</span><span>›</span></button>
+    </div>
+  );
+}
+
+// ───────────── Equipamentos (somente leitura)
+function TelaEquip({ equips }) {
+  const [st, setSt] = useState('todos');
+  const [tipo, setTipo] = useState('todos');
+  const [busca, setBusca] = useState('');
+  const tipos = useMemo(() => [...new Set(equips.map(e => e.tipos_equipamentos?.nome).filter(Boolean))].sort(), [equips]);
+  const lista = equips.filter(e =>
+    (st === 'todos' || e.status === st) && (tipo === 'todos' || e.tipos_equipamentos?.nome === tipo) &&
+    (!busca || String(e.numero_patrimonio).toLowerCase().includes(busca.toLowerCase())));
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <input style={css.input} placeholder="Buscar pelo número" value={busca} onChange={(e) => setBusca(e.target.value)} />
+      <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
+        {[['todos', 'Todos'], ['disponivel', 'Disponíveis'], ['emprestado', 'Emprestados'], ['manutencao', 'Manutenção'], ['descartado', 'Descartados']].map(([k, t]) => <Chip key={k} on={st === k} onClick={() => setSt(k)}>{t}</Chip>)}
+      </div>
+      <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
+        <Chip on={tipo === 'todos'} onClick={() => setTipo('todos')}>Todos os tipos</Chip>
+        {tipos.map(t => <Chip key={t} on={tipo === t} onClick={() => setTipo(t)}>{t}</Chip>)}
+      </div>
+      <div style={{ fontSize: 12, color: '#6b7280' }}>{lista.length} equipamento(s)</div>
+      {lista.map(e => (
+        <div key={e.id} style={css.card}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <b style={{ fontSize: 16, color: NAVY }}>{e.numero_patrimonio}</b><Pill s={e.status} />
+          </div>
+          <div style={{ fontSize: 13, color: '#374151', marginTop: 2 }}>{e.tipos_equipamentos?.nome || '—'}{e.descricao ? ` · ${e.descricao}` : ''}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ───────────── Formulário de beneficiário (folha)
+function FormBeneficiario({ inicial, onFechar, onSalvo, showError, showSuccess }) {
+  const [f, setF] = useState({ ...BEN_VAZIO, ...(inicial || {}) });
+  const [end, setEnd] = useState(!!(inicial && (inicial.endereco || inicial.cidade)));
+  const [salvando, setSalvando] = useState(false);
+  const set = (k) => (e) => setF(p => ({ ...p, [k]: e.target.value }));
+  const salvar = async () => {
+    if (!f.nome.trim()) { showError('Nome é obrigatório!'); return; }
+    setSalvando(true);
+    try {
+      const { id, created_at, updated_at, ...resto } = f; // eslint-disable-line
+      const dados = { ...resto, sexo: f.sexo || null, data_nascimento: f.data_nascimento || null };
+      let res;
+      if (inicial?.id) res = await supabase.from('beneficiarios').update(dados).eq('id', inicial.id).select().single();
+      else res = await supabase.from('beneficiarios').insert([dados]).select().single();
+      if (res.error) throw res.error;
+      showSuccess(inicial?.id ? 'Beneficiário atualizado!' : 'Beneficiário cadastrado!');
+      onSalvo(res.data);
+    } catch (err) { console.error(err); showError(err.message || 'Erro ao salvar beneficiário'); }
+    setSalvando(false);
+  };
+  return (
+    <Folha titulo={inicial?.id ? 'Editar beneficiário' : 'Novo beneficiário'} onFechar={onFechar} alta
+      rodape={<><button style={{ ...css.btnNavy, background: '#e5e7eb', color: '#111' }} onClick={onFechar}>Cancelar</button><button style={css.btnNavy} disabled={salvando} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar'}</button></>}>
+      <Campo label="Nome *"><input style={css.input} value={f.nome} onChange={set('nome')} /></Campo>
+      <Campo label="CPF"><input style={css.input} inputMode="numeric" value={f.cpf} onChange={set('cpf')} placeholder="000.000.000-00" /></Campo>
+      <Campo label="RG"><input style={css.input} value={f.rg} onChange={set('rg')} /></Campo>
+      <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        <Campo label="Sexo"><select style={css.input} value={f.sexo || ''} onChange={set('sexo')}><option value="">—</option><option value="M">Masculino</option><option value="F">Feminino</option></select></Campo>
+        <Campo label="Nascimento"><input type="date" style={css.input} value={f.data_nascimento || ''} onChange={set('data_nascimento')} /></Campo>
+      </div>
+      <Campo label="Celular"><input style={css.input} inputMode="tel" value={f.celular} onChange={set('celular')} /></Campo>
+      <Campo label="Telefone"><input style={css.input} inputMode="tel" value={f.telefone} onChange={set('telefone')} /></Campo>
+      <Campo label="E-mail"><input style={css.input} inputMode="email" value={f.email} onChange={set('email')} /></Campo>
+      <button type="button" onClick={() => setEnd(!end)} style={{ ...css.btnGold, marginBottom: 10 }}><span>Endereço</span><span>{end ? '▾' : '›'}</span></button>
+      {end && <>
+        <Campo label="CEP"><input style={css.input} inputMode="numeric" value={f.cep} onChange={set('cep')} /></Campo>
+        <Campo label="Rua / endereço"><input style={css.input} value={f.endereco} onChange={set('endereco')} /></Campo>
+        <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 8 }}>
+          <Campo label="Número"><input style={css.input} value={f.numero} onChange={set('numero')} /></Campo>
+          <Campo label="Complemento"><input style={css.input} value={f.complemento} onChange={set('complemento')} /></Campo>
+        </div>
+        <Campo label="Bairro"><input style={css.input} value={f.bairro} onChange={set('bairro')} /></Campo>
+        <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: '3fr 1fr', gap: 8 }}>
+          <Campo label="Cidade"><input style={css.input} value={f.cidade} onChange={set('cidade')} /></Campo>
+          <Campo label="UF"><input style={css.input} maxLength={2} value={f.estado} onChange={set('estado')} /></Campo>
+        </div>
+      </>}
+      <Campo label="Observações"><textarea style={{ ...css.input, minHeight: 70 }} value={f.observacoes || ''} onChange={set('observacoes')} /></Campo>
+    </Folha>
+  );
+}
+
+// ───────────── Beneficiários (lista + ficha; editar só com permissão)
+function TelaBenef({ bens, resps, emps, podeEditar, recarregar, showSuccess, showError }) {
+  const [busca, setBusca] = useState('');
+  const [ficha, setFicha] = useState(null);
+  const [form, setForm] = useState(null); // null fechado | {} novo | objeto editar
+  const itensAtivos = (id) => emps.filter(e => e.beneficiario_id === id && e.status === 'ativo').reduce((n, e) => n + (e.itens || []).filter(i => i.status === 'emprestado').length, 0);
+  const q = busca.toLowerCase();
+  const lista = bens.filter(b => !q || (b.nome || '').toLowerCase().includes(q) || (b.cpf || '').includes(busca));
+  const fb = ficha && bens.find(b => b.id === ficha);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {podeEditar && <button style={css.btnNavy} onClick={() => setForm({})}>+ Novo beneficiário</button>}
+      <input style={css.input} placeholder="Buscar por nome ou CPF" value={busca} onChange={(e) => setBusca(e.target.value)} />
+      <div style={{ fontSize: 12, color: '#6b7280' }}>{lista.length} beneficiário(s)</div>
+      {lista.map(b => { const n = itensAtivos(b.id); return (
+        <div key={b.id} style={{ ...css.card, cursor: 'pointer' }} onClick={() => setFicha(b.id)}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <b style={{ color: NAVY }}>{b.nome}</b>
+            <span style={{ fontSize: 12, fontWeight: 600, color: n ? '#1e40af' : '#6b7280' }}>{n ? `${n} item(ns)` : 'sem itens'}</span>
+          </div>
+          <div style={{ fontSize: 13, color: '#6b7280' }}>{b.celular || b.telefone || '—'}</div>
+        </div>); })}
+      {fb && (
+        <Folha titulo="Beneficiário" onFechar={() => setFicha(null)}
+          rodape={podeEditar ? <button style={css.btnNavy} onClick={() => { setForm(fb); setFicha(null); }}>✏️ Editar</button> : null}>
+          <div style={{ fontSize: 18, fontWeight: 700, color: NAVY, marginBottom: 8 }}>{fb.nome}</div>
+          {[['CPF', fb.cpf], ['RG', fb.rg], ['Nascimento', fb.data_nascimento ? fmtData(fb.data_nascimento) : ''], ['Celular', fb.celular], ['Telefone', fb.telefone], ['E-mail', fb.email],
+            ['Endereço', [fb.endereco, fb.numero, fb.bairro, fb.cidade && `${fb.cidade}/${fb.estado || ''}`].filter(Boolean).join(', ')], ['Observações', fb.observacoes]]
+            .filter(([, v]) => v).map(([k, v]) => <div key={k} style={{ marginBottom: 6 }}><span style={css.label}>{k}</span><div style={{ fontSize: 15 }}>{v}</div></div>)}
+          {(resps[fb.id] || []).length > 0 && <>
+            <div style={{ fontWeight: 700, margin: '12px 0 4px', color: NAVY }}>Responsáveis</div>
+            {resps[fb.id].map(r => <div key={r.id} style={{ ...css.card, marginBottom: 6 }}><b>{r.nome}</b><div style={{ fontSize: 13, color: '#6b7280' }}>{[r.parentesco, r.celular || r.telefone].filter(Boolean).join(' · ')}</div></div>)}
+          </>}
+          <div style={{ fontWeight: 700, margin: '12px 0 4px', color: NAVY }}>Empréstimos</div>
+          {emps.filter(e => e.beneficiario_id === fb.id).length === 0 && <div style={{ fontSize: 13, color: '#6b7280' }}>Nenhum empréstimo.</div>}
+          {emps.filter(e => e.beneficiario_id === fb.id).map(e => (
+            <div key={e.id} style={{ ...css.card, marginBottom: 6 }}>
+              <div style={{ fontSize: 13 }}>{fmtData(e.data_emprestimo)} · {e.status === 'ativo' ? 'Ativo' : 'Devolvido'}</div>
+              <div style={{ fontSize: 13, color: '#6b7280' }}>{(e.itens || []).map(i => `${i.equipamentos?.numero_patrimonio} ${i.equipamentos?.tipos_equipamentos?.nome || ''}`).join(' · ')}</div>
+            </div>))}
+        </Folha>)}
+      {form && <FormBeneficiario inicial={form.id ? form : null} onFechar={() => setForm(null)} showError={showError} showSuccess={showSuccess} onSalvo={() => { setForm(null); recarregar(); }} />}
+    </div>
+  );
+}
+
+// ───────────── Empréstimos (lista, novo em passos, devolver, termo)
+function TelaEmp({ emps, bens, equips, irmaos, podeEditar, vencido, recarregar, showSuccess, showError }) {
+  const [filtro, setFiltro] = useState('ativo');
+  const [busca, setBusca] = useState('');
+  const [novo, setNovo] = useState(false);
+  const [devolver, setDevolver] = useState(null); // { emp, item }
+  const [salvando, setSalvando] = useState(false);
+
+  const lista = emps.filter(e => (filtro === 'todos' || e.status === filtro) &&
+    (!busca || (e.beneficiarios?.nome || '').toLowerCase().includes(busca.toLowerCase())));
+
+  const confirmarDevolucao = async () => {
+    const { emp, item } = devolver; setSalvando(true);
+    try {
+      const { error } = await supabase.from('comodato_itens').update({ status: 'devolvido', data_devolucao_real: new Date().toISOString() }).eq('id', item.id);
+      if (error) throw error;
+      await supabase.from('equipamentos').update({ status: 'disponivel' }).eq('id', item.equipamento_id);
+      const { data: rest } = await supabase.from('comodato_itens').select('id').eq('comodato_id', emp.id).eq('status', 'emprestado');
+      if (!rest || rest.length === 0) await supabase.from('comodatos').update({ status: 'devolvido', data_devolucao_real: new Date().toISOString() }).eq('id', emp.id);
+      showSuccess('Equipamento devolvido!');
+      setDevolver(null); recarregar();
+    } catch (err) { console.error(err); showError('Erro ao devolver equipamento'); }
+    setSalvando(false);
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {podeEditar && <button style={css.btnNavy} onClick={() => setNovo(true)}>+ Novo empréstimo</button>}
+      <input style={css.input} placeholder="Buscar beneficiário" value={busca} onChange={(e) => setBusca(e.target.value)} />
+      <div style={{ display: 'flex', gap: 6 }}>
+        {[['ativo', 'Ativos'], ['devolvido', 'Devolvidos'], ['todos', 'Todos']].map(([k, t]) => <Chip key={k} on={filtro === k} onClick={() => setFiltro(k)}>{t}</Chip>)}
+      </div>
+      <div style={{ fontSize: 12, color: '#6b7280' }}>{lista.length} empréstimo(s)</div>
+      {lista.map(e => (
+        <div key={e.id} style={css.card}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+            <b style={{ color: NAVY }}>{e.beneficiarios?.nome || '—'}</b>
+            {vencido(e) ? <span style={{ background: '#fee2e2', color: '#991b1b', borderRadius: 99, padding: '2px 9px', fontSize: 12, fontWeight: 600 }}>Vencido</span>
+              : <span style={{ background: e.status === 'ativo' ? '#dbeafe' : '#e5e7eb', color: e.status === 'ativo' ? '#1e40af' : '#374151', borderRadius: 99, padding: '2px 9px', fontSize: 12, fontWeight: 600 }}>{e.status === 'ativo' ? 'Ativo' : 'Devolvido'}</span>}
+          </div>
+          <div style={{ fontSize: 12, color: '#6b7280', margin: '2px 0 6px' }}>Desde {fmtData(e.data_emprestimo)}{e.data_devolucao_prevista ? ` · prevista ${fmtData(e.data_devolucao_prevista)}` : ''}</div>
+          {(e.itens || []).map(i => (
+            <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '4px 0', borderTop: '1px solid #f3f4f6' }}>
+              <span style={{ fontSize: 14 }}>{i.equipamentos?.numero_patrimonio} · {i.equipamentos?.tipos_equipamentos?.nome}</span>
+              {i.status === 'emprestado'
+                ? (podeEditar ? <button onClick={() => setDevolver({ emp: e, item: i })} style={{ background: '#fff', border: `1.5px solid ${GOLD}`, color: NAVY, borderRadius: 8, padding: '4px 10px', fontSize: 13, fontWeight: 600 }}>Devolver</button> : <Pill s="emprestado" />)
+                : <span style={{ fontSize: 12, color: '#6b7280' }}>devolvido {i.data_devolucao_real ? fmtData(i.data_devolucao_real) : ''}</span>}
+            </div>))}
+          <button onClick={() => gerarTermoComodato(e, { showSuccess, showError })} style={{ marginTop: 6, background: '#f3f4f6', border: 'none', borderRadius: 8, padding: '6px 10px', fontSize: 13, color: NAVY, fontWeight: 600 }}>📄 Termo de comodato</button>
+        </div>))}
+      {devolver && (
+        <Folha titulo="Confirmar devolução" onFechar={() => setDevolver(null)}
+          rodape={<><button style={{ ...css.btnNavy, background: '#e5e7eb', color: '#111' }} onClick={() => setDevolver(null)}>Cancelar</button><button style={css.btnNavy} disabled={salvando} onClick={confirmarDevolucao}>{salvando ? 'Salvando…' : 'Confirmar'}</button></>}>
+          <div style={{ fontSize: 15 }}>Devolver <b>{devolver.item.equipamentos?.numero_patrimonio} · {devolver.item.equipamentos?.tipos_equipamentos?.nome}</b> de <b>{devolver.emp.beneficiarios?.nome}</b>?</div>
+        </Folha>)}
+      {novo && <NovoEmprestimo bens={bens} equips={equips} irmaos={irmaos} showSuccess={showSuccess} showError={showError} onFechar={() => setNovo(false)} onCriado={() => { setNovo(false); recarregar(); }} />}
+    </div>
+  );
+}
+
+// ───────────── Novo empréstimo em 3 passos
+function NovoEmprestimo({ bens, equips, irmaos, showSuccess, showError, onFechar, onCriado }) {
+  const [passo, setPasso] = useState(1);
+  const [benId, setBenId] = useState(null);
+  const [selEq, setSelEq] = useState([]);
+  const [busca, setBusca] = useState('');
+  const [tipo, setTipo] = useState('todos');
+  const [form, setForm] = useState({ data_emprestimo: hojeISO(), data_devolucao_prevista: '', observacoes_entrega: '', irmao_responsavel_id: '' });
+  const [novoBen, setNovoBen] = useState(false);
+  const [listaBens, setListaBens] = useState(bens);
+  const [salvando, setSalvando] = useState(false);
+
+  const disp = equips.filter(e => e.status === 'disponivel');
+  const tipos = [...new Set(disp.map(e => e.tipos_equipamentos?.nome).filter(Boolean))].sort();
+  const ben = listaBens.find(b => b.id === benId);
+  const q = busca.toLowerCase();
+  const bensFilt = listaBens.filter(b => !q || (b.nome || '').toLowerCase().includes(q));
+  const dispFilt = disp.filter(e => tipo === 'todos' || e.tipos_equipamentos?.nome === tipo);
+  const alt = (id) => setSelEq(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id]);
+
+  const avancar = () => {
+    if (passo === 1 && !benId) { showError('Selecione um beneficiário!'); return; }
+    if (passo === 2 && selEq.length === 0) { showError('Selecione pelo menos um equipamento!'); return; }
+    setPasso(passo + 1);
+  };
+
+  const registrar = async () => {
+    setSalvando(true);
+    try {
+      const { data: c, error } = await supabase.from('comodatos').insert([{
+        beneficiario_id: benId, data_emprestimo: form.data_emprestimo,
+        data_devolucao_prevista: form.data_devolucao_prevista || null,
+        observacoes_entrega: form.observacoes_entrega || null,
+        irmao_responsavel_id: form.irmao_responsavel_id || null, status: 'ativo',
+      }]).select().single();
+      if (error) throw error;
+      const { error: e2 } = await supabase.from('comodato_itens').insert(selEq.map(id => ({ comodato_id: c.id, equipamento_id: id, status: 'emprestado' })));
+      if (e2) throw e2;
+      for (const id of selEq) await supabase.from('equipamentos').update({ status: 'emprestado' }).eq('id', id);
+      showSuccess(`Empréstimo criado com ${selEq.length} equipamento(s)!`);
+      onCriado();
+    } catch (err) { console.error(err); showError(err.message || 'Erro ao criar empréstimo'); }
+    setSalvando(false);
+  };
+
+  return (
+    <>
+      <Folha titulo={`Novo empréstimo · passo ${passo} de 3`} onFechar={onFechar} alta
+        rodape={<>
+          {passo > 1 && <button style={{ ...css.btnNavy, background: '#e5e7eb', color: '#111', width: '40%' }} onClick={() => setPasso(passo - 1)}>Voltar</button>}
+          {passo < 3
+            ? <button style={css.btnNavy} onClick={avancar}>Continuar{passo === 2 && selEq.length ? ` (${selEq.length})` : ''}</button>
+            : <button style={css.btnNavy} disabled={salvando} onClick={registrar}>{salvando ? 'Salvando…' : 'Registrar empréstimo'}</button>}
+        </>}>
+        {passo === 1 && <>
+          <div style={{ fontWeight: 700, color: NAVY, marginBottom: 8 }}>Quem vai receber?</div>
+          <button style={{ ...css.btnGold, marginBottom: 8 }} onClick={() => setNovoBen(true)}><span>+ Cadastrar novo beneficiário</span><span>›</span></button>
+          <input style={{ ...css.input, marginBottom: 8 }} placeholder="Buscar beneficiário" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {bensFilt.map(b => (
+              <div key={b.id} onClick={() => setBenId(b.id)} style={{ ...css.card, border: benId === b.id ? `2px solid ${GOLD}` : '1px solid #e5e7eb', background: benId === b.id ? '#fffbeb' : '#fff' }}>
+                <b>{b.nome}</b><div style={{ fontSize: 13, color: '#6b7280' }}>{b.celular || b.telefone || ''}</div>
+              </div>))}
+          </div>
+        </>}
+        {passo === 2 && <>
+          <div style={{ fontWeight: 700, color: NAVY, marginBottom: 8 }}>Quais equipamentos?</div>
+          <div style={{ display: 'flex', gap: 6, overflowX: 'auto', marginBottom: 8 }}>
+            <Chip on={tipo === 'todos'} onClick={() => setTipo('todos')}>Todos</Chip>
+            {tipos.map(t => <Chip key={t} on={tipo === t} onClick={() => setTipo(t)}>{t}</Chip>)}
+          </div>
+          {dispFilt.length === 0 && <div style={{ color: '#6b7280', fontSize: 14 }}>Nenhum equipamento disponível.</div>}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {dispFilt.map(e => { const on = selEq.includes(e.id); return (
+              <div key={e.id} onClick={() => alt(e.id)} style={{ ...css.card, display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: on ? `2px solid ${GOLD}` : '1px solid #e5e7eb', background: on ? '#fffbeb' : '#fff' }}>
+                <span><b>{e.numero_patrimonio}</b> · {e.tipos_equipamentos?.nome}</span><span style={{ fontSize: 18 }}>{on ? '✅' : '⚪'}</span>
+              </div>); })}
+          </div>
+          <div style={{ fontSize: 12, color: '#6b7280', marginTop: 8 }}>Só aparecem os equipamentos disponíveis.</div>
+        </>}
+        {passo === 3 && <>
+          <div style={{ fontWeight: 700, color: NAVY, marginBottom: 8 }}>Confirmar</div>
+          <div style={{ ...css.kpi, marginBottom: 8 }}><span style={css.label}>Beneficiário</span><b>{ben?.nome}</b></div>
+          <div style={{ ...css.kpi, marginBottom: 10 }}><span style={css.label}>Equipamentos</span>
+            {selEq.map(id => { const e = equips.find(x => x.id === id); return <div key={id}><b>{e?.numero_patrimonio}</b> · {e?.tipos_equipamentos?.nome}</div>; })}</div>
+          <Campo label="Data do empréstimo"><input type="date" style={css.input} value={form.data_emprestimo} onChange={(e) => setForm({ ...form, data_emprestimo: e.target.value })} /></Campo>
+          <Campo label="Devolução prevista (opcional)"><input type="date" style={css.input} value={form.data_devolucao_prevista} onChange={(e) => setForm({ ...form, data_devolucao_prevista: e.target.value })} /></Campo>
+          <Campo label="Irmão responsável (opcional)">
+            <select style={css.input} value={form.irmao_responsavel_id} onChange={(e) => setForm({ ...form, irmao_responsavel_id: e.target.value })}>
+              <option value="">—</option>{irmaos.map(i => <option key={i.id} value={i.id}>{i.nome}</option>)}
+            </select>
+          </Campo>
+          <Campo label="Observações (opcional)"><textarea style={{ ...css.input, minHeight: 60 }} value={form.observacoes_entrega} onChange={(e) => setForm({ ...form, observacoes_entrega: e.target.value })} /></Campo>
+        </>}
+      </Folha>
+      {novoBen && <FormBeneficiario inicial={null} onFechar={() => setNovoBen(false)} showError={showError} showSuccess={showSuccess}
+        onSalvo={(b) => { setListaBens(l => [...l, b].sort((x, y) => (x.nome || '').localeCompare(y.nome || ''))); setBenId(b.id); setNovoBen(false); }} />}
+    </>
+  );
+}
