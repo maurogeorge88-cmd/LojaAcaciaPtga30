@@ -567,7 +567,7 @@ export default function RegistroPresenca({ sessaoId, onVoltar, mobile = false })
         </div>
 
         {/* Estatísticas */}
-        <div className="grid grid-cols-3 gap-4 mt-4" style={mobile?{gridTemplateColumns:"repeat(3,1fr)",gap:"0.4rem",marginTop:"0.4rem"}:undefined}>
+        <div className="grid grid-cols-3 gap-4 mt-4 m-keep" style={mobile?{gridTemplateColumns:"repeat(3,1fr)",gap:"0.4rem",marginTop:"0.4rem"}:undefined}>
           <div style={{background:"rgba(59,130,246,0.1)",border:"1px solid rgba(59,130,246,0.3)",borderLeft:"4px solid #3b82f6",borderRadius:"var(--radius-lg)",padding:mobile?"0.4rem":"1rem",textAlign:"center"}}>
             <p style={{fontSize:mobile?"0.68rem":"0.82rem",fontWeight:"600",color:"#3b82f6",marginBottom:"0.25rem"}}>Total de Irmãos</p>
             <p style={{fontSize:mobile?"1.3rem":"1.875rem",fontWeight:"800",color:"var(--color-text)"}}>{totalIrmaos}</p>
