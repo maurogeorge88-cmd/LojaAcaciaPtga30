@@ -59,10 +59,10 @@ export default function AppMobile({
   const renderTela = () => {
     switch (tela) {
       case 'meu-cadastro':
-        return <MeuCadastroWrapper userEmail={userData?.email} userData={userData} permissoes={permissoes} showSuccess={showSuccess} showError={showError} />;
+        return <MeuCadastroWrapper userEmail={userData?.email} userData={userData} permissoes={permissoes} showSuccess={showSuccess} showError={showError} mobile />;
       case 'meus-dados':
         return irmaoLogadoId
-          ? <PerfilCompletoIrmao irmaoId={irmaoLogadoId} userData={userData} irmaoLogadoId={irmaoLogadoId} onClose={voltar} />
+          ? <PerfilCompletoIrmao irmaoId={irmaoLogadoId} userData={userData} irmaoLogadoId={irmaoLogadoId} onClose={voltar} mobile />
           : <p style={{ color: 'var(--color-text-muted)' }}>Seu usuário não está vinculado a um cadastro de irmão.</p>;
       case 'balaustres':
         return balaustresNode;
@@ -96,7 +96,7 @@ export default function AppMobile({
         .m-shell .m-conteudo .px-8 { padding-left: 0.4rem; padding-right: 0.4rem; }
         .m-shell .m-conteudo .py-6 { padding-top: 0.4rem; padding-bottom: 0.4rem; }
         /* grades com colunas fixas passam a se adaptar à largura da tela (exceto calendário de 7 colunas) */
-        .m-shell .m-conteudo [style*="grid-template-columns"]:not([style*="repeat(7"]):not([style*="repeat(12"]) {
+        .m-shell .m-conteudo [style*="grid-template-columns"]:not([style*="repeat(7"]):not([style*="repeat(12"]):not(.m-timeline):not(.pc-presenca) {
           grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)) !important;
         }
         .m-shell .m-conteudo [style*="display: grid"] > *, .m-shell .m-conteudo [style*="display: flex"] > * { min-width: 0; }
@@ -105,6 +105,34 @@ export default function AppMobile({
         .m-shell .m-conteudo [style*="flex-wrap: wrap"] > button, .m-shell .m-conteudo .flex-wrap > button { flex: 1 1 auto; text-align: center; }
         .m-shell .m-conteudo [style*="position: fixed"] { padding: 0.4rem !important; }
         .m-shell .m-conteudo [style*="position: fixed"] > div { max-width: 100% !important; }
+        .m-shell .m-conteudo .p-6 { padding: 0.75rem !important; }
+        /* Linha do tempo: todas as etapas na mesma linha */
+        .m-shell .m-timeline { display: grid !important; grid-auto-flow: column; grid-template-columns: none !important; grid-auto-columns: minmax(0, 1fr) !important; overflow: visible !important; }
+        .m-shell .m-timeline > div > div:first-child > div:nth-child(2) { width: 34px !important; height: 34px !important; font-size: 0.9rem !important; border-width: 2px !important; }
+        .m-shell .m-timeline > div > div:nth-child(2) { font-size: 0.68rem !important; margin-top: 0.3rem !important; }
+        .m-shell .m-timeline > div > div:nth-child(3) { font-size: 0.64rem !important; }
+        .m-shell .m-timeline > div > div:nth-child(4) { font-size: 0.58rem !important; }
+        /* Meus dados completos */
+        .m-shell .pc-presenca { display: flex !important; flex-wrap: wrap; justify-content: center; gap: 0.5rem !important; }
+        .m-shell .pc-presenca > div { flex: 0 0 calc(33.333% - 0.34rem); min-width: 0; padding: 0.6rem 0.3rem !important; }
+        .m-shell .pc-presenca > div > p:first-child { font-size: 1.2rem !important; }
+        .m-shell .pc-grau-row { flex-direction: column; align-items: flex-start !important; gap: 0.1rem; padding: 0.4rem 0.55rem !important; }
+        .m-shell .pc-grau-row p { font-size: 0.68rem !important; }
+        .m-shell .pc-grau-row span { margin-left: 0 !important; font-size: 0.64rem !important; }
+        .m-shell .pc-com-row { flex-direction: column; align-items: flex-start !important; gap: 0.3rem; padding: 0.5rem 0.7rem !important; }
+        .m-shell .pc-com-nome { flex-wrap: wrap; min-width: 0; }
+        .m-shell .pc-com-nome span { font-size: 0.8rem !important; overflow-wrap: anywhere; }
+        /* Instruções e trabalhos */
+        .m-shell .it-head { flex-direction: column; align-items: flex-start !important; gap: 0.5rem; }
+        .m-shell .it-head h3 { font-size: 0.9rem !important; }
+        .m-shell .it-head-acoes { flex-wrap: wrap; width: 100%; gap: 0.4rem !important; }
+        /* Balaustres: lista */
+        .m-shell .bal-linha { flex-wrap: wrap !important; gap: 0.25rem 0.6rem !important; padding: 0.5rem 0.6rem !important; }
+        .m-shell .bal-num { width: auto !important; flex: 1 1 auto !important; }
+        .m-shell .bal-data { width: auto !important; }
+        .m-shell .bal-tipo { width: auto !important; max-width: 38%; }
+        .m-shell .bal-acao { order: 4; margin-left: auto; }
+        .m-shell .bal-ordem { flex: 1 1 100% !important; width: 100% !important; order: 5; }
         /* Balaustres */
         .m-shell .bal-titulo { display: none; }
         .m-shell .bal-acoes { display: grid !important; grid-template-columns: 1fr 1fr; gap: 0.4rem !important; width: 100%; }
