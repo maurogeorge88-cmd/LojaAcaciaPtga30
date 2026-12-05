@@ -21,7 +21,7 @@ export default function QuadrosComendas({ irmaoId }) {
       try {
         const { data, error } = await supabase
           .from('irmaos_comendas')
-          .select('id, data_entrega, ano_referencia, concedida_por, comendas(nome, origem)')
+          .select('id, data_entrega, ano_referencia, concedida_por, classificacao, comendas(nome, origem)')
           .eq('irmao_id', irmaoId);
         if (error) throw error;
         if (ativo) setLista((data || []).filter(ic => ic.concedida_por !== 'nao_entregue' && ic.comendas));
@@ -72,7 +72,10 @@ export default function QuadrosComendas({ irmaoId }) {
                       <tbody>
                         {col.map((ic, i) => (
                           <tr key={ic.id} style={{ background: i % 2 === 0 ? 'var(--color-surface)' : 'var(--color-surface-2)' }}>
-                            <td style={td}>🎖️ {ic.comendas.nome}{ic.ano_referencia ? ` (${ic.ano_referencia})` : ''}</td>
+                            <td style={td}>
+                              🎖️ {ic.comendas.nome}{ic.ano_referencia ? ` (${ic.ano_referencia})` : ''}
+                              {ic.classificacao && <div style={{ fontSize: '0.75rem', fontWeight: 600, color: '#a78bfa', marginTop: '0.1rem' }}>🏅 {ic.classificacao}</div>}
+                            </td>
                             <td style={{ ...td, textAlign: 'right', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
                               {ic.data_entrega ? ic.data_entrega.split('-').reverse().join('/') : '—'}
                             </td>
