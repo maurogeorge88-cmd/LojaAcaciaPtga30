@@ -21,7 +21,7 @@ const opcoesInstrucao = (grau, atual) => {
 const TIPOS_SEM_INSTRUCAO = ['Trabalho Global', 'Peça de Arquitetura'];
 const corGrau = { Aprendiz: '#3b82f6', Companheiro: '#8b5cf6', Mestre: '#f59e0b' };
 
-export default function InstrucoesTrabalhos({ irmao, showSuccess, showError }) {
+export default function InstrucoesTrabalhos({ irmao, showSuccess, showError, mobile = false }) {
   const [registros, setRegistros] = useState([]);
   const [loading, setLoading] = useState(false);
   const [gerandoPdf, setGerandoPdf] = useState(false);
@@ -319,11 +319,11 @@ export default function InstrucoesTrabalhos({ irmao, showSuccess, showError }) {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div className="it-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <h3 style={{ fontWeight: '800', fontSize: '1rem', color: 'var(--color-text)', margin: 0 }}>
           📚 Instruções Recebidas e Trabalhos Apresentados
         </h3>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+        <div className="it-head-acoes" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.78rem', color: 'var(--color-text-muted)', cursor: 'pointer' }}>
             <input type="checkbox" checked={incluirPresencas} onChange={e => setIncluirPresencas(e.target.checked)} />
             Incluir presenças
@@ -341,6 +341,7 @@ export default function InstrucoesTrabalhos({ irmao, showSuccess, showError }) {
           >
             {gerandoPdf ? '⏳ Gerando...' : '📄 Gerar Relatório (PDF)'}
           </button>
+          {!mobile && (
           <button
             type="button"
             onClick={abrirNovo}
@@ -348,6 +349,7 @@ export default function InstrucoesTrabalhos({ irmao, showSuccess, showError }) {
           >
             + Novo Registro
           </button>
+          )}
         </div>
       </div>
 
@@ -368,6 +370,21 @@ export default function InstrucoesTrabalhos({ irmao, showSuccess, showError }) {
                 <span style={{ fontWeight: '800', fontSize: '0.85rem', color: corGrau[grau] }}>{grau}</span>
                 <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>({doGrau.length})</span>
               </div>
+              {mobile ? (
+                <div style={{ border: '1px solid var(--color-border)', borderTop: 'none' }}>
+                  {doGrau.map((r, idx) => (
+                    <div key={r.id} style={{ padding: '0.55rem 0.75rem', background: idx % 2 === 0 ? 'var(--color-surface)' : 'var(--color-surface-2)', borderTop: idx === 0 ? 'none' : '1px solid var(--color-border)' }}>
+                      <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--color-text)' }}>{r.numero_instrucao || '—'}</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginTop: '0.15rem', overflowWrap: 'anywhere' }}>
+                        {r.data_apresentacao
+                          ? <span style={{ color: '#10b981', fontWeight: 600 }}>{new Date(r.data_apresentacao + 'T00:00:00').toLocaleDateString('pt-BR')}</span>
+                          : <span style={{ color: '#f59e0b', fontWeight: 600 }}>Pendente</span>}
+                        {' - '}{r.tema || '—'}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
               <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', border: '1px solid var(--color-border)', borderTop: 'none' }}>
                 <thead>
                   <tr style={{ background: 'var(--color-surface-2)' }}>
@@ -407,6 +424,7 @@ export default function InstrucoesTrabalhos({ irmao, showSuccess, showError }) {
                   ))}
                 </tbody>
               </table>
+              )}
             </div>
           );
         })
