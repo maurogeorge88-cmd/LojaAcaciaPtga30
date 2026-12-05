@@ -16,6 +16,7 @@ export default function GerenciarGraus({ showSuccess, showError }) {
     imagem_url: '',
     cor_representativa: '#6366f1',
     ordem_exibicao: '',
+    grupo: '',
     ativo: true
   });
 
@@ -46,6 +47,7 @@ export default function GerenciarGraus({ showSuccess, showError }) {
       imagem_url: '',
       cor_representativa: '#6366f1',
       ordem_exibicao: '',
+      grupo: '',
       ativo: true
     });
     setGrauEditando(null);
@@ -63,7 +65,8 @@ export default function GerenciarGraus({ showSuccess, showError }) {
     const dados = {
       ...grauForm,
       numero_grau: parseInt(grauForm.numero_grau),
-      ordem_exibicao: grauForm.ordem_exibicao ? parseInt(grauForm.ordem_exibicao) : null
+      ordem_exibicao: grauForm.ordem_exibicao ? parseInt(grauForm.ordem_exibicao) : null,
+      grupo: grauForm.grupo && grauForm.grupo.trim() ? grauForm.grupo.trim() : null
     };
 
     if (grauEditando) {
@@ -103,6 +106,7 @@ export default function GerenciarGraus({ showSuccess, showError }) {
       imagem_url: grau.imagem_url || '',
       cor_representativa: grau.cor_representativa || '#6366f1',
       ordem_exibicao: grau.ordem_exibicao || '',
+      grupo: grau.grupo || '',
       ativo: grau.ativo
     });
     setGrauEditando(grau);
@@ -224,6 +228,24 @@ export default function GerenciarGraus({ showSuccess, showError }) {
                   placeholder="Ex: 1, 2, 3..."
                   className="w-full px-3 py-2 border rounded" style={{background:"var(--color-surface-2)",color:"var(--color-text)",border:"1px solid var(--color-border)"}}
                 />
+              </div>
+
+              {/* Grupo de graus (para agrupar no relatório do irmão) */}
+              <div className="md:col-span-2">
+                <label className="block text-sm font-medium mb-1" style={{color:"var(--color-text-muted)"}}>
+                  Grupo de graus (opcional)
+                </label>
+                <input
+                  type="text"
+                  list="grupos-graus"
+                  value={grauForm.grupo}
+                  onChange={(e) => setGrauForm({ ...grauForm, grupo: e.target.value })}
+                  placeholder="Ex: Graus Inefáveis"
+                  className="w-full px-3 py-2 border rounded" style={{background:"var(--color-surface-2)",color:"var(--color-text)",border:"1px solid var(--color-border)"}}
+                />
+                <datalist id="grupos-graus">
+                  <option value="Graus Inefáveis" /><option value="Graus Capitulares" /><option value="Graus Filosóficos" /><option value="Graus Administrativos" />
+                </datalist>
               </div>
 
               {/* Nome do Grau */}
