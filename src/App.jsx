@@ -1720,6 +1720,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
       'painel': true,
       'aniversariantes': true,
       'visualizar': true,
+      'quadro': true,
     };
     return (
       <AppMobile
