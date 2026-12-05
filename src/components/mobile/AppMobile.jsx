@@ -71,7 +71,7 @@ export default function AppMobile({
       case 'minhas-presencas':
         return <MinhaPresenca userData={userData} />;
       case 'cronograma':
-        return <Cronograma showSuccess={showSuccess} showError={showError} userEmail={userData?.email} permissoes={permissoesCronograma || permissoes} />;
+        return <Cronograma showSuccess={showSuccess} showError={showError} userEmail={userData?.email} permissoes={permissoesCronograma || permissoes} mobile />;
       case 'aniversariantes':
         return <Aniversariantes permissoes={permissoes} />;
       default:
@@ -131,7 +131,7 @@ export default function AppMobile({
         .m-shell .bal-num { width: auto !important; flex: 1 1 auto !important; }
         .m-shell .bal-data { width: auto !important; }
         .m-shell .bal-tipo { width: auto !important; max-width: 38%; }
-        .m-shell .bal-acao { order: 4; margin-left: auto; }
+        .m-shell .bal-acao { display: none !important; }
         .m-shell .bal-ordem { flex: 1 1 100% !important; width: 100% !important; order: 5; }
         /* Balaustres */
         .m-shell .bal-titulo { display: none; }
