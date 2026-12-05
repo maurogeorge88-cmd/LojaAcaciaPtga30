@@ -37,7 +37,7 @@ const lerPeriodo = () => {
   return 'semestral';
 };
 
-export default function CalendarioAnual({ eventos = [], ano = new Date().getFullYear(), podeEditar = false, onEditar, onExcluir, onVisualizar }) {
+export default function CalendarioAnual({ eventos = [], ano = new Date().getFullYear(), podeEditar = false, onEditar, onExcluir, onVisualizar, mobile = false }) {
   const hoje = hojeLocal();
   const [periodo, setPeriodo] = useState(lerPeriodo);
   const [mesSel, setMesSel] = useState(() => (ano === new Date().getFullYear() ? new Date().getMonth() : 0));
@@ -183,6 +183,52 @@ export default function CalendarioAnual({ eventos = [], ano = new Date().getFull
     const compacto = passado && !expandidos.has(ev.id); // sessão que já passou: só título e tipo
     const proximo = ev.data_evento === dataProximo && ev.tipo !== 'feriado' && ev.status !== 'cancelado';
     const nDias = proximo ? diasAte(ev.data_evento) : null;
+    if (mobile) {
+      const chipM = { ...chipBase, width: 'auto', maxWidth: '100%', fontSize: '0.66rem', padding: '0.1rem 0.5rem' };
+      const grauNome = ev.tipo !== 'feriado' && ev.grau_sessao_id ? NOME_GRAU_CRONOGRAMA[ev.grau_sessao_id] : '';
+      const hora = ev.hora_inicio ? `🕐 ${String(ev.hora_inicio).substring(0, 5)}${ev.hora_fim ? ` – ${String(ev.hora_fim).substring(0, 5)}` : ''}` : '';
+      return (
+        <div key={ev.id} ref={(el) => { refsLinhas.current[ev.id] = el; }}
+          onClick={() => {
+            if (compacto) { alternarExpandido(ev.id); return; }
+            if (onVisualizar) onVisualizar(ev);
+          }}
+          style={{ padding: compacto ? '0.5rem 0.75rem' : '0.7rem 0.75rem', cursor: 'pointer', borderBottom: '1px solid var(--color-border)',
+            background: proximo ? 'rgba(212,175,55,0.06)' : 'transparent', outline: proximo ? `1px solid ${OURO}` : 'none', outlineOffset: '-1px',
+            borderLeft: `4px solid ${cor}`, opacity: passado && !ehHoje ? 0.72 : 1 }}>
+          <div style={{ display: 'flex', gap: '0.65rem', alignItems: 'flex-start' }}>
+            <div style={{ width: '2.8rem', flexShrink: 0, textAlign: 'center' }}>
+              <div style={{ fontSize: '1.3rem', fontWeight: 800, lineHeight: 1, color: ehHoje ? 'var(--color-accent)' : 'var(--color-text)' }}>{pad(d.getDate())}</div>
+              <div style={{ fontSize: '0.6rem', fontWeight: 700, color: 'var(--color-text-muted)', marginTop: '0.15rem' }}>{DIAS_ABREV[d.getDay()]}</div>
+              {proximo && <div style={{ fontSize: '0.56rem', fontWeight: 800, color: OURO, marginTop: '0.2rem', lineHeight: 1.15 }}>{nDias === 0 ? '🔔 HOJE' : nDias === 1 ? '⏳ amanhã' : `⏳ em ${nDias} dias`}</div>}
+              {!proximo && ehHoje && <div style={{ fontSize: '0.56rem', fontWeight: 800, color: '#fff', background: 'var(--color-accent)', borderRadius: 999, marginTop: '0.2rem' }}>HOJE</div>}
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h4 style={{ margin: '0 0 0.35rem', fontSize: '0.9rem', fontWeight: 800, lineHeight: 1.25, color: 'var(--color-text)', textDecoration: cancelado ? 'line-through' : 'none', overflowWrap: 'anywhere' }}>{ev.titulo}</h4>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
+                <span style={{ ...chipM, fontWeight: 700, color: cor, background: `${cor}22`, border: `1px solid ${cor}66` }}>{rotuloDoTipo(ev.tipo)}</span>
+                {grauNome && <span style={{ ...chipM, fontWeight: 700, color: 'var(--color-text)', background: 'var(--color-surface-2)', border: '1px solid var(--color-border-light)' }}>{grauNome}</span>}
+                {ev.tipo !== 'feriado' && ev.status && <span style={{ ...chipM, fontWeight: 600, color: 'var(--color-text-muted)', border: '1px solid var(--color-border-light)' }}>{STATUS_ROTULO[ev.status] || ev.status}</span>}
+              </div>
+              {!compacto && (hora || ev.local) && (
+                <div style={{ marginTop: '0.4rem', fontSize: '0.76rem', color: 'var(--color-text-muted)', display: 'flex', flexWrap: 'wrap', gap: '0.1rem 0.7rem' }}>
+                  {hora && <span style={{ whiteSpace: 'nowrap' }}>{hora}</span>}
+                  {ev.local && <span style={{ overflowWrap: 'anywhere' }}>📍 {ev.local}</span>}
+                </div>
+              )}
+              {!compacto && ev.responsavel && <div style={{ marginTop: '0.15rem', fontSize: '0.76rem', color: 'var(--color-text-muted)', overflowWrap: 'anywhere' }}>👤 {ev.responsavel}</div>}
+            </div>
+          </div>
+          {!compacto && (ev.descricao || ev.observacoes) && (
+            <div style={{ marginTop: '0.55rem', paddingTop: '0.45rem', borderTop: '1px solid var(--color-border)' }}>
+              <div style={{ fontSize: '0.6rem', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--color-text-muted)', marginBottom: '0.15rem' }}>Assunto</div>
+              {ev.descricao && <div style={{ fontSize: '0.8rem', lineHeight: 1.4, color: 'var(--color-text)', whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{ev.descricao}</div>}
+              {ev.observacoes && <div style={{ marginTop: ev.descricao ? '0.4rem' : 0, fontSize: '0.76rem', lineHeight: 1.4, color: 'var(--color-text-muted)', whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>📝 {ev.observacoes}</div>}
+            </div>
+          )}
+        </div>
+      );
+    }
     return (
       <div key={ev.id} ref={(el) => { refsLinhas.current[ev.id] = el; }}
         onClick={() => {
