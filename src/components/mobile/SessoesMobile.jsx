@@ -2,7 +2,9 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { supabase } from '../../supabaseClient';
 import RegistroPresenca from '../RegistroPresenca';
+import ModalComposicaoLoja from '../ModalComposicaoLoja';
 
+const MESES_LONGO = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const MESES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
 const COR_GRAU = { 1: '#eab308', 2: '#10b981', 3: '#3b82f6', 4: '#8b5cf6' };
 const pad = (n) => String(n).padStart(2, '0');
@@ -38,6 +40,8 @@ export default function SessoesMobile() {
   const [salvando, setSalvando] = useState(false);
   const [msg, setMsg] = useState({ tipo: '', texto: '' });
   const [existentes, setExistentes] = useState([]);
+  const [composicao, setComposicao] = useState(null);
+  const [abertos, setAbertos] = useState({}); // mês → aberto/fechado (padrão: só o mês atual)
   const hoje = hojeLocal();
 
   const avisar = (tipo, texto) => { setMsg({ tipo, texto }); setTimeout(() => setMsg({ tipo: '', texto: '' }), 3500); };
@@ -104,6 +108,18 @@ export default function SessoesMobile() {
     };
   }, [sessoes, pres, hoje]);
 
+  const mesAtual = hoje.slice(0, 7);
+  const grupos = useMemo(() => {
+    const g = [];
+    sessoes.forEach(s => {
+      const ch = s.data_sessao.slice(0, 7);
+      const u = g[g.length - 1];
+      if (u && u.chave === ch) u.itens.push(s); else g.push({ chave: ch, itens: [s] });
+    });
+    return g;
+  }, [sessoes]);
+  const estaAberto = (ch) => (abertos[ch] !== undefined ? abertos[ch] : ch === mesAtual);
+
   const abrirNova = () => {
     setEditando(null);
     setForm({ ...FORM_VAZIO, grauSessao: graus[0]?.id || '' });
@@ -169,7 +185,7 @@ export default function SessoesMobile() {
       )}
 
       {/* Mini dashboard */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.4rem', marginBottom: '0.7rem' }}>
+      <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.4rem', marginBottom: '0.7rem' }}>
         {kpi(resumo.total, 'Sessões', '#3b82f6')}
         {kpi(resumo.pct == null ? null : `${resumo.pct}%`, 'Presença', '#10b981')}
         {kpi(resumo.media, 'Média/sessão', '#8b5cf6')}
@@ -185,36 +201,52 @@ export default function SessoesMobile() {
 
       {loading ? <p style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Carregando...</p>
         : sessoes.length === 0 ? <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>Nenhuma sessão em {ano}.</p>
-        : sessoes.map(s => {
-          const d = new Date(s.data_sessao + 'T00:00:00');
-          const cg = COR_GRAU[s.grau_sessao_id] || '#64748b';
-          const p = pres[s.id];
-          const futura = s.data_sessao > hoje;
+        : grupos.map(gr => {
+          const aberto = estaAberto(gr.chave);
+          const [ay, am] = gr.chave.split('-').map(Number);
           return (
-            <div key={s.id} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, marginBottom: '0.5rem', overflow: 'hidden' }}>
-              <div onClick={() => setRegistroId(s.id)} style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', padding: '0.55rem 0.7rem', cursor: 'pointer' }}>
-                <div style={{ width: 46, flexShrink: 0, textAlign: 'center', border: '1px solid var(--color-border-light)', borderRadius: 8, overflow: 'hidden', background: 'var(--color-bg)' }}>
-                  <div style={{ background: cg, color: '#fff', fontSize: '0.58rem', fontWeight: 800, padding: '0.08rem 0' }}>{MESES[d.getMonth()]}</div>
-                  <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--color-text)', lineHeight: 1.2, paddingBottom: '0.1rem' }}>{pad(d.getDate())}</div>
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
-                    <span style={pil(cg)}>{relUm(s.graus_sessao)?.nome || '—'}</span>
-                    {relUm(s.classificacoes_sessao)?.nome && <span style={pil('#f59e0b')}>{relUm(s.classificacoes_sessao).nome}</span>}
+            <div key={gr.chave} style={{ marginBottom: '0.5rem' }}>
+              <button onClick={() => setAbertos(o => ({ ...o, [gr.chave]: !aberto }))}
+                style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.55rem 0.8rem', marginBottom: aberto ? '0.5rem' : 0,
+                  background: gr.chave === mesAtual ? 'rgba(59,130,246,0.12)' : 'var(--color-surface-2)', border: '1px solid var(--color-border)', borderRadius: 8, color: 'var(--color-text)', fontWeight: 700, fontSize: '0.85rem' }}>
+                <span>{MESES_LONGO[am - 1]} de {ay} · {gr.itens.length} {gr.itens.length === 1 ? 'sessão' : 'sessões'}</span>
+                <span style={{ color: 'var(--color-text-muted)' }}>{aberto ? '▾' : '▸'}</span>
+              </button>
+              {aberto && gr.itens.map(s => {
+              const d = new Date(s.data_sessao + 'T00:00:00');
+              const cg = COR_GRAU[s.grau_sessao_id] || '#64748b';
+              const p = pres[s.id];
+              const futura = s.data_sessao > hoje;
+              return (
+                <div key={s.id} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, marginBottom: '0.5rem', overflow: 'hidden' }}>
+                  <div onClick={() => setRegistroId(s.id)} style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', padding: '0.55rem 0.7rem', cursor: 'pointer' }}>
+                    <div style={{ width: 46, flexShrink: 0, textAlign: 'center', border: '1px solid var(--color-border-light)', borderRadius: 8, overflow: 'hidden', background: 'var(--color-bg)' }}>
+                      <div style={{ background: cg, color: '#fff', fontSize: '0.58rem', fontWeight: 800, padding: '0.08rem 0' }}>{MESES[d.getMonth()]}</div>
+                      <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--color-text)', lineHeight: 1.2, paddingBottom: '0.1rem' }}>{pad(d.getDate())}</div>
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
+                        <span style={pil(cg)}>{relUm(s.graus_sessao)?.nome || '—'}</span>
+                        {relUm(s.classificacoes_sessao)?.nome && <span style={pil('#f59e0b')}>{relUm(s.classificacoes_sessao).nome}</span>}
+                      </div>
+                      <div style={{ fontSize: '0.74rem', marginTop: '0.25rem', fontWeight: 600,
+                        color: futura ? 'var(--color-text-muted)' : p?.total ? '#10b981' : '#f59e0b' }}>
+                        {futura ? '🗓 Agendada' : p?.total ? `✓ ${p.presentes}/${p.total} presentes` : '⚠ Lançar presença'}
+                      </div>
+                      {s.observacoes && <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', wordBreak: 'break-word' }}>💬 {s.observacoes}</div>}
+                    </div>
+                    <span style={{ color: 'var(--color-text-muted)', fontSize: '1.2rem' }}>›</span>
                   </div>
-                  <div style={{ fontSize: '0.74rem', marginTop: '0.25rem', fontWeight: 600,
-                    color: futura ? 'var(--color-text-muted)' : p?.total ? '#10b981' : '#f59e0b' }}>
-                    {futura ? '🗓 Agendada' : p?.total ? `✓ ${p.presentes}/${p.total} presentes` : '⚠ Lançar presença'}
+                  <div style={{ display: 'flex', borderTop: '1px solid var(--color-border)' }}>
+                    <button onClick={() => setRegistroId(s.id)} style={{ flex: 2, padding: '0.45rem', background: 'transparent', border: 'none', color: 'var(--color-accent)', fontWeight: 700, fontSize: '0.78rem' }}>📝 Presença</button>
+                    <button onClick={() => setComposicao(s)} style={{ flex: 1.3, padding: '0.45rem', background: 'transparent', border: 'none', borderLeft: '1px solid var(--color-border)', color: 'var(--color-text)', fontSize: '0.78rem' }}>👥 Composição</button>
+                <button onClick={() => abrirEditar(s)} style={{ flex: 1, padding: '0.45rem', background: 'transparent', border: 'none', borderLeft: '1px solid var(--color-border)', color: 'var(--color-text)', fontSize: '0.78rem' }}>✏️</button>
+                    <button onClick={() => setExcluindo(s)} style={{ flex: 1, padding: '0.45rem', background: 'transparent', border: 'none', borderLeft: '1px solid var(--color-border)', color: '#ef4444', fontSize: '0.78rem' }}>🗑️</button>
                   </div>
-                  {s.observacoes && <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', wordBreak: 'break-word' }}>💬 {s.observacoes}</div>}
                 </div>
-                <span style={{ color: 'var(--color-text-muted)', fontSize: '1.2rem' }}>›</span>
-              </div>
-              <div style={{ display: 'flex', borderTop: '1px solid var(--color-border)' }}>
-                <button onClick={() => setRegistroId(s.id)} style={{ flex: 2, padding: '0.45rem', background: 'transparent', border: 'none', color: 'var(--color-accent)', fontWeight: 700, fontSize: '0.78rem' }}>📝 Presença</button>
-                <button onClick={() => abrirEditar(s)} style={{ flex: 1, padding: '0.45rem', background: 'transparent', border: 'none', borderLeft: '1px solid var(--color-border)', color: 'var(--color-text)', fontSize: '0.78rem' }}>✏️ Editar</button>
-                <button onClick={() => setExcluindo(s)} style={{ flex: 1, padding: '0.45rem', background: 'transparent', border: 'none', borderLeft: '1px solid var(--color-border)', color: '#ef4444', fontSize: '0.78rem' }}>🗑️</button>
-              </div>
+              );
+            
+              })}
             </div>
           );
         })}
@@ -257,6 +289,8 @@ export default function SessoesMobile() {
           </div>
         </div>
       )}
+
+      {composicao && <ModalComposicaoLoja sessao={composicao} onFechar={() => setComposicao(null)} />}
 
       {excluindo && (
         <div onClick={() => setExcluindo(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 70, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
