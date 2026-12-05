@@ -133,6 +133,7 @@ export default function ModalComposicaoLoja({ sessao, onFechar }) {
     }
   };
 
+  const compacto = typeof window !== 'undefined' && window.innerWidth < 640;
   const F = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
   return (
@@ -200,7 +201,7 @@ export default function ModalComposicaoLoja({ sessao, onFechar }) {
             <div style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '1px', color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', marginBottom: '6px' }}>
               Presentes por grau
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px' }}>
+            <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: compacto ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)', gap: '6px' }}>
               {tiles.map((t) => (
                 <div key={t.sigla} style={{ textAlign: 'center', padding: '8px 2px 7px', borderRadius: '10px', background: 'rgba(255,255,255,0.06)', border: `1px solid ${t.cor}55` }}>
                   <div style={{ fontSize: '22px', fontWeight: 800, color: t.cor, lineHeight: 1 }}>{t.val}</div>
@@ -211,18 +212,35 @@ export default function ModalComposicaoLoja({ sessao, onFechar }) {
             </div>
 
             {/* Faixa complementar */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', marginTop: '10px' }}>
-              {[
-                { rot: 'Licenciados', val: lic, cor: '#93c5fd' },
-                { rot: 'C/ prerrogativa', val: prer, cor: '#c4b5fd' },
-                { rot: 'Visitantes', val: visit, cor: OURO },
-              ].map((x) => (
+            {(() => {
+              const mini = (x) => (
                 <div key={x.rot} style={{ textAlign: 'center', padding: '7px 2px', borderRadius: '10px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.12)' }}>
                   <div style={{ fontSize: '17px', fontWeight: 800, color: x.cor, lineHeight: 1 }}>{x.val}</div>
                   <div style={{ fontSize: '9.5px', color: 'rgba(255,255,255,0.65)', marginTop: '3px' }}>{x.rot}</div>
                 </div>
-              ))}
-            </div>
+              );
+              const linha = <div style={{ height: '1px', background: 'rgba(255,255,255,0.15)', margin: '10px 0' }} />;
+              const vis = { rot: 'Visitantes', val: visit, cor: OURO };
+              const lic2 = { rot: 'Licenciados', val: lic, cor: '#93c5fd' };
+              const pre2 = { rot: 'C/ prerrogativa', val: prer, cor: '#c4b5fd' };
+              if (!compacto) {
+                return (
+                  <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', marginTop: '10px' }}>
+                    {[lic2, pre2, vis].map(mini)}
+                  </div>
+                );
+              }
+              return (
+                <>
+                  {linha}
+                  <div style={{ width: '50%', margin: '0 auto' }}>{mini(vis)}</div>
+                  {linha}
+                  <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px' }}>
+                    {[lic2, pre2].map(mini)}
+                  </div>
+                </>
+              );
+            })()}
 
             <div style={{ marginTop: '12px', textAlign: 'center', fontSize: '9px', color: 'rgba(255,255,255,0.4)', lineHeight: 1.3 }}>
               Licenciados e irmãos com prerrogativa não entram no cálculo da presença.
