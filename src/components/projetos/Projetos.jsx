@@ -13,7 +13,7 @@ const IMG_COLUNA_J = supabase.storage.from('cronograma').getPublicUrl('coluna-j.
 // Exercício (ano) de um projeto/campanha = ano da data de início.
 const anoDoProjeto = (p) => (p?.data_inicio ? String(p.data_inicio).substring(0, 4) : 'Sem data');
 
-export default function Projetos({ showSuccess, showError, permissoes }) {
+export default function Projetos({ showSuccess, showError, permissoes, mobile = false }) {
   const [projetos, setProjetos] = useState([]);
   const [modalVisualizacao, setModalVisualizacao] = useState(false);
   const [projetoVisualizar, setProjetoVisualizar] = useState(null);
@@ -640,7 +640,7 @@ export default function Projetos({ showSuccess, showError, permissoes }) {
     background: ativo ? 'var(--color-accent)' : 'var(--color-surface-2)', color: ativo ? '#fff' : 'var(--color-text-muted)',
   });
   const kpiCard = (titulo, valor, cor, sub) => (
-    <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderTop: `4px solid ${cor}`, borderRadius: 'var(--radius-lg)', padding: '0.9rem 1.1rem' }}>
+    <div className="pj-kpi" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderTop: `4px solid ${cor}`, borderRadius: 'var(--radius-lg)', padding: '0.9rem 1.1rem' }}>
       <div style={{ fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--color-text-muted)' }}>{titulo}</div>
       <div style={{ fontSize: '1.45rem', fontWeight: 800, color: cor, marginTop: '0.2rem' }}>{valor}</div>
       {sub && <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>{sub}</div>}
@@ -651,7 +651,7 @@ export default function Projetos({ showSuccess, showError, permissoes }) {
   return (
     <div className="max-w-7xl mx-auto -mx-3" style={{background:"var(--color-bg)",minHeight:"100vh",padding:"0.5rem",overflowX:"hidden"}}>
       {/* Header */}
-      <div className="px-3 mb-4">
+      {!mobile && <div className="px-3 mb-4">
         <div style={{background:'var(--color-surface)',border:'1px solid var(--color-border)',borderTop:'4px solid var(--color-accent)',borderRadius:'var(--radius-lg)',padding:'1rem 1.25rem',display:'flex',flexWrap:'wrap',gap:'0.75rem',alignItems:'center',justifyContent:'space-between'}}>
           <div>
             <h2 style={{margin:0,fontSize:'1.5rem',fontWeight:800,color:'var(--color-text)'}}>🎯 Projetos e Campanhas da Loja</h2>
@@ -676,10 +676,10 @@ export default function Projetos({ showSuccess, showError, permissoes }) {
             )}
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Abas principais */}
-      <div className="px-3 mb-4" style={{display:'flex',gap:'0.5rem',flexWrap:'wrap'}}>
+      <div className="px-3 mb-4 pj-abas" style={{display:'flex',gap:'0.5rem',flexWrap:'wrap'}}>
         {[['campanha','🎗️ Campanhas', projetos.filter(p => p.tipo === 'campanha').length],['projeto','📁 Projetos', projetos.filter(p => p.tipo !== 'campanha').length]].map(([k, r, n]) => (
           <button key={k} onClick={() => { setAba(k); setFiltroSubtipo('todos'); setBusca(''); }}
             style={{padding:'0.6rem 1.4rem',borderRadius:'999px',fontSize:'0.92rem',fontWeight:800,cursor:'pointer',
@@ -856,6 +856,55 @@ export default function Projetos({ showSuccess, showError, permissoes }) {
             const totalReceitas = calcularTotalReceitas(projeto);
             const saldo = calcularSaldo(projeto, totalCustos, totalReceitas);
             const percentual = calcularPercentual(projeto, totalCustos);
+
+            if (mobile) {
+              const ehCamp = projeto.tipo === 'campanha';
+              const pct = ehCamp
+                ? (parseFloat(projeto.valor_previsto) > 0 ? (totalReceitas / parseFloat(projeto.valor_previsto)) * 100 : 0)
+                : percentual;
+              const chipM = { padding: '0.1rem 0.55rem', borderRadius: '999px', fontSize: '0.66rem', fontWeight: 700, whiteSpace: 'nowrap' };
+              const dt = (d) => new Date(d + 'T00:00:00').toLocaleDateString('pt-BR');
+              const linha = (rot, val, cor, forte) => (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '0.5rem', padding: forte ? '0.35rem 0.5rem' : '0.12rem 0', background: forte ? 'var(--color-surface-2)' : 'transparent', borderRadius: forte ? 'var(--radius-md)' : 0 }}>
+                  <span style={{ fontSize: '0.74rem', fontWeight: forte ? 800 : 600, color: 'var(--color-text-muted)' }}>{rot}</span>
+                  <span style={{ fontSize: forte ? '0.95rem' : '0.82rem', fontWeight: 800, color: cor }}>R$ {val.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                </div>
+              );
+              return (
+                <div key={projeto.id} onClick={() => abrirFinanceiro(projeto, 'receitas')}
+                  style={{ cursor: 'pointer', borderRadius: 'var(--radius-xl)', padding: '0.8rem 0.85rem', background: 'var(--color-surface)', border: ehCamp ? '2px solid #f59e0b' : '1px solid var(--color-border)' }}>
+                  <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 800, lineHeight: 1.25, color: 'var(--color-text)', overflowWrap: 'anywhere' }}>{projeto.nome}</h3>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginTop: '0.4rem' }}>
+                    <span style={{ ...(tipoInfo?.style || { background: 'var(--color-surface-2)', color: 'var(--color-text-muted)', border: '1px solid var(--color-border)' }), ...chipM }}>{tipoInfo?.label || projeto.tipo}</span>
+                    <span style={{ ...(statusInfo?.style || { background: 'var(--color-surface-2)', color: 'var(--color-text-muted)', border: '1px solid var(--color-border)' }), ...chipM }}>{statusInfo?.label || projeto.status}</span>
+                  </div>
+                  <div style={{ marginTop: '0.45rem', fontSize: '0.74rem', color: 'var(--color-text-muted)', display: 'flex', flexWrap: 'wrap', gap: '0.1rem 0.8rem' }}>
+                    {projeto.data_inicio && <span>📅 {dt(projeto.data_inicio)}</span>}
+                    {projeto.data_prevista_termino && <span>🎯 {dt(projeto.data_prevista_termino)}</span>}
+                    {projeto.data_finalizacao && <span>✅ {dt(projeto.data_finalizacao)}</span>}
+                  </div>
+                  {projeto.responsavel && <div style={{ marginTop: '0.1rem', fontSize: '0.74rem', color: 'var(--color-text-muted)', overflowWrap: 'anywhere' }}>👤 {projeto.responsavel}</div>}
+                  {projeto.descricao && <div style={{ marginTop: '0.45rem', fontSize: '0.78rem', lineHeight: 1.35, color: 'var(--color-text)', overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{projeto.descricao}</div>}
+                  <div style={{ marginTop: '0.55rem', paddingTop: '0.45rem', borderTop: '1px solid var(--color-border)' }}>
+                    {linha(ehCamp ? 'Meta' : 'Previsto', parseFloat(projeto.valor_previsto || 0), ehCamp ? '#f59e0b' : '#3b82f6')}
+                    {linha(ehCamp ? 'Arrecadado' : 'Receitas', totalReceitas, '#10b981')}
+                    {linha(ehCamp ? 'Repassado' : 'Custos', totalCustos, '#ef4444')}
+                    {ehCamp
+                      ? linha(saldo < 0 ? 'Saldo negativo' : Math.abs(saldo) < 0.005 ? 'Totalmente repassada' : 'Saldo a repassar', saldo, saldo < 0 ? '#ef4444' : Math.abs(saldo) < 0.005 ? '#10b981' : '#f59e0b', true)
+                      : linha('Saldo', saldo, saldo >= 0 ? '#10b981' : '#ef4444', true)}
+                    <div style={{ marginTop: '0.45rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.68rem', color: 'var(--color-text-muted)', marginBottom: '0.15rem' }}>
+                        <span>{ehCamp ? 'Progresso da meta' : 'Execução do orçamento'}</span>
+                        <strong style={{ color: 'var(--color-text)' }}>{pct.toFixed(1)}%</strong>
+                      </div>
+                      <div style={{ width: '100%', borderRadius: 999, height: 8, overflow: 'hidden', background: 'var(--color-surface-3)' }}>
+                        <div style={{ height: 8, borderRadius: 999, width: `${Math.min(100, pct)}%`, background: ehCamp ? (pct >= 100 ? '#10b981' : '#f59e0b') : (pct > 100 ? '#ef4444' : pct > 75 ? '#f59e0b' : 'var(--color-accent)') }} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
 
             return (
               <div key={projeto.id} className="rounded-xl p-5 hover:shadow-xl transition" style={{display:"flex",flexDirection:"column",height:"100%",...(
