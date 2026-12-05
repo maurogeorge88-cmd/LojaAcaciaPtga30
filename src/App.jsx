@@ -1723,6 +1723,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
             onAbrirModelos={() => {}}
             onAbrirEleicaoPosse={() => {}}
             grauUsuario={grauUsuarioLogado}
+            mobile
           />
         }
         onSair={handleLogout}
