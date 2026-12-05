@@ -3,7 +3,7 @@ import { calcularPresencaIrmao } from '../../utils/calcularPresencaIrmao';
 import { supabase } from '../../supabaseClient';
 import { gerarRelatorioIndividualPDF } from '../../utils/gerarRelatorioIndividualPDF';
 
-const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose }) => {
+const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile = false }) => {
   const [irmao, setIrmao]                           = useState(null);
   const [anoPresenca, setAnoPresenca]               = useState(new Date().getFullYear().toString());
   const [anosDisponiveis, setAnosDisponiveis]       = useState([]);
@@ -270,10 +270,10 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose }) => {
                 { k:'ini', ic:'🔨', r:'Iniciação', d:irmao.data_iniciacao, c:COR_GRAU['Aprendiz'] },
                 { k:'ele', ic:'📐', r:'Elevação',  d:irmao.data_elevacao,  c:COR_GRAU['Companheiro'] },
                 { k:'exa', ic:'⚒️', r:'Exaltação', d:irmao.data_exaltacao, c:COR_GRAU['Mestre'] },
-                ...(irmao.mestre_instalado || irmao.data_instalacao ? [{ k:'ins', ic:'⭐', r:'Instalação', d:irmao.data_instalacao, c:COR_GRAU['Mestre Instalado'] }] : []),
+                ...(mobile || irmao.mestre_instalado || irmao.data_instalacao ? [{ k:'ins', ic:'⭐', r:'Instalação', d:irmao.data_instalacao, c:COR_GRAU['Mestre Instalado'] }] : []),
               ];
               return (
-                <div style={{display:'grid',gridTemplateColumns:`repeat(${etapas.length}, minmax(110px, 1fr))`,overflowX:'auto'}}>
+                <div className="m-timeline" style={{display:'grid',gridTemplateColumns:`repeat(${etapas.length}, minmax(110px, 1fr))`,overflowX:'auto'}}>
                   {etapas.map((e, idx) => {
                     const feito = !!e.d;
                     const ant = idx > 0 ? etapas[idx-1].d : null;
@@ -313,7 +313,7 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose }) => {
             </div>
             {dadosPresenca && (
               <>
-                <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(110px,1fr))',gap:'0.6rem',marginBottom:'0.75rem'}}>
+                <div className="pc-presenca" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(110px,1fr))',gap:'0.6rem',marginBottom:'0.75rem'}}>
                   {[
                     {label:'Total Sessões', val:dadosPresenca.totalSessoes,       cor:'var(--color-accent)'},
                     {label:'Presenças',     val:dadosPresenca.presencas,          cor:'#10b981'},
@@ -388,7 +388,7 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose }) => {
                   {colunas.map((coluna, ci) => coluna.length > 0 && (
                     <div key={ci} style={{borderRadius:'var(--radius-lg)',overflow:'hidden',border:'1px solid var(--color-border)'}}>
                       {coluna.map((g,i)=>(
-                        <div key={g.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'0.45rem 0.75rem',background:i%2===0?'var(--color-surface-2)':'var(--color-surface)',borderBottom:i<coluna.length-1?'1px solid var(--color-border)':'none'}}>
+                        <div key={g.id} className="pc-grau-row" style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'0.45rem 0.75rem',background:i%2===0?'var(--color-surface-2)':'var(--color-surface)',borderBottom:i<coluna.length-1?'1px solid var(--color-border)':'none'}}>
                           <p style={{fontWeight:'600',color:'var(--color-text)',margin:0,fontSize:'0.78rem'}}>Grau {g.graus_maconicos?.numero_grau}° — {g.graus_maconicos?.nome_grau}</p>
                           <span style={{fontSize:'0.68rem',color:'var(--color-text-muted)',whiteSpace:'nowrap',marginLeft:'0.5rem'}}>{fmtData(g.data_conquista)}</span>
                         </div>
@@ -437,8 +437,8 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose }) => {
                   const orig = com.comissoes?.origem;
                   const anoInicio = com.comissoes?.data_inicio ? new Date(com.comissoes.data_inicio).getFullYear() : null;
                   return (
-                    <div key={com.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'0.6rem 1rem',background:i%2===0?'var(--color-surface-2)':'var(--color-surface)',borderBottom:i<comissoesAtivas.length-1?'1px solid var(--color-border)':'none'}}>
-                      <div style={{display:'flex',alignItems:'center',gap:'0.5rem'}}>
+                    <div key={com.id} className="pc-com-row" style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'0.6rem 1rem',background:i%2===0?'var(--color-surface-2)':'var(--color-surface)',borderBottom:i<comissoesAtivas.length-1?'1px solid var(--color-border)':'none'}}>
+                      <div className="pc-com-nome" style={{display:'flex',alignItems:'center',gap:'0.5rem'}}>
                         <span style={{fontSize:'0.72rem',color:orig==='interna'?'#3b82f6':'#8b5cf6'}}>{orig==='interna'?'🏢':'🌐'}</span>
                         <span style={{fontWeight:'600',color:'var(--color-text)',fontSize:'0.875rem'}}>{com.comissoes?.nome||'Sem nome'}</span>
                         {anoInicio && (
@@ -461,7 +461,7 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose }) => {
                     const anoFim = com.comissoes?.data_fim ? new Date(com.comissoes.data_fim).getFullYear() : null;
                     const periodo = anoInicio ? (anoFim && anoFim !== anoInicio ? `${anoInicio} - ${anoFim}` : `${anoInicio}`) : (com.data_saida ? fmtData(com.data_saida) : '—');
                     return (
-                      <div key={com.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'0.5rem 1rem',background:i%2===0?'var(--color-surface-2)':'var(--color-surface)',borderBottom:i<comissoesInativas.length-1?'1px solid var(--color-border)':'none'}}>
+                      <div key={com.id} className="pc-com-row" style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'0.5rem 1rem',background:i%2===0?'var(--color-surface-2)':'var(--color-surface)',borderBottom:i<comissoesInativas.length-1?'1px solid var(--color-border)':'none'}}>
                         <span style={{color:'var(--color-text)',fontSize:'0.85rem'}}>{com.comissoes?.nome||'Sem nome'}</span>
                         <span style={{fontSize:'0.72rem',color:'var(--color-text-muted)'}}>{periodo}</span>
                       </div>
