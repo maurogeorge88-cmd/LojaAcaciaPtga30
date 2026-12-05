@@ -13,7 +13,7 @@ import InstrucoesTrabalhos from './InstrucoesTrabalhos';
 import QuadrosComendas from './QuadrosComendas';
 import { gerarFichaIrmaoPDF } from '../../utils/gerarFichaIrmaoPDF';
 
-const VisualizarIrmaos = ({ irmaos, onEdit, onViewProfile, onViewPerfilCompleto, onUpdate, showSuccess, showError, permissoes, userData }) => {
+const VisualizarIrmaos = ({ irmaos, onEdit, onViewProfile, onViewPerfilCompleto, onUpdate, showSuccess, showError, permissoes, userData, mobile = false }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [situacaoFilter, setSituacaoFilter] = useState('regular,licenciado');
   const [grauFilter, setGrauFilter] = useState('todos');
@@ -309,6 +309,7 @@ const VisualizarIrmaos = ({ irmaos, onEdit, onViewProfile, onViewPerfilCompleto,
             <div
               key={irmao.id}
               className="rounded-lg transition-opacity hover:opacity-95 overflow-hidden"
+              onClick={mobile ? () => onViewPerfilCompleto && onViewPerfilCompleto(irmao.id) : undefined}
               style={irmao.eh_profano
                 ? {borderTop:"2px solid #dc2626",borderRight:"2px solid #dc2626",borderBottom:"2px solid #dc2626",borderLeft:"8px solid #dc2626",background:"var(--color-surface)",boxShadow:"0 0 0 1px rgba(220,38,38,0.35)"}
                 : situacao === 'licenciado'
@@ -368,7 +369,7 @@ const VisualizarIrmaos = ({ irmaos, onEdit, onViewProfile, onViewPerfilCompleto,
                   </span>
                   
                   {/* ← NOVO: Periodicidade de Pagamento Editável */}
-                  <select
+                  {!mobile && <select
                     value={irmao.periodicidade_pagamento || 'Mensal'}
                     onChange={async (e) => {
                       e.stopPropagation();
@@ -392,11 +393,11 @@ const VisualizarIrmaos = ({ irmaos, onEdit, onViewProfile, onViewPerfilCompleto,
                     <option value="Mensal">📅 Mensal</option>
                     <option value="Semestral">📆 Semestral</option>
                     <option value="Anual">📊 Anual</option>
-                  </select>
+                  </select>}
                 </div>
 
                 {/* Botões de Ação */}
-                <div className="mt-2.5 flex gap-1.5">
+                {!mobile && <div className="mt-2.5 flex gap-1.5">
                   <button
                     onClick={() => onViewProfile(irmao.id)}
                     style={{padding:"0.3rem 0.4rem",background:"var(--color-accent)",color:"#fff",border:"none",borderRadius:"var(--radius-md)",fontSize:"0.8rem",cursor:"pointer"}}
@@ -441,7 +442,7 @@ const VisualizarIrmaos = ({ irmaos, onEdit, onViewProfile, onViewPerfilCompleto,
                       🗑️
                     </button>
                   )}
-                </div>
+                </div>}
               </div>
             </div>
           );
