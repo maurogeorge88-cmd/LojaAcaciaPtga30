@@ -13,6 +13,7 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile
   const [dadosPresenca, setDadosPresenca]           = useState(null);
   const [dadosFinanceiro, setDadosFinanceiro]       = useState(null);
   const [grausFilosoficos, setGrausFilosoficos]     = useState([]);
+  const [grausCadastrados, setGrausCadastrados]     = useState([]);
   const [historicoCargos, setHistoricoCargos]       = useState([]);
   const [comissoesAtivas, setComissoesAtivas]       = useState([]);
   const [comissoesInativas, setComissoesInativas]   = useState([]);
@@ -111,8 +112,11 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile
 
   const carregarGrausFilosoficos = async () => {
     try {
-      const { data } = await supabase.from('vida_maconica').select('*, graus_maconicos(numero_grau, nome_grau)').eq('irmao_id',irmaoId).order('data_conquista',{ascending:false});
+      const { data } = await supabase.from('vida_maconica').select('*, graus_maconicos(numero_grau, nome_grau, rito, grupo)').eq('irmao_id',irmaoId).order('data_conquista',{ascending:false});
       setGrausFilosoficos(data||[]);
+      // todos os graus ativos cadastrados (para saber se o grupo está completo)
+      const { data: todos } = await supabase.from('graus_maconicos').select('numero_grau, rito, grupo').eq('ativo', true);
+      setGrausCadastrados(todos||[]);
     } catch(e) { setGrausFilosoficos([]); }
   };
 
@@ -383,29 +387,6 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile
 
           </>)}
 
-          {/* ── Graus Filosóficos ─────────────────────────────────────────── */}
-          <section style={sSection}>
-            <h3 style={sSecTitle}>🎓 Graus Filosóficos ({grausFilosoficos.length})</h3>
-            {grausFilosoficos.length > 0 ? (() => {
-              const meio = Math.ceil(grausFilosoficos.length / 2);
-              const colunas = [grausFilosoficos.slice(0, meio), grausFilosoficos.slice(meio)];
-              return (
-                <div style={{display:'grid',gridTemplateColumns:colunas[1].length>0?'1fr 1fr':'1fr',gap:'0.75rem'}}>
-                  {colunas.map((coluna, ci) => coluna.length > 0 && (
-                    <div key={ci} style={{borderRadius:'var(--radius-lg)',overflow:'hidden',border:'1px solid var(--color-border)'}}>
-                      {coluna.map((g,i)=>(
-                        <div key={g.id} className="pc-grau-row" style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'0.45rem 0.75rem',background:i%2===0?'var(--color-surface-2)':'var(--color-surface)',borderBottom:i<coluna.length-1?'1px solid var(--color-border)':'none'}}>
-                          <p style={{fontWeight:'600',color:'var(--color-text)',margin:0,fontSize:'0.78rem'}}>Grau {g.graus_maconicos?.numero_grau}° — {g.graus_maconicos?.nome_grau}</p>
-                          <span style={{fontSize:'0.68rem',color:'var(--color-text-muted)',whiteSpace:'nowrap',marginLeft:'0.5rem'}}>{fmtData(g.data_conquista)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              );
-            })() : <p style={{color:'var(--color-text-muted)',textAlign:'center',padding:'1rem'}}>Nenhum grau filosófico registrado</p>}
-          </section>
-
           {/* ── Cargos Ocupados na Loja ───────────────────────────────────── */}
           <section style={sSection}>
             <h3 style={sSecTitle}>🏛️ Cargos Ocupados na Loja ({historicoCargos.length})</h3>
@@ -494,6 +475,57 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile
                 ))}
               </div>
             ) : <p style={{color:'var(--color-text-muted)',textAlign:'center',padding:'1rem'}}>Nenhum evento participado</p>}
+          </section>
+
+
+          {/* ── Graus Filosóficos (agrupados por tipo) — por último ──────── */}
+          <section style={{...sSection, marginTop:'1rem', marginBottom:'0.5rem'}}>
+            <h3 style={sSecTitle}>🎓 Graus Filosóficos ({grausFilosoficos.length})</h3>
+            {grausFilosoficos.length > 0 ? (() => {
+              const validos = grausFilosoficos.filter(g => g.graus_maconicos);
+              const ritos = [...new Set(validos.map(g => g.graus_maconicos.rito))].sort();
+              const fmtUltimo = (g) => `${g.graus_maconicos.numero_grau}° — ${g.graus_maconicos.nome_grau}${g.data_conquista ? ` · ${fmtData(g.data_conquista)}` : ''}`;
+              const linhas = [];
+              ritos.forEach(rito => {
+                const doRito = validos.filter(g => g.graus_maconicos.rito === rito);
+                const cadastrados = grausCadastrados.filter(g => g.rito === rito);
+                const grupos = {}; const avulsos = [];
+                doRito.forEach(g => { const gp = g.graus_maconicos.grupo; if (gp) (grupos[gp] = grupos[gp] || []).push(g); else avulsos.push(g); });
+                const ultimo = (lista) => lista.slice().sort((a, b) => b.graus_maconicos.numero_grau - a.graus_maconicos.numero_grau)[0];
+                Object.keys(grupos)
+                  .sort((a, b) => Math.min(...grupos[a].map(x => x.graus_maconicos.numero_grau)) - Math.min(...grupos[b].map(x => x.graus_maconicos.numero_grau)))
+                  .forEach(nome => {
+                    const doGrupo = cadastrados.filter(g => g.grupo === nome);
+                    const nums = doGrupo.map(g => g.numero_grau);
+                    const faixa = nums.length ? ` (${Math.min(...nums)}º ao ${Math.max(...nums)}º)` : '';
+                    const total = Math.max(doGrupo.length, grupos[nome].length);
+                    const completo = grupos[nome].length >= total;
+                    linhas.push({ k: `${rito}-${nome}`, rito, titulo: nome + faixa, status: completo ? 'Completo' : `${grupos[nome].length} de ${total} graus`, completo, ultimo: fmtUltimo(ultimo(grupos[nome])) });
+                  });
+                avulsos.sort((a, b) => a.graus_maconicos.numero_grau - b.graus_maconicos.numero_grau).forEach(g => {
+                  linhas.push({ k: g.id, rito, titulo: `Grau ${g.graus_maconicos.numero_grau}° — ${g.graus_maconicos.nome_grau}`, status: 'Conquistado', completo: false, neutro: true, ultimo: g.data_conquista ? fmtData(g.data_conquista) : '' });
+                });
+              });
+              return (
+                <div style={{display:'flex',flexDirection:'column',gap:'0.5rem'}}>
+                  {linhas.map(l => (
+                    <div key={l.k} style={{borderRadius:'var(--radius-lg)',border:'1px solid var(--color-border)',borderLeft:`4px solid ${l.completo ? '#10b981' : l.neutro ? 'var(--color-accent)' : '#f59e0b'}`,background:'var(--color-surface-2)',padding:'0.6rem 0.8rem'}}>
+                      <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'0.5rem',flexWrap:'wrap'}}>
+                        <div style={{minWidth:0}}>
+                          {ritos.length > 1 && <div style={{fontSize:'0.62rem',fontWeight:700,textTransform:'uppercase',color:'var(--color-text-muted)'}}>{l.rito}</div>}
+                          <div style={{fontWeight:700,fontSize:'0.88rem',color:'var(--color-text)',overflowWrap:'anywhere'}}>{l.titulo}</div>
+                        </div>
+                        <span style={{flexShrink:0,padding:'0.1rem 0.6rem',borderRadius:'999px',fontSize:'0.7rem',fontWeight:700,whiteSpace:'nowrap',
+                          background: l.completo ? 'rgba(16,185,129,0.15)' : l.neutro ? 'var(--color-accent-bg)' : 'rgba(245,158,11,0.15)',
+                          color: l.completo ? '#10b981' : l.neutro ? 'var(--color-accent)' : '#f59e0b',
+                          border: `1px solid ${l.completo ? 'rgba(16,185,129,0.4)' : l.neutro ? 'var(--color-accent)' : 'rgba(245,158,11,0.4)'}`}}>{l.status}</span>
+                      </div>
+                      {l.ultimo && <div style={{marginTop:'0.25rem',fontSize:'0.75rem',color:'var(--color-text-muted)',overflowWrap:'anywhere'}}>{l.neutro ? '' : 'Último: '}{l.ultimo}</div>}
+                    </div>
+                  ))}
+                </div>
+              );
+            })() : <p style={{color:'var(--color-text-muted)',textAlign:'center',padding:'1rem'}}>Nenhum grau filosófico registrado</p>}
           </section>
 
         </div>
