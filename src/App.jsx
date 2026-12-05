@@ -1708,6 +1708,10 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
         irmaoLogadoId={irmaoLogadoId}
         permissoes={permissoes}
         permissoesCronograma={{ ...permissoes, canEdit: pode(mapaPermissoes, 'cronograma', 'editar'), canEditMembers: pode(mapaPermissoes, 'cronograma', 'editar') }}
+        irmaos={irmaos}
+        comissoes={comissoes}
+        onUpdateIrmaos={loadIrmaos}
+        onUpdateComissoes={loadComissoes}
         onAbrirTela={(id) => { if (id === 'balaustres') setCurrentPage('balaustres'); }}
         balaustresNode={
           <Balaustres
