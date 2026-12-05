@@ -715,12 +715,13 @@ export default function Projetos({ showSuccess, showError, permissoes, mobile = 
         <div style={{background:'var(--color-surface)',border:'1px solid var(--color-border)',borderRadius:'var(--radius-lg)',padding:'0.85rem 1rem',display:'flex',flexDirection:'column',gap:'0.65rem'}}>
           <div style={{display:'flex',gap:'0.6rem',flexWrap:'wrap',alignItems:'center'}}>
             <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="🔍 Buscar por nome ou responsável..."
-              style={{flex:'1 1 240px',padding:'0.5rem 0.85rem',borderRadius:'var(--radius-lg)',background:'var(--color-surface-2)',color:'var(--color-text)',border:'1px solid var(--color-border)'}} />
+              style={{flex: mobile ? '1 1 100%' : '1 1 240px',padding:'0.5rem 0.85rem',borderRadius:'var(--radius-lg)',background:'var(--color-surface-2)',color:'var(--color-text)',border:'1px solid var(--color-border)'}} />
             <select value={anoEfetivo} onChange={(e) => setFiltroAno(f => ({ ...f, [aba]: e.target.value }))}
               style={{padding:'0.5rem 0.75rem',borderRadius:'var(--radius-lg)',background:'var(--color-surface-2)',color:'var(--color-text)',border:'1px solid var(--color-border)',fontWeight:700}}>
               {anosAba.map(a => <option key={a} value={a}>{a === 'Sem data' ? 'Sem data' : a}</option>)}
               <option value="todos">Todos</option>
             </select>
+            {mobile && <button onClick={() => setFiltroStatus('todos')} style={segBtn(filtroStatus === 'todos')}>Todos ({contaStatus('todos')})</button>}
             {aba === 'projeto' && (
               <select value={filtroSubtipo} onChange={(e) => setFiltroSubtipo(e.target.value)}
                 style={{padding:'0.5rem 0.75rem',borderRadius:'var(--radius-lg)',background:'var(--color-surface-2)',color:'var(--color-text)',border:'1px solid var(--color-border)'}}>
@@ -729,12 +730,20 @@ export default function Projetos({ showSuccess, showError, permissoes, mobile = 
               </select>
             )}
           </div>
+          {mobile ? (
+            <div style={{display:'flex',flexDirection:'column',gap:'0.4rem'}}>
+              {[['andamento','🔄 Em andamento'],['concluido','✅ Concluídos'],['suspcanc','⏸️ Suspensos/Cancelados']].map(([k, r]) => (
+                <button key={k} onClick={() => setFiltroStatus(k)} style={{...segBtn(filtroStatus === k), width:'100%', textAlign:'center'}}>{r} ({contaStatus(k)})</button>
+              ))}
+            </div>
+          ) : (
           <div style={{display:'flex',gap:'0.4rem',flexWrap:'wrap',alignItems:'center'}}>
             <span style={{fontSize:'0.72rem',fontWeight:700,color:'var(--color-text-muted)',width:64}}>STATUS</span>
             {[['andamento','🔄 Em andamento'],['concluido','✅ Concluídos'],['suspcanc','⏸️ Suspensos/Cancelados'],['todos','Todos']].map(([k, r]) => (
               <button key={k} onClick={() => setFiltroStatus(k)} style={segBtn(filtroStatus === k)}>{r} ({contaStatus(k)})</button>
             ))}
           </div>
+          )}
         </div>
       </div>
 
