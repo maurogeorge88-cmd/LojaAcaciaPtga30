@@ -27,8 +27,12 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile
     userData?.cargo?.toLowerCase() === 'tesoureiro' ||
     userData?.cargo?.toLowerCase() === 'chanceler';
 
+  // No celular qualquer irmão vê os dados dos outros; presença e financeiro só do próprio perfil
+  const ehProprio = irmaoLogadoId != null && String(irmaoId) === String(irmaoLogadoId);
+  const carregaSensiveis = !mobile || ehProprio;
+
   useEffect(() => {
-    if (!podeVerOutros && irmaoId !== irmaoLogadoId) {
+    if (!mobile && !podeVerOutros && irmaoId !== irmaoLogadoId) {
       alert('Acesso negado. Você só pode visualizar seu próprio perfil completo.');
       onClose(); return;
     }
@@ -48,6 +52,7 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile
       if (error) throw error;
       setIrmao(irmaoData);
 
+      if (carregaSensiveis) {
       const { data: anosData } = await supabase.from('registros_presenca')
         .select('sessoes_presenca!inner(data_sessao)').eq('membro_id', irmaoId);
       const anos = [...new Set(anosData?.map(r => new Date(r.sessoes_presenca.data_sessao).getFullYear()))].sort((a,b)=>b-a);
@@ -61,6 +66,7 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile
 
       await carregarPresenca(irmaoData);
       await carregarFinanceiro();
+      }
       await carregarGrausFilosoficos();
       await carregarHistoricoCargos();
       await carregarComissoes();
