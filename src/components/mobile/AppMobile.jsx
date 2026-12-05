@@ -16,6 +16,7 @@ import Projetos from '../projetos/Projetos';
 import Comissoes from '../comissoes/Comissoes';
 import SessoesMobile from './SessoesMobile';
 import QuadroIrmaos from '../irmaos/QuadroIrmaos';
+import LojasVisitantes from '../irmaos/LojasVisitantes';
 
 export const CHAVE_MOBILE = 'sysmacom_mobile';
 
@@ -51,6 +52,7 @@ const TELAS = [
   { id: 'aniversariantes',icone: '🎉', titulo: 'Aniversariantes' },
   { id: 'visualizar',    icone: '👥', titulo: 'Irmãos' },
   { id: 'quadro',        icone: '📋', titulo: 'Quadro de Irmãos' },
+  { id: 'lojas',         icone: '🏛️', titulo: 'Lojas Maçônicas' },
   { id: 'projetos',      icone: '🎯', titulo: 'Projetos / Campanhas' },
   { id: 'comissoes',     icone: '🏛️', titulo: 'Comissões' },
   { id: 'sessoes',       icone: '📝', titulo: 'Sessões e presença' },
@@ -107,6 +109,8 @@ export default function AppMobile({
             {irmaoAberto && <PerfilCompletoIrmao irmaoId={irmaoAberto} userData={userData} irmaoLogadoId={irmaoLogadoId} onClose={() => setIrmaoAberto(null)} mobile />}
           </>
         );
+      case 'lojas':
+        return <LojasVisitantes showSuccess={showSuccess} showError={showError} permissoes={permissoes} mobile />;
       case 'quadro':
         return (
           <>
