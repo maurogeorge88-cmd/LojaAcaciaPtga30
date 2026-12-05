@@ -3,7 +3,7 @@ import { supabase } from '../../supabaseClient';
 import { formatarData } from '../../utils/formatters';
 import AtividadesComissao from './AtividadesComissao';
 
-const Comissoes = ({ comissoes, irmaos, onUpdate, showSuccess, showError, permissoes, userData }) => {
+const Comissoes = ({ comissoes, irmaos, onUpdate, showSuccess, showError, permissoes, userData, mobile = false }) => {
   // Verificar se as props essenciais existem
   if (!comissoes || !irmaos) {
     return (
@@ -467,7 +467,7 @@ const Comissoes = ({ comissoes, irmaos, onUpdate, showSuccess, showError, permis
     const qtdAtiv = contagemAtividades[comissao.id] || 0;
     const presidente = nomePresidente(comissao.id);
     return (
-      <div key={comissao.id} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderTop: `3px solid ${cor}`, borderRadius: 'var(--radius-xl)', padding: '1rem 1.1rem', display: 'flex', flexDirection: 'column', gap: '0.7rem', minWidth: 0 }}>
+      <div key={comissao.id} onClick={mobile ? () => handleVisualizar(comissao) : undefined} style={{ cursor: mobile ? 'pointer' : undefined, background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderTop: `3px solid ${cor}`, borderRadius: 'var(--radius-xl)', padding: '1rem 1.1rem', display: 'flex', flexDirection: 'column', gap: '0.7rem', minWidth: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
           <button onClick={() => handleVisualizar(comissao)} title="Ver detalhes"
             style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', color: 'var(--color-text)', fontWeight: 800, fontSize: '1rem', lineHeight: 1.3, minWidth: 0, overflowWrap: 'anywhere' }}>
@@ -489,7 +489,13 @@ const Comissoes = ({ comissoes, irmaos, onUpdate, showSuccess, showError, permis
           {presidente && <span title="Presidente da comissão">⭐ {presidente}</span>}
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem', marginTop: 'auto', paddingTop: '0.7rem', borderTop: '1px solid var(--color-border)' }}>
+        {mobile ? (
+          <div style={{ marginTop: 'auto', paddingTop: '0.55rem', borderTop: '1px solid var(--color-border)', fontSize: '0.76rem', color: 'var(--color-text-muted)', display: 'flex', flexWrap: 'wrap', gap: '0.2rem 1rem' }}>
+            <span>👥 <strong style={{ color: 'var(--color-text)' }}>{qtdInt}</strong> integrantes</span>
+            <span>📋 <strong style={{ color: 'var(--color-text)' }}>{qtdAtiv}</strong> atividades</span>
+          </div>
+        ) : null}
+        <div className="co-botoes" style={{ display: mobile ? 'none' : 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem', marginTop: 'auto', paddingTop: '0.7rem', borderTop: '1px solid var(--color-border)' }}>
           <button onClick={() => setModalIntegrantes(comissao)} style={btnCartao('#3b82f6')} title="Ver os integrantes">
             👥 Integrantes <strong>{qtdInt}</strong>
           </button>
@@ -647,7 +653,7 @@ const Comissoes = ({ comissoes, irmaos, onUpdate, showSuccess, showError, permis
       {/* CABEÇALHO */}
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginBottom: '1.25rem' }}>
         <div>
-          <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--color-text)', margin: 0 }}>🏛️ Comissões</h2>
+          <h2 className="co-titulo" style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--color-text)', margin: 0 }}>🏛️ Comissões</h2>
           <p style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', margin: '0.2rem 0 0' }}>
             {anoExibido === 0 ? 'Todas as comissões cadastradas' : `Comissões de ${anoExibido}`}
           </p>
@@ -664,7 +670,7 @@ const Comissoes = ({ comissoes, irmaos, onUpdate, showSuccess, showError, permis
             ))}
             <option value={0}>Todos ({comissoes.length})</option>
           </select>
-          {podeEditar && (
+          {!mobile && podeEditar && (
             <button onClick={() => { limparFormulario(); setModalComissaoAberto(true); }}
               style={{ height: '2.6rem', padding: '0 1.2rem', background: 'var(--color-accent)', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: 700, fontSize: '0.875rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
               ➕ Nova Comissão
@@ -682,7 +688,7 @@ const Comissoes = ({ comissoes, irmaos, onUpdate, showSuccess, showError, permis
               {anoExibido !== 0 ? `Estão sendo exibidas as comissões de ${anoExibido}. ` : ''}Cadastre as novas comissões do ano.
             </p>
           </div>
-          {podeEditar && (
+          {!mobile && podeEditar && (
             <button onClick={() => { limparFormulario(); setModalComissaoAberto(true); }}
               style={{ height: '2.2rem', padding: '0 1rem', background: '#f59e0b', color: '#fff', border: 'none', borderRadius: 'var(--radius-md)', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}>
               ➕ Cadastrar comissão de {anoAtual}
@@ -692,7 +698,7 @@ const Comissoes = ({ comissoes, irmaos, onUpdate, showSuccess, showError, permis
       )}
 
       {/* INDICADORES */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-4">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-4 co-kpis">
         <div style={cartaoKpi('var(--color-accent)')}>
           <p style={rotuloKpi}>Comissões {anoExibido === 0 ? '(todas)' : `em ${anoExibido}`}</p>
           <p style={{ margin: '0.25rem 0 0.5rem', fontSize: '2rem', fontWeight: 800, color: 'var(--color-text)', lineHeight: 1.1 }}>{comissoesDoAno.length}</p>
@@ -716,7 +722,7 @@ const Comissoes = ({ comissoes, irmaos, onUpdate, showSuccess, showError, permis
       </div>
 
       {/* ABAS */}
-      <div style={{ display: 'inline-flex', gap: '0.25rem', padding: '0.25rem', background: 'var(--color-surface)', border: '1px solid var(--color-border-light)', borderRadius: 'var(--radius-lg)', marginBottom: '1rem' }}>
+      <div className="co-abas" style={{ display: 'inline-flex', gap: '0.25rem', padding: '0.25rem', background: 'var(--color-surface)', border: '1px solid var(--color-border-light)', borderRadius: 'var(--radius-lg)', marginBottom: '1rem' }}>
         {[['interna', '🏛️ Internas (Loja)', qtdInternas], ['externa', '🌐 Externas (Participação)', qtdExternas]].map(([valor, rotulo, qtd]) => (
           <button key={valor} onClick={() => setAbaAtiva(valor)}
             style={{ padding: '0.5rem 1.1rem', borderRadius: 'var(--radius-md)', border: 'none', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 700,
