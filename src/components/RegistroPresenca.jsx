@@ -15,7 +15,7 @@ const calcularIdade = (dataNascimento) => {
   return idade;
 };
 
-export default function RegistroPresenca({ sessaoId, onVoltar }) {
+export default function RegistroPresenca({ sessaoId, onVoltar, mobile = false }) {
   const [loading, setLoading] = useState(true);
   const [salvando, setSalvando] = useState(false);
   const [sessao, setSessao] = useState(null);
@@ -542,12 +542,12 @@ export default function RegistroPresenca({ sessaoId, onVoltar }) {
   }
 
   return (
-    <div style={{maxWidth:"72rem",margin:"0 auto",padding:"1.5rem",background:"var(--color-bg)",minHeight:"100vh",overflowX:"hidden"}}>
+    <div style={{maxWidth:"72rem",margin:"0 auto",padding:mobile?"0.25rem 0 5rem":"1.5rem",background:"var(--color-bg)",minHeight:mobile?"auto":"100vh",overflowX:"hidden"}}>
       {/* Cabeçalho */}
-      <div className="rounded-lg p-6 mb-6" style={{background:"var(--color-surface)",border:"1px solid var(--color-border)"}}>
-        <div className="flex items-center justify-between mb-4">
+      <div className="rounded-lg p-6 mb-6" style={{background:"var(--color-surface)",border:"1px solid var(--color-border)",...(mobile?{padding:"0.8rem",marginBottom:"0.7rem"}:{})}}>
+        <div className="flex items-center justify-between mb-4" style={mobile?{marginBottom:"0.6rem",gap:"0.5rem"}:undefined}>
           <div>
-            <h2 className="text-2xl font-bold" style={{color:"var(--color-text)"}}>
+            <h2 className="text-2xl font-bold" style={{color:"var(--color-text)",...(mobile?{fontSize:"1.05rem"}:{})}}>
               Registro de Presença
             </h2>
             <p style={{color:"var(--color-text-muted)",marginTop:"0.25rem"}}>
@@ -567,18 +567,18 @@ export default function RegistroPresenca({ sessaoId, onVoltar }) {
         </div>
 
         {/* Estatísticas */}
-        <div className="grid grid-cols-3 gap-4 mt-4">
-          <div style={{background:"rgba(59,130,246,0.1)",border:"1px solid rgba(59,130,246,0.3)",borderLeft:"4px solid #3b82f6",borderRadius:"var(--radius-lg)",padding:"1rem",textAlign:"center"}}>
-            <p style={{fontSize:"0.82rem",fontWeight:"600",color:"#3b82f6",marginBottom:"0.25rem"}}>Total de Irmãos</p>
-            <p style={{fontSize:"1.875rem",fontWeight:"800",color:"var(--color-text)"}}>{totalIrmaos}</p>
+        <div className="grid grid-cols-3 gap-4 mt-4" style={mobile?{gridTemplateColumns:"repeat(3,1fr)",gap:"0.4rem",marginTop:"0.4rem"}:undefined}>
+          <div style={{background:"rgba(59,130,246,0.1)",border:"1px solid rgba(59,130,246,0.3)",borderLeft:"4px solid #3b82f6",borderRadius:"var(--radius-lg)",padding:mobile?"0.4rem":"1rem",textAlign:"center"}}>
+            <p style={{fontSize:mobile?"0.68rem":"0.82rem",fontWeight:"600",color:"#3b82f6",marginBottom:"0.25rem"}}>Total de Irmãos</p>
+            <p style={{fontSize:mobile?"1.3rem":"1.875rem",fontWeight:"800",color:"var(--color-text)"}}>{totalIrmaos}</p>
           </div>
-          <div style={{background:"rgba(16,185,129,0.1)",border:"1px solid rgba(16,185,129,0.3)",borderLeft:"4px solid #10b981",borderRadius:"var(--radius-lg)",padding:"1rem",textAlign:"center"}}>
-            <p style={{fontSize:"0.82rem",fontWeight:"600",color:"#10b981",marginBottom:"0.25rem"}}>Presentes</p>
-            <p style={{fontSize:"1.875rem",fontWeight:"800",color:"#10b981"}}>{totalPresentes}</p>
+          <div style={{background:"rgba(16,185,129,0.1)",border:"1px solid rgba(16,185,129,0.3)",borderLeft:"4px solid #10b981",borderRadius:"var(--radius-lg)",padding:mobile?"0.4rem":"1rem",textAlign:"center"}}>
+            <p style={{fontSize:mobile?"0.68rem":"0.82rem",fontWeight:"600",color:"#10b981",marginBottom:"0.25rem"}}>Presentes</p>
+            <p style={{fontSize:mobile?"1.3rem":"1.875rem",fontWeight:"800",color:"#10b981"}}>{totalPresentes}</p>
           </div>
-          <div style={{background:"rgba(239,68,68,0.1)",border:"1px solid rgba(239,68,68,0.3)",borderLeft:"4px solid #ef4444",borderRadius:"var(--radius-lg)",padding:"1rem",textAlign:"center"}}>
-            <p style={{fontSize:"0.82rem",fontWeight:"600",color:"#ef4444",marginBottom:"0.25rem"}}>Ausentes</p>
-            <p style={{fontSize:"1.875rem",fontWeight:"800",color:"#ef4444"}}>{totalAusentes}</p>
+          <div style={{background:"rgba(239,68,68,0.1)",border:"1px solid rgba(239,68,68,0.3)",borderLeft:"4px solid #ef4444",borderRadius:"var(--radius-lg)",padding:mobile?"0.4rem":"1rem",textAlign:"center"}}>
+            <p style={{fontSize:mobile?"0.68rem":"0.82rem",fontWeight:"600",color:"#ef4444",marginBottom:"0.25rem"}}>Ausentes</p>
+            <p style={{fontSize:mobile?"1.3rem":"1.875rem",fontWeight:"800",color:"#ef4444"}}>{totalAusentes}</p>
           </div>
         </div>
       </div>
@@ -591,24 +591,24 @@ export default function RegistroPresenca({ sessaoId, onVoltar }) {
       )}
 
       {/* Ferramentas */}
-      <div className="rounded-lg p-4 mb-6" style={{background:"var(--color-surface)",border:"1px solid var(--color-border)"}}>
-        <div className="flex gap-4 items-center">
+      <div className="rounded-lg p-4 mb-6" style={{background:"var(--color-surface)",border:"1px solid var(--color-border)",...(mobile?{padding:"0.6rem",marginBottom:"0.7rem"}:{})}}>
+        <div className="flex gap-4 items-center" style={mobile?{flexWrap:"wrap",gap:"0.5rem"}:undefined}>
           <input
             type="text"
             placeholder="🔍 Buscar irmão..."
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            style={{flex:1,background:"var(--color-surface-2)",color:"var(--color-text)",border:"1px solid var(--color-border)",borderRadius:"var(--radius-md)",padding:"0.5rem 1rem",outline:"none"}}
+            style={{flex:mobile?"1 1 100%":1,minWidth:0,background:"var(--color-surface-2)",color:"var(--color-text)",border:"1px solid var(--color-border)",borderRadius:"var(--radius-md)",padding:"0.5rem 1rem",outline:"none"}}
           />
           <button
             onClick={marcarTodosPresentes}
-            style={{padding:"0.5rem 1rem",background:"#10b981",color:"#fff",border:"none",borderRadius:"var(--radius-md)",cursor:"pointer",fontWeight:"700"}}
+            style={{padding:"0.5rem 0.6rem",flex:mobile?1:undefined,fontSize:mobile?"0.78rem":undefined,background:"#10b981",color:"#fff",border:"none",borderRadius:"var(--radius-md)",cursor:"pointer",fontWeight:"700"}}
           >
             ✓ Marcar Todos Presentes
           </button>
           <button
             onClick={desmarcarTodos}
-            style={{padding:"0.5rem 1rem",background:"var(--color-surface-2)",color:"var(--color-text)",border:"1px solid var(--color-border)",borderRadius:"var(--radius-md)",cursor:"pointer",fontWeight:"600"}}
+            style={{padding:"0.5rem 0.6rem",flex:mobile?1:undefined,fontSize:mobile?"0.78rem":undefined,background:"var(--color-surface-2)",color:"var(--color-text)",border:"1px solid var(--color-border)",borderRadius:"var(--radius-md)",cursor:"pointer",fontWeight:"600"}}
           >
             ✗ Desmarcar Todos
           </button>
@@ -617,6 +617,43 @@ export default function RegistroPresenca({ sessaoId, onVoltar }) {
 
       {/* Lista de Irmãos */}
       <div className="rounded-lg overflow-hidden" style={{background:"var(--color-surface)",border:"1px solid var(--color-border)"}}>
+        {mobile ? (
+          <div>
+            {irmaosFiltrados.map((irmao) => {
+              const pres = presencas[irmao.membro_id] || false;
+              return (
+                <div key={irmao.membro_id} style={{padding:"0.55rem 0.7rem",borderBottom:"1px solid var(--color-border)",background:pres?"rgba(16,185,129,0.06)":"transparent"}}>
+                  <div style={{display:"flex",alignItems:"center",gap:"0.5rem"}}>
+                    <div style={{flex:1,minWidth:0}}>
+                      <div style={{fontSize:"0.85rem",fontWeight:600,color:"var(--color-text)",wordBreak:"break-word"}}>{irmao.nome_completo}</div>
+                      <div style={{display:"flex",flexWrap:"wrap",gap:"0.25rem",marginTop:"0.2rem"}}>
+                        <span style={{padding:"0.05rem 0.45rem",fontSize:"0.65rem",fontWeight:700,borderRadius:"999px",background:"rgba(59,130,246,0.15)",color:"#3b82f6",border:"1px solid rgba(59,130,246,0.3)"}}>{irmao.grau_atual}</span>
+                        {irmao.esta_licenciado_efetivo && <span style={{padding:"0.05rem 0.45rem",fontSize:"0.65rem",fontWeight:700,borderRadius:"999px",background:"rgba(245,158,11,0.15)",color:"#f59e0b",border:"1px solid rgba(245,158,11,0.3)"}}>Licenciado</span>}
+                        {irmao.tem_prerrogativa && <span style={{padding:"0.05rem 0.45rem",fontSize:"0.65rem",fontWeight:700,borderRadius:"999px",background:"rgba(139,92,246,0.15)",color:"#8b5cf6",border:"1px solid rgba(139,92,246,0.3)"}}>Prerrogativa</span>}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handlePresencaChange(irmao.membro_id, !pres)}
+                      style={{flexShrink:0,minWidth:"5.2rem",height:"2.3rem",borderRadius:"var(--radius-md)",border:"none",fontWeight:700,fontSize:"0.78rem",cursor:"pointer",background:pres?"#10b981":"var(--color-surface-2)",color:pres?"#fff":"#ef4444",boxShadow:pres?"none":"inset 0 0 0 1px rgba(239,68,68,0.4)"}}
+                    >
+                      {pres ? "✓ Presente" : "✗ Ausente"}
+                    </button>
+                  </div>
+                  {!pres && (
+                    <input
+                      type="text"
+                      placeholder="Motivo da ausência..."
+                      value={justificativas[irmao.membro_id] || ''}
+                      onChange={(e) => handleJustificativaChange(irmao.membro_id, e.target.value)}
+                      style={{width:"100%",marginTop:"0.4rem",padding:"0.35rem 0.6rem",background:"var(--color-surface-2)",color:"var(--color-text)",border:"1px solid var(--color-border)",borderRadius:"var(--radius-md)",fontSize:"0.8rem",outline:"none",boxSizing:"border-box"}}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y">
             <thead style={{background:"var(--color-surface-2)"}}>
@@ -698,7 +735,7 @@ export default function RegistroPresenca({ sessaoId, onVoltar }) {
             </tbody>
           </table>
         </div>
-
+        )}
         {irmaosFiltrados.length === 0 && (
           <div className="text-center py-8">
   <span style={{color:"var(--color-text-muted)"}}>{busca ? 'Nenhum irmão encontrado com esse nome.' : 'Nenhum irmão elegível para esta sessão.'}</span>
@@ -707,11 +744,11 @@ export default function RegistroPresenca({ sessaoId, onVoltar }) {
       </div>
 
       {/* Seção de Visitantes */}
-      <div className="rounded-lg p-6 mt-6" style={{background:"var(--color-surface)",border:"1px solid var(--color-border)"}}>
+      <div className="rounded-lg p-6 mt-6" style={{background:"var(--color-surface)",border:"1px solid var(--color-border)",...(mobile?{padding:"0.7rem",marginTop:"0.7rem"}:{})}}>
         <h3 className="text-lg font-bold mb-4" style={{color:"var(--color-text)"}}>👥 Visitantes</h3>
         
         {/* Formulário */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-4">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-4" style={mobile?{gridTemplateColumns:"1fr",gap:"0.5rem"}:undefined}>
           <CampoNomeVisitante
             value={visitanteForm.nome_visitante}
             onChangeText={(v) => setVisitanteForm({...visitanteForm, nome_visitante: v})}
@@ -803,7 +840,20 @@ export default function RegistroPresenca({ sessaoId, onVoltar }) {
         </div>
 
         {/* Tabela */}
-        {visitantes.length > 0 ? (
+        {visitantes.length > 0 ? (mobile ? (
+          <div>
+            {visitantes.map((v) => (
+              <div key={v.id} style={{display:"flex",alignItems:"center",gap:"0.5rem",padding:"0.5rem 0.2rem",borderBottom:"1px solid var(--color-border)",background:visitanteEditandoId===v.id?"var(--color-accent-bg)":"transparent"}}>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:"0.85rem",fontWeight:600,color:"var(--color-text)",wordBreak:"break-word"}}>{v.eh_autoridade && <span style={{marginRight:"0.3rem"}}>🎖️</span>}{v.nome_visitante}</div>
+                  <div style={{fontSize:"0.72rem",color:"var(--color-text-muted)",wordBreak:"break-word"}}>{nomeLojaDe(v)}{cidadeDe(v) ? ` · ${cidadeDe(v)}` : ''}</div>
+                </div>
+                <button onClick={() => editarVisitante(v)} style={{background:"none",border:"none",cursor:"pointer",fontSize:"1.05rem"}}>✏️</button>
+                <button onClick={() => excluirVisitante(v.id)} style={{background:"none",border:"none",cursor:"pointer",fontSize:"1.05rem"}}>🗑️</button>
+              </div>
+            ))}
+          </div>
+        ) : (
           <table className="w-full text-sm">
             <thead style={{background:"var(--color-surface-2)"}}>
               <tr style={{borderBottom:"1px solid var(--color-border)"}}>
@@ -844,23 +894,23 @@ export default function RegistroPresenca({ sessaoId, onVoltar }) {
               ))}
             </tbody>
           </table>
-        ) : (
+        )        ) : (
           <p style={{fontSize:"0.875rem",textAlign:"center",padding:"0.75rem",color:"var(--color-text-muted)"}}>Nenhum visitante registrado</p>
         )}
       </div>
 
       {/* Botão Salvar */}
-      <div className="mt-6 flex justify-end gap-4">
+      <div className="mt-6 flex justify-end gap-4" style={mobile?{position:"fixed",left:0,right:0,bottom:0,zIndex:40,padding:"0.6rem 0.8rem",background:"var(--color-surface)",borderTop:"1px solid var(--color-border)",marginTop:0,gap:"0.6rem"}:undefined}>
         <button
           onClick={onVoltar}
-          style={{padding:"0.75rem 1.5rem",background:"var(--color-surface-2)",color:"var(--color-text)",border:"1px solid var(--color-border)",borderRadius:"var(--radius-md)",cursor:"pointer",fontWeight:"600"}}
+          style={{padding:mobile?"0.7rem 1rem":"0.75rem 1.5rem",flex:mobile?1:undefined,background:"var(--color-surface-2)",color:"var(--color-text)",border:"1px solid var(--color-border)",borderRadius:"var(--radius-md)",cursor:"pointer",fontWeight:"600"}}
         >
           Cancelar
         </button>
         <button
           onClick={handleSalvar}
           disabled={salvando}
-          style={{padding:'0.75rem 1.5rem',background:salvando?'var(--color-surface-3)':'var(--color-accent)',color:'#fff',border:'none',borderRadius:'var(--radius-md)',cursor:salvando?'not-allowed':'pointer',fontWeight:'700',opacity:salvando?0.6:1}}
+          style={{padding:mobile?'0.7rem 1rem':'0.75rem 1.5rem',flex:mobile?2:undefined,background:salvando?'var(--color-surface-3)':'var(--color-accent)',color:'#fff',border:'none',borderRadius:'var(--radius-md)',cursor:salvando?'not-allowed':'pointer',fontWeight:'700',opacity:salvando?0.6:1}}
         >
           {salvando ? 'Salvando...' : 'Salvar Presenças'}
         </button>
