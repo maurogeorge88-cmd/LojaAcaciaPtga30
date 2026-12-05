@@ -124,7 +124,7 @@ export default function AppMobile({
         .m-shell .m-conteudo .px-8 { padding-left: 0.4rem; padding-right: 0.4rem; }
         .m-shell .m-conteudo .py-6 { padding-top: 0.4rem; padding-bottom: 0.4rem; }
         /* grades com colunas fixas passam a se adaptar à largura da tela (exceto calendário de 7 colunas) */
-        .m-shell .m-conteudo [style*="grid-template-columns"]:not([style*="repeat(7"]):not([style*="repeat(12"]):not(.m-timeline):not(.pc-presenca) {
+        .m-shell .m-conteudo [style*="grid-template-columns"]:not([style*="repeat(7"]):not([style*="repeat(12"]):not(.m-timeline):not(.pc-presenca):not(.m-keep) {
           grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)) !important;
         }
         .m-shell .m-conteudo [style*="display: grid"] > *, .m-shell .m-conteudo [style*="display: flex"] > * { min-width: 0; }
