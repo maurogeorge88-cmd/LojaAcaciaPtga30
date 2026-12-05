@@ -5,7 +5,6 @@ export default function VisualizarAltosGraus() {
   const [irmaosComGraus, setIrmaosComGraus] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filtroRito, setFiltroRito] = useState('');
-  const [irmaoSelecionado, setIrmaoSelecionado] = useState(null);
 
   useEffect(() => {
     carregarIrmaosComGraus();
@@ -37,7 +36,9 @@ export default function VisualizarAltosGraus() {
           ...item.grau,
           data_conquista: item.data_conquista,
           loja_conferente: item.loja_conferente,
-          oriente_conferente: item.oriente_conferente
+          oriente_conferente: item.oriente_conferente,
+          observacoes: item.observacoes,
+          conquista_id: item.id
         });
       });
 
@@ -137,29 +138,45 @@ export default function VisualizarAltosGraus() {
                       <div style={{fontSize:"0.78rem",color:"var(--color-text-muted)"}}>{graus.length} {graus.length === 1 ? 'grau' : 'graus'}</div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+                    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill, minmax(250px, 1fr))",gap:"1rem"}}>
                       {graus.map((grau) => (
-                        <div
-                          key={grau.numero_grau}
-                          className="group relative rounded-lg p-3 transition-all cursor-pointer overflow-hidden" style={{background:"var(--color-accent)",color:"#fff"}}
-                          onClick={() => setIrmaoSelecionado({ irmao: irmaoData.irmao, grau})}
-                        >
-                          {grau.imagem_url ? (
-                            <div className="flex flex-col items-center">
-                              <img 
-                                src={grau.imagem_url} 
-                                alt={grau.nome_grau}
-                                className="w-20 h-20 object-contain mb-1"
-                              />
-                              <div className="text-xl font-bold">{grau.numero_grau}º</div>
+                        <div key={grau.conquista_id || grau.numero_grau} style={{background:"var(--color-surface)",border:"1px solid var(--color-border)",borderRadius:"var(--radius-xl)",boxShadow:"var(--shadow-md)",overflow:"hidden",display:"flex",flexDirection:"column"}}>
+                          <div style={{background:"rgba(56,189,248,0.16)",borderBottom:"1px solid rgba(56,189,248,0.4)",padding:"0.55rem 0.8rem",textAlign:"center"}}>
+                            <div style={{fontSize:"1rem",fontWeight:800,color:"var(--color-text)"}}>
+                              {grau.numero_grau}º — {grau.nome_grau}
                             </div>
-                          ) : (
-                            <div className="text-center">
-                              <div className="text-2xl font-bold mb-1">{grau.numero_grau}º</div>
-                              <div className="text-xs leading-tight">{grau.nome_grau}</div>
+                          </div>
+
+                          <div style={{display:"flex",justifyContent:"center",padding:"1rem 1rem 0.5rem"}}>
+                            <div style={{width:150,height:150,background:"rgba(255,255,255,0.92)",borderRadius:"var(--radius-lg)",display:"flex",alignItems:"center",justifyContent:"center",padding:"0.5rem"}}>
+                              {grau.imagem_url
+                                ? <img src={grau.imagem_url} alt={grau.nome_grau} style={{maxWidth:"100%",maxHeight:"100%",objectFit:"contain"}} />
+                                : <span style={{fontSize:"4rem"}}>🔺</span>}
                             </div>
-                          )}
-                          <div className="absolute inset-0 bg-opacity-0 group-hover:bg-opacity-10 rounded-lg transition-all"></div>
+                          </div>
+
+                          <div style={{padding:"0.5rem 1rem 0.9rem",display:"grid",gap:"0.4rem",flex:1,textAlign:"center",alignContent:"start"}}>
+                            {grau.data_conquista && (
+                              <div style={{fontSize:"0.95rem",fontWeight:700,color:"#38bdf8"}}>
+                                📅 {grau.data_conquista.split('-').reverse().join('/')}
+                              </div>
+                            )}
+                            {grau.loja_conferente && (
+                              <div style={{fontSize:"0.85rem",color:"var(--color-text)"}}>
+                                <span style={{color:"var(--color-text-muted)"}}>Loja:</span> {grau.loja_conferente}
+                              </div>
+                            )}
+                            {grau.oriente_conferente && (
+                              <div style={{fontSize:"0.85rem",color:"var(--color-text)"}}>
+                                <span style={{color:"var(--color-text-muted)"}}>Oriente:</span> {grau.oriente_conferente}
+                              </div>
+                            )}
+                            {grau.observacoes && (
+                              <div style={{marginTop:"0.3rem",padding:"0.5rem 0.65rem",background:"var(--color-surface-2)",border:"1px solid var(--color-border)",borderRadius:"var(--radius-md)",fontSize:"0.8rem",fontStyle:"italic",color:"var(--color-text-muted)",textAlign:"left"}}>
+                                {grau.observacoes}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -176,63 +193,6 @@ export default function VisualizarAltosGraus() {
           <p style={{fontSize:"0.85rem",color:"var(--color-text-muted)",marginTop:"0.5rem"}}>
             {filtroRito ? `Nenhum grau do rito ${filtroRito} encontrado` : 'Cadastre graus no perfil dos irmãos'}
           </p>
-        </div>
-      )}
-
-      {irmaoSelecionado && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="rounded-lg max-w-md w-full p-6" style={{background:"var(--color-surface)",border:"1px solid var(--color-border)"}}>
-            <div className="flex items-center justify-between mb-4">
-              <h3 style={{fontSize:"1.1rem",fontWeight:"700",color:"var(--color-text)",margin:0}}>Detalhes do Grau</h3>
-              <button onClick={() => setIrmaoSelecionado(null)} style={{background:"var(--color-surface-2)",border:"1px solid var(--color-border)",color:"var(--color-text)",borderRadius:"50%",width:"2rem",height:"2rem",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",fontSize:"1rem",fontWeight:"700"}}>×</button>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <p style={{fontSize:"0.75rem",color:"var(--color-text-muted)",marginBottom:"0.2rem"}}>Irmão</p>
-                <p style={{fontWeight:"600",color:"var(--color-text)"}}>{irmaoSelecionado.irmao.nome}</p>
-                <p style={{fontSize:"0.72rem",color:"var(--color-text-muted)"}}>CIM: {irmaoSelecionado.irmao.cim}</p>
-              </div>
-
-              <div style={{borderTop:"1px solid var(--color-border)",paddingTop:"0.75rem"}}>
-                <p style={{fontSize:"1.875rem",fontWeight:"800",color:"var(--color-accent)",marginBottom:"0.5rem"}}>{irmaoSelecionado.grau.numero_grau}º Grau</p>
-                <p style={{fontSize:"1.05rem",fontWeight:"700",color:"var(--color-text)"}}>{irmaoSelecionado.grau.nome_grau}</p>
-                <p style={{fontSize:"0.82rem",color:"var(--color-text-muted)",marginTop:"0.25rem"}}>Rito: {irmaoSelecionado.grau.rito}</p>
-              </div>
-
-              {irmaoSelecionado.grau.data_conquista && (
-                <div>
-                  <p style={{fontSize:"0.75rem",color:"var(--color-text-muted)",marginBottom:"0.2rem"}}>Data de Conquista</p>
-                  <p style={{fontWeight:"600",color:"var(--color-text)"}}>{irmaoSelecionado.grau.data_conquista.split('-').reverse().join('/')}</p>
-                </div>
-              )}
-
-              {irmaoSelecionado.grau.loja_conferente && (
-                <div>
-                  <p style={{fontSize:"0.75rem",color:"var(--color-text-muted)",marginBottom:"0.2rem"}}>Loja Conferente</p>
-                  <p style={{fontWeight:"600",color:"var(--color-text)"}}>{irmaoSelecionado.grau.loja_conferente}</p>
-                </div>
-              )}
-
-              {irmaoSelecionado.grau.oriente_conferente && (
-                <div>
-                  <p style={{fontSize:"0.75rem",color:"var(--color-text-muted)",marginBottom:"0.2rem"}}>Oriente</p>
-                  <p style={{fontWeight:"600",color:"var(--color-text)"}}>{irmaoSelecionado.grau.oriente_conferente}</p>
-                </div>
-              )}
-
-              {irmaoSelecionado.grau.descricao && (
-                <div>
-                  <p style={{fontSize:"0.75rem",color:"var(--color-text-muted)",marginBottom:"0.2rem"}}>Descrição</p>
-                  <p style={{fontSize:"0.85rem",fontStyle:"italic",color:"var(--color-text-muted)"}}>{irmaoSelecionado.grau.descricao}</p>
-                </div>
-              )}
-            </div>
-
-            <button onClick={() => setIrmaoSelecionado(null)} style={{marginTop:"1.5rem",width:"100%",padding:"0.5rem 1rem",background:"var(--color-accent)",color:"#fff",border:"none",borderRadius:"var(--radius-lg)",cursor:"pointer",fontWeight:"600"}}>
-              Fechar
-            </button>
-          </div>
         </div>
       )}
     </div>
