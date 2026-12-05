@@ -14,6 +14,7 @@ import Aniversariantes from '../aniversariantes/Aniversariantes';
 import VisualizarIrmaos from '../irmaos/VisualizarIrmaos';
 import Projetos from '../projetos/Projetos';
 import Comissoes from '../comissoes/Comissoes';
+import SessoesMobile from './SessoesMobile';
 
 export const CHAVE_MOBILE = 'sysmacom_mobile';
 
@@ -38,6 +39,7 @@ const TELAS = [
   { id: 'visualizar',    icone: '👥', titulo: 'Irmãos' },
   { id: 'projetos',      icone: '🎯', titulo: 'Projetos / Campanhas' },
   { id: 'comissoes',     icone: '🏛️', titulo: 'Comissões' },
+  { id: 'sessoes',       icone: '📝', titulo: 'Sessões e presença' },
 ];
 
 export default function AppMobile({
@@ -95,6 +97,8 @@ export default function AppMobile({
         return <Projetos showSuccess={showSuccess} showError={showError} permissoes={{ ...somenteLeitura, canEdit: false }} mobile />;
       case 'comissoes':
         return <Comissoes comissoes={comissoes || []} irmaos={irmaos || []} onUpdate={onUpdateComissoes} showSuccess={showSuccess} showError={showError} permissoes={somenteLeitura} userData={userData} mobile />;
+      case 'sessoes':
+        return <SessoesMobile />;
       default:
         return null;
     }
