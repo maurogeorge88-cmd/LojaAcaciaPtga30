@@ -19,7 +19,8 @@ const Balaustres = ({
   grauUsuario,
   podeEditarModelos = false,
   onAbrirModelos,
-  onAbrirEleicaoPosse
+  onAbrirEleicaoPosse,
+  mobile = false
 }) => {
   const [modalGLEMT, setModalGLEMT] = useState(null); // balaustre da eleição GLEMT aberto no modal
   // ── Ata da sessão (Word) ──
@@ -657,19 +658,19 @@ const Balaustres = ({
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'0.75rem',flexWrap:'wrap',marginBottom:'1rem'}}>
         <h2 className="bal-titulo" style={{margin:0,fontSize:'1.25rem',fontWeight:800,color:'var(--color-text)'}}>📜 Balaustres</h2>
         <div className="bal-acoes" style={{display:'flex',gap:'0.5rem',flexWrap:'wrap'}}>
-          {podeGerarAta && (
+          {!mobile && podeGerarAta && (
             <button onClick={gerarAtaDeHoje} disabled={!!gerandoAta}
               style={{height:'38px',padding:'0 1rem',background:'var(--color-surface-2)',color:'var(--color-text)',border:'1px solid var(--color-border)',borderRadius:'var(--radius-lg)',fontWeight:'700',fontSize:'0.82rem',cursor:'pointer'}}>
               📄 Ata de hoje
             </button>
           )}
-          {podeEditarModelos && onAbrirModelos && (
+          {!mobile && podeEditarModelos && onAbrirModelos && (
             <button onClick={onAbrirModelos}
               style={{height:'38px',padding:'0 1rem',background:'var(--color-surface-2)',color:'var(--color-text)',border:'1px solid var(--color-border)',borderRadius:'var(--radius-lg)',fontWeight:'700',fontSize:'0.82rem',cursor:'pointer'}}>
               📝 Modelos de Ata
             </button>
           )}
-          {permissoes?.pode_editar_balaustres && (
+          {!mobile && permissoes?.pode_editar_balaustres && (
             <button onClick={agendarEleicaoGLEMT}
               style={{height:'38px',padding:'0 1rem',background:'rgba(139,92,246,0.15)',color:'#8b5cf6',border:'1px solid rgba(139,92,246,0.5)',borderRadius:'var(--radius-lg)',fontWeight:'700',fontSize:'0.82rem',cursor:'pointer'}}>
               🗳️ Agendar Eleição GLEMT
@@ -837,7 +838,7 @@ const Balaustres = ({
                       });
                     const renderLinha = (balaustre, idx) => (
                         <div key={balaustre.id}
-                          className="rounded-lg border-l-4 flex items-center gap-3 px-3 py-3 transition-opacity hover:opacity-90"
+                          className="rounded-lg border-l-4 flex items-center gap-3 px-3 py-3 transition-opacity hover:opacity-90 bal-linha"
                           style={{
                             borderLeftColor: corDoGrau(balaustre.grau_sessao),
                             background: ehPendente(balaustre) ? 'rgba(245,158,11,0.10)' : (idx%2===0 ? 'var(--color-surface)' : 'var(--color-surface-2)'),
@@ -849,7 +850,7 @@ const Balaustres = ({
                           }}
                         >
                           {/* Número/Ano */}
-                          <div style={{flexShrink:0,width:'150px'}}>
+                          <div className="bal-num" style={{flexShrink:0,width:'150px'}}>
                             <p className="font-bold text-sm" style={{color: ehPendente(balaustre) ? '#d97706' : corDoGrau(balaustre.grau_sessao)}}>{ehPendente(balaustre) ? '⏳ Pend.' : `${balaustre.numero_balaustre}/${balaustre.ano_balaustre || new Date().getFullYear()}`}</p>
                             {balaustre.eleicao_glemt?.ativo && (
                               <span style={{display:'inline-block',marginTop:'0.2rem',fontSize:'0.62rem',fontWeight:800,padding:'0.1rem 0.45rem',borderRadius:'999px',background:'rgba(139,92,246,0.15)',color:'#8b5cf6',border:'1px solid rgba(139,92,246,0.4)',whiteSpace:'nowrap'}}>
@@ -869,24 +870,24 @@ const Balaustres = ({
                             <p className="text-xs" style={{color:'var(--color-text-muted)'}}>{balaustre.dia_semana}</p>
                           </div>
                           {/* Data */}
-                          <div style={{flexShrink:0,width:'100px'}}>
+                          <div className="bal-data" style={{flexShrink:0,width:'100px'}}>
                             <p className="text-xs" style={{color:'var(--color-text-muted)',whiteSpace:'nowrap',margin:0}}>📅 {formatarData(balaustre.data_sessao)}</p>
                           </div>
                           {/* Tipo */}
-                          <div style={{flexShrink:0,width:'110px',overflow:'hidden'}}>
+                          <div className="bal-tipo" style={{flexShrink:0,width:'110px',overflow:'hidden'}}>
                             <span className="px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800" style={{display:"inline-block",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",maxWidth:"100%"}}>
                               {obterNomeTipoSessao(balaustre.tipo_sessao_id)}
                             </span>
                           </div>
                           {/* Ordem do dia */}
-                          <div style={{flex:1,minWidth:0,width:0,overflow:'hidden'}}>
+                          <div className="bal-ordem" style={{flex:1,minWidth:0,width:0,overflow:'hidden'}}>
                             <p style={{color:'var(--color-text-muted)',fontSize:'0.85rem',margin:0,overflow:'hidden',display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',lineHeight:1.35}}>
                               {balaustre.ordem_dia || '—'}
                             </p>
                           </div>
                           {/* Ações */}
-                          <div className="flex gap-1.5" style={{flexShrink:0}}>
-                            {balaustre.eleicao_glemt?.ativo ? (
+                          <div className="flex gap-1.5 bal-acao" style={{flexShrink:0}}>
+                            {!mobile && (balaustre.eleicao_glemt?.ativo ? (
                               // Eleição GLEMT: tudo no modal (configuração, aptos e presença, apuração, documentos)
                               <button onClick={() => setModalGLEMT(balaustre)}
                                 style={{padding:'0.25rem 0.7rem',background:'rgba(139,92,246,0.15)',color:'#8b5cf6',border:'1px solid rgba(139,92,246,0.5)',borderRadius:'var(--radius-md)',fontSize:'0.8rem',fontWeight:700,cursor:'pointer',whiteSpace:'nowrap'}}
@@ -900,11 +901,11 @@ const Balaustres = ({
                               <button onClick={() => gerarAta(balaustre)} disabled={gerandoAta === balaustre.id}
                                 style={{padding:'0.25rem 0.55rem',background:'rgba(201,168,76,0.15)',color:'#c9a84c',border:'1px solid rgba(201,168,76,0.4)',borderRadius:'var(--radius-md)',fontSize:'0.8rem',cursor:'pointer'}}
                                 title="Gerar ata (Word)">{gerandoAta === balaustre.id ? '⏳' : '📄'}</button>
-                            ) : null}
+                            ) : null)}
                             <button onClick={() => handleVisualizar(balaustre)}
                               style={{padding:'0.25rem 0.55rem',background:'rgba(16,185,129,0.15)',color:'#10b981',border:'1px solid rgba(16,185,129,0.3)',borderRadius:'var(--radius-md)',fontSize:'0.82rem',cursor:'pointer'}}
                               title="Visualizar">👁️</button>
-                            {permissoes?.pode_editar_balaustres && (<>
+                            {!mobile && permissoes?.pode_editar_balaustres && (<>
                               <button onClick={() => handleEditar(balaustre)}
                                 style={{padding:'0.25rem 0.55rem',background:'var(--color-accent-bg)',color:'var(--color-accent)',border:'1px solid var(--color-accent)',borderRadius:'var(--radius-md)',fontSize:'0.82rem',cursor:'pointer'}}>✏️</button>
                               <button onClick={() => handleExcluir(balaustre.id)}
