@@ -44,6 +44,17 @@ const TIPOS_CRITERIO = [
   { value: 'macom_100_acumulado', label: 'Acúmulo de anos 100% por presença (antigo)' },
 ];
 
+// Comenda "Alcidiney Luiz Rodrigues" (peças de arquitetura): registra a classificação do trabalho
+const CLASSIFICACOES_TRABALHO = [
+  'Melhor trabalho de Aprendiz Maçom',
+  'Melhor trabalho de Companheiro Maçom',
+  'Melhor trabalho de Mestre Maçom',
+  '1º lugar — trabalho geral do ano',
+  '2º lugar — trabalho geral do ano',
+  '3º lugar — trabalho geral do ano',
+];
+const temClassificacao = (c) => String(c?.nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes('alcidiney');
+
 const ORIGENS = [
   { value: 'grande_loja', label: 'Grande Loja' },
   { value: 'loja', label: 'Loja' },
@@ -97,7 +108,7 @@ export default function Comendas({ permissoes, userData, showSuccess, showError 
   // Indicações das comendas manuais (aparecem em Elegíveis até a entrega)
   const [indicacoes, setIndicacoes] = useState([]);
   const [modalIndicacao, setModalIndicacao] = useState(null); // comenda
-  const [indicacaoForm, setIndicacaoForm] = useState({ irmao_id: '', ano_referencia: '', observacoes: '' });
+  const [indicacaoForm, setIndicacaoForm] = useState({ irmao_id: '', ano_referencia: '', observacoes: '', classificacao: '' });
   const [dadosLoja, setDadosLoja] = useState(null);
 
   const [filtroOrigem, setFiltroOrigem] = useState('todas');
@@ -106,11 +117,11 @@ export default function Comendas({ permissoes, userData, showSuccess, showError 
   const [filtroComendaCom, setFiltroComendaCom] = useState('');
 
   const [modalEntrega, setModalEntrega] = useState(null); // { irmao, comenda, ano }
-  const [entregaForm, setEntregaForm] = useState({ data_entrega: new Date().toISOString().split('T')[0], observacoes: '', ano_referencia: '' });
+  const [entregaForm, setEntregaForm] = useState({ data_entrega: new Date().toISOString().split('T')[0], observacoes: '', ano_referencia: '', classificacao: '' });
 
   // Registro manual de entrega (comendas da Loja e certificados antigos de Maçom 100%)
   const [modalRegistro, setModalRegistro] = useState(false);
-  const [registroForm, setRegistroForm] = useState({ irmao_id: '', comenda_id: '', data_entrega: new Date().toISOString().split('T')[0], ano_referencia: '', concedida_por: 'grande_loja', observacoes: '' });
+  const [registroForm, setRegistroForm] = useState({ irmao_id: '', comenda_id: '', data_entrega: new Date().toISOString().split('T')[0], ano_referencia: '', concedida_por: 'grande_loja', observacoes: '', classificacao: '' });
 
   const [comendaForm, setComendaForm] = useState(FORM_COMENDA_VAZIO);
   const [editandoComendaId, setEditandoComendaId] = useState(null);
@@ -346,7 +357,7 @@ export default function Comendas({ permissoes, userData, showSuccess, showError 
           // Indicados manualmente, até serem entregues
           lista = indicacoes.filter(ind => ind.comenda_id === comenda.id).map(ind => ({
             irmao: irmaos.find(i => i.id === ind.irmao_id) || { id: ind.irmao_id, nome: '(irmão inativo)', cim: '' },
-            ano: ind.ano_referencia || null, indicacaoId: ind.id, obs: ind.observacoes,
+            ano: ind.ano_referencia || null, indicacaoId: ind.id, obs: ind.observacoes, classificacao: ind.classificacao || '',
           }));
           break;
         default:
@@ -428,9 +439,9 @@ export default function Comendas({ permissoes, userData, showSuccess, showError 
   };
 
   // ── Entregar comenda ─────────────────────────────────────────────────────
-  const abrirEntrega = (irmao, comenda, ano = null, concedidaPor = null, indicacaoId = null) => {
+  const abrirEntrega = (irmao, comenda, ano = null, concedidaPor = null, indicacaoId = null, classificacao = '') => {
     setModalEntrega({ irmao, comenda, ano, concedida_por: concedidaPor || origemDe(comenda), indicacaoId });
-    setEntregaForm({ data_entrega: new Date().toISOString().split('T')[0], observacoes: '', ano_referencia: ano ? String(ano) : '' });
+    setEntregaForm({ data_entrega: new Date().toISOString().split('T')[0], observacoes: '', ano_referencia: ano ? String(ano) : '', classificacao: classificacao || '' });
   };
 
   const msgErroEntrega = (e) => (e?.code === '23505'
@@ -446,6 +457,7 @@ export default function Comendas({ permissoes, userData, showSuccess, showError 
         ano_referencia: entregaForm.ano_referencia ? parseInt(entregaForm.ano_referencia) : null,
         concedida_por: modalEntrega.concedida_por || 'grande_loja',
         observacoes: entregaForm.observacoes || null,
+        ...(temClassificacao(modalEntrega.comenda) ? { classificacao: entregaForm.classificacao || null } : {}),
       });
       if (error) throw error;
       // Comenda manual: a indicação sai de Elegíveis após a entrega
@@ -462,7 +474,7 @@ export default function Comendas({ permissoes, userData, showSuccess, showError 
 
   // ── Indicação (comendas manuais) ──
   const abrirIndicacao = (comenda) => {
-    setIndicacaoForm({ irmao_id: '', ano_referencia: String(new Date().getFullYear()), observacoes: '' });
+    setIndicacaoForm({ irmao_id: '', ano_referencia: String(new Date().getFullYear()), observacoes: '', classificacao: '' });
     setModalIndicacao(comenda);
   };
   const confirmarIndicacao = async () => {
@@ -473,6 +485,7 @@ export default function Comendas({ permissoes, userData, showSuccess, showError 
         irmao_id: indicacaoForm.irmao_id,
         ano_referencia: indicacaoForm.ano_referencia ? parseInt(indicacaoForm.ano_referencia) : null,
         observacoes: indicacaoForm.observacoes || null,
+        ...(temClassificacao(modalIndicacao) ? { classificacao: indicacaoForm.classificacao || null } : {}),
       });
       if (error) throw error;
       showSuccess?.('✅ Irmão indicado — aparece em Elegíveis até a entrega.');
@@ -513,7 +526,7 @@ export default function Comendas({ permissoes, userData, showSuccess, showError 
   };
 
   const abrirRegistro = () => {
-    setRegistroForm({ irmao_id: '', comenda_id: '', data_entrega: new Date().toISOString().split('T')[0], ano_referencia: '', concedida_por: 'grande_loja', observacoes: '' });
+    setRegistroForm({ irmao_id: '', comenda_id: '', data_entrega: new Date().toISOString().split('T')[0], ano_referencia: '', concedida_por: 'grande_loja', observacoes: '', classificacao: '' });
     setModalRegistro(true);
   };
 
@@ -530,6 +543,7 @@ export default function Comendas({ permissoes, userData, showSuccess, showError 
         ano_referencia: registroForm.ano_referencia ? parseInt(registroForm.ano_referencia) : null,
         concedida_por: comendaRegistro?.tipo_criterio === 'presenca_100_anual' ? (registroForm.concedida_por || 'grande_loja') : origemDe(comendaRegistro),
         observacoes: registroForm.observacoes || null,
+        ...(temClassificacao(comendaRegistro) ? { classificacao: registroForm.classificacao || null } : {}),
       });
       if (error) throw error;
       showSuccess?.('✅ Entrega registrada!');
@@ -734,11 +748,16 @@ export default function Comendas({ permissoes, userData, showSuccess, showError 
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <p style={{ margin: 0, fontWeight: 800, color: '#f59e0b', fontSize: '0.95rem' }}>{irmao.nome}</p>
                             <p style={{ margin: 0, fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>CIM: {irmao.cim || '—'}</p>
-                            {(it.ano || selos.length > 0 || ehAcumulo) && (
+                            {(it.ano || it.classificacao || selos.length > 0 || ehAcumulo) && (
                               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginTop: '0.3rem' }}>
                                 {it.ano && (
                                   <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '0.12rem 0.55rem', borderRadius: '999px', background: 'rgba(245,158,11,0.15)', color: '#d97706', border: '1px solid rgba(245,158,11,0.35)' }}>
                                     Ano {it.ano}{it.ano === anoAtualNum ? ' (em andamento)' : ''}
+                                  </span>
+                                )}
+                                {it.classificacao && (
+                                  <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '0.12rem 0.55rem', borderRadius: '999px', background: 'rgba(139,92,246,0.15)', color: '#a78bfa', border: '1px solid rgba(139,92,246,0.35)' }}>
+                                    🏅 {it.classificacao}
                                   </span>
                                 )}
                                 {selos.map((sl, k) => (
@@ -756,7 +775,7 @@ export default function Comendas({ permissoes, userData, showSuccess, showError 
                           </div>
                           {podeEditar && (
                             <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', justifyContent: 'flex-end', flexShrink: 0 }}>
-                              <button onClick={() => abrirEntrega(irmao, comenda, it.ano || null, null, it.indicacaoId || null)}
+                              <button onClick={() => abrirEntrega(irmao, comenda, it.ano || null, null, it.indicacaoId || null, it.classificacao || '')}
                                 style={{ padding: '0.4rem 0.9rem', background: '#c9a84c', color: '#1a1a1a', border: 'none', borderRadius: 'var(--radius-md)', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>
                                 🎖️ Entregar{it.ano ? ` ${it.ano}` : ''}
                               </button>
@@ -911,6 +930,9 @@ export default function Comendas({ permissoes, userData, showSuccess, showError 
                       {ic.concedida_por === 'nao_entregue' ? ' · Retirado sem entrega' : ` — ${new Date(ic.data_entrega + 'T00:00:00').toLocaleDateString('pt-BR')}`}
                       {ic.observacoes && ic.concedida_por !== 'nao_entregue' ? ` · ${ic.observacoes}` : ''}
                     </span>
+                    {ic.classificacao && ic.concedida_por !== 'nao_entregue' && (
+                      <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '0.1rem 0.5rem', borderRadius: '999px', background: 'rgba(139,92,246,0.15)', color: '#a78bfa', border: '1px solid rgba(139,92,246,0.35)' }}>🏅 {ic.classificacao}</span>
+                    )}
                   </p>
                 </div>
                 {podeEditar && (
@@ -1067,6 +1089,15 @@ export default function Comendas({ permissoes, userData, showSuccess, showError 
                 <input type="number" value={entregaForm.ano_referencia} onChange={e => setEntregaForm(f => ({ ...f, ano_referencia: e.target.value }))} style={sInp} />
               </div>
             )}
+            {temClassificacao(modalEntrega.comenda) && (
+              <div style={{ marginBottom: '0.75rem' }}>
+                <label style={sLabel}>Classificação do trabalho</label>
+                <select value={entregaForm.classificacao || ''} onChange={e => setEntregaForm(f => ({ ...f, classificacao: e.target.value }))} style={sInp}>
+                  <option value="">Sem classificação</option>
+                  {CLASSIFICACOES_TRABALHO.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+            )}
             <div style={{ marginBottom: '1.25rem' }}>
               <label style={sLabel}>Observações</label>
               <input value={entregaForm.observacoes} onChange={e => setEntregaForm(f => ({ ...f, observacoes: e.target.value }))} style={sInp} />
@@ -1103,6 +1134,15 @@ export default function Comendas({ permissoes, userData, showSuccess, showError 
               <label style={sLabel}>Ano de Referência</label>
               <input type="number" value={indicacaoForm.ano_referencia} onChange={e => setIndicacaoForm(f => ({ ...f, ano_referencia: e.target.value }))} style={sInp} />
             </div>
+            {temClassificacao(modalIndicacao) && (
+              <div style={{ marginBottom: '0.75rem' }}>
+                <label style={sLabel}>Classificação do trabalho</label>
+                <select value={indicacaoForm.classificacao || ''} onChange={e => setIndicacaoForm(f => ({ ...f, classificacao: e.target.value }))} style={sInp}>
+                  <option value="">Sem classificação</option>
+                  {CLASSIFICACOES_TRABALHO.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+            )}
             <div style={{ marginBottom: '1.25rem' }}>
               <label style={sLabel}>Observações</label>
               <input value={indicacaoForm.observacoes} onChange={e => setIndicacaoForm(f => ({ ...f, observacoes: e.target.value }))} style={sInp} placeholder="Ex.: Melhor Trabalho do ano" />
@@ -1162,6 +1202,15 @@ export default function Comendas({ permissoes, userData, showSuccess, showError 
                   <option value="grande_loja">Grande Loja (conta para a Roldão)</option>
                   <option value="loja">Loja (não conta para a Roldão)</option>
                   <option value="nao_entregue">Não entregue / retirado</option>
+                </select>
+              </div>
+            )}
+            {temClassificacao(comendaRegistro) && (
+              <div style={{ marginBottom: '0.75rem' }}>
+                <label style={sLabel}>Classificação do trabalho</label>
+                <select value={registroForm.classificacao || ''} onChange={e => setRegistroForm(f => ({ ...f, classificacao: e.target.value }))} style={sInp}>
+                  <option value="">Sem classificação</option>
+                  {CLASSIFICACOES_TRABALHO.map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
             )}
