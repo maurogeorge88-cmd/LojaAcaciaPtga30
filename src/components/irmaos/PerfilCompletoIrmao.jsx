@@ -211,6 +211,9 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile
     }
   };
 
+  // No celular, presença e situação financeira só aparecem no próprio perfil do irmão logado
+  const verDadosSensiveis = !mobile || (irmaoLogadoId != null && String(irmaoId) === String(irmaoLogadoId));
+
   const taxaCor = t => t>=90?'#10b981':t>=70?'#3b82f6':t>=50?'#f59e0b':'#ef4444';
 
   if (loading) return (
@@ -296,6 +299,7 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile
             })()}
           </section>
 
+          {verDadosSensiveis && (<>
           {/* ── Presença ─────────────────────────────────────────────────── */}
           <section style={sSection}>
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'0.85rem',paddingBottom:'0.6rem',borderBottom:'1px solid var(--color-border)'}}>
@@ -376,6 +380,8 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile
               </div>
             )}
           </section>
+
+          </>)}
 
           {/* ── Graus Filosóficos ─────────────────────────────────────────── */}
           <section style={sSection}>
