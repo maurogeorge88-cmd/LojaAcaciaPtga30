@@ -11,6 +11,9 @@ import MeuCadastroWrapper from '../MeuCadastroWrapper';
 import PerfilCompletoIrmao from '../irmaos/PerfilCompletoIrmao';
 import Cronograma from '../cronograma/Cronograma';
 import Aniversariantes from '../aniversariantes/Aniversariantes';
+import VisualizarIrmaos from '../irmaos/VisualizarIrmaos';
+import Projetos from '../projetos/Projetos';
+import Comissoes from '../comissoes/Comissoes';
 
 export const CHAVE_MOBILE = 'sysmacom_mobile';
 
@@ -32,14 +35,20 @@ const TELAS = [
   { id: 'minhas-presencas',icone: '📊', titulo: 'Minhas presenças' },
   { id: 'cronograma',     icone: '📅', titulo: 'Agenda' },
   { id: 'aniversariantes',icone: '🎉', titulo: 'Aniversariantes' },
+  { id: 'visualizar',    icone: '👥', titulo: 'Irmãos' },
+  { id: 'projetos',      icone: '🎯', titulo: 'Projetos / Campanhas' },
+  { id: 'comissoes',     icone: '🏛️', titulo: 'Comissões' },
 ];
 
 export default function AppMobile({
   userData, irmaoLogadoId, permissoes, permissoesCronograma,
+  irmaos, comissoes, onUpdateIrmaos, onUpdateComissoes,
   balaustresNode, onAbrirTela, onSair,
   showSuccess, showError, successMessage, errorMessage,
 }) {
   const [tela, setTela] = useState(null);
+  const [irmaoAberto, setIrmaoAberto] = useState(null); // ficha completa aberta a partir da lista de irmãos
+  const somenteLeitura = { ...(permissoes || {}), canEdit: false, pode_editar_irmaos: false, pode_editar_projetos: false, pode_editar_comissoes: false, pode_gerenciar_usuarios: false };
 
   // Escala geral das fontes menor no celular (tudo em rem acompanha); restaura ao sair.
   useEffect(() => {
@@ -74,6 +83,18 @@ export default function AppMobile({
         return <Cronograma showSuccess={showSuccess} showError={showError} userEmail={userData?.email} permissoes={permissoesCronograma || permissoes} mobile />;
       case 'aniversariantes':
         return <Aniversariantes permissoes={permissoes} />;
+      case 'visualizar':
+        return (
+          <>
+            <VisualizarIrmaos irmaos={irmaos || []} onEdit={() => {}} onViewProfile={setIrmaoAberto} onViewPerfilCompleto={setIrmaoAberto}
+              onUpdate={onUpdateIrmaos} showSuccess={showSuccess} showError={showError} permissoes={somenteLeitura} userEmail={userData?.email} userData={userData} mobile />
+            {irmaoAberto && <PerfilCompletoIrmao irmaoId={irmaoAberto} userData={userData} irmaoLogadoId={irmaoLogadoId} onClose={() => setIrmaoAberto(null)} mobile />}
+          </>
+        );
+      case 'projetos':
+        return <Projetos showSuccess={showSuccess} showError={showError} permissoes={{ ...somenteLeitura, canEdit: false }} mobile />;
+      case 'comissoes':
+        return <Comissoes comissoes={comissoes || []} irmaos={irmaos || []} onUpdate={onUpdateComissoes} showSuccess={showSuccess} showError={showError} permissoes={somenteLeitura} userData={userData} mobile />;
       default:
         return null;
     }
@@ -133,6 +154,21 @@ export default function AppMobile({
         .m-shell .bal-tipo { width: auto !important; max-width: 38%; }
         .m-shell .bal-acao { display: none !important; }
         .m-shell .bal-ordem { flex: 1 1 100% !important; width: 100% !important; order: 5; }
+        /* Irmãos (lista), Projetos e Comissões */
+        .m-shell .vi-sem { display: none !important; }
+        .m-shell .pj-kpi { padding: 0.55rem 0.65rem !important; }
+        .m-shell .pj-kpi > div:nth-child(1) { font-size: 0.58rem !important; }
+        .m-shell .pj-kpi > div:nth-child(2) { font-size: 1.05rem !important; }
+        .m-shell .pj-kpi > div:nth-child(3) { font-size: 0.58rem !important; }
+        .m-shell .pj-abas { flex-wrap: nowrap !important; gap: 0.4rem !important; }
+        .m-shell .pj-abas > button { flex: 1 1 0 !important; min-width: 0; padding: 0.5rem 0.2rem !important; font-size: 0.8rem !important; }
+        .m-shell .co-titulo { display: none; }
+        .m-shell .co-kpis { gap: 0.5rem !important; }
+        .m-shell .co-kpis > div { padding: 0.55rem 0.65rem !important; }
+        .m-shell .co-kpis > div > p:nth-child(1) { font-size: 0.58rem !important; }
+        .m-shell .co-kpis > div > p:nth-child(2) { font-size: 1.3rem !important; }
+        .m-shell .co-abas { display: flex !important; width: 100%; }
+        .m-shell .co-abas > button { flex: 1 1 0; min-width: 0; padding: 0.5rem 0.2rem !important; font-size: 0.74rem !important; }
         /* Balaustres */
         .m-shell .bal-titulo { display: none; }
         .m-shell .bal-acoes { display: grid !important; grid-template-columns: 1fr 1fr; gap: 0.4rem !important; width: 100%; }
