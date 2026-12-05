@@ -125,7 +125,7 @@ export default function MinhaPresenca({ userData }) {
       </div>
 
       {/* Cards de estatísticas */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '0.6rem' }}>
+      <div className="pc-presenca" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '0.6rem' }}>
         {[
           { label: 'Sessões',     valor: estatisticas.total,        cor: 'var(--color-accent)' },
           { label: 'Presente',    valor: estatisticas.presencas,    cor: '#10b981' },
