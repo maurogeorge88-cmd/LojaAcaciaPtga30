@@ -120,6 +120,12 @@ export default function SessoesMobile() {
   }, [sessoes]);
   const estaAberto = (ch) => (abertos[ch] !== undefined ? abertos[ch] : ch === mesAtual);
 
+  const abrirComposicao = async (s) => {
+    const { data, error } = await supabase.from('vw_resumo_sessoes').select('*').eq('id', s.id).maybeSingle();
+    if (error || !data) { avisar('erro', 'Não foi possível carregar a composição.'); return; }
+    setComposicao(data);
+  };
+
   const abrirNova = () => {
     setEditando(null);
     setForm({ ...FORM_VAZIO, grauSessao: graus[0]?.id || '' });
@@ -239,7 +245,7 @@ export default function SessoesMobile() {
                   </div>
                   <div style={{ display: 'flex', borderTop: '1px solid var(--color-border)' }}>
                     <button onClick={() => setRegistroId(s.id)} style={{ flex: 2, padding: '0.45rem', background: 'transparent', border: 'none', color: 'var(--color-accent)', fontWeight: 700, fontSize: '0.78rem' }}>📝 Presença</button>
-                    <button onClick={() => setComposicao(s)} style={{ flex: 1.3, padding: '0.45rem', background: 'transparent', border: 'none', borderLeft: '1px solid var(--color-border)', color: 'var(--color-text)', fontSize: '0.78rem' }}>👥 Composição</button>
+                    <button onClick={() => abrirComposicao(s)} style={{ flex: 1.3, padding: '0.45rem', background: 'transparent', border: 'none', borderLeft: '1px solid var(--color-border)', color: 'var(--color-text)', fontSize: '0.78rem' }}>👥 Composição</button>
                 <button onClick={() => abrirEditar(s)} style={{ flex: 1, padding: '0.45rem', background: 'transparent', border: 'none', borderLeft: '1px solid var(--color-border)', color: 'var(--color-text)', fontSize: '0.78rem' }}>✏️</button>
                     <button onClick={() => setExcluindo(s)} style={{ flex: 1, padding: '0.45rem', background: 'transparent', border: 'none', borderLeft: '1px solid var(--color-border)', color: '#ef4444', fontSize: '0.78rem' }}>🗑️</button>
                   </div>
