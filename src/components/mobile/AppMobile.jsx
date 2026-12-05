@@ -19,13 +19,24 @@ import QuadroIrmaos from '../irmaos/QuadroIrmaos';
 
 export const CHAVE_MOBILE = 'sysmacom_mobile';
 
-// Ativa/desativa pelo endereço (?m=1 / ?m=0) e informa se o modo está ligado.
+// Aparelho com cara de celular (navegador móvel ou tela estreita com toque)
+export const ehCelular = () => {
+  try {
+    if (/Android|iPhone|iPod|Mobile/i.test(navigator.userAgent || '')) return true;
+    return window.innerWidth <= 768 && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+  } catch (e) { return false; }
+};
+
+// Liga sozinho no celular. ?m=1 força ligar, ?m=0 força o modo PC (e fica lembrado neste aparelho).
 export const modoMobileAtivo = () => {
   try {
     const q = new URLSearchParams(window.location.search).get('m');
     if (q === '1') localStorage.setItem(CHAVE_MOBILE, '1');
-    if (q === '0') localStorage.removeItem(CHAVE_MOBILE);
-    return localStorage.getItem(CHAVE_MOBILE) === '1';
+    if (q === '0') localStorage.setItem(CHAVE_MOBILE, '0');
+    const salvo = localStorage.getItem(CHAVE_MOBILE);
+    if (salvo === '1') return true;
+    if (salvo === '0') return false;
+    return ehCelular();
   } catch (e) { return false; }
 };
 
@@ -66,7 +77,7 @@ export default function AppMobile({
   const abrir = (id) => { setTela(id); onAbrirTela?.(id); };
   const voltar = () => setTela(null);
   const versaoCompleta = () => {
-    try { localStorage.removeItem(CHAVE_MOBILE); } catch (e) { /* ignora */ }
+    try { localStorage.setItem(CHAVE_MOBILE, '0'); } catch (e) { /* ignora */ }
     window.location.replace(window.location.pathname);
   };
 
