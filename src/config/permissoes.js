@@ -188,3 +188,12 @@ export const ehLiderancaLoja = (u) => {
   const c = normCargo(u.cargo);
   return ehAdminTotal(u) || c === 'secretario' || c === 'orador';
 };
+
+// Lojas Maçônicas (cadastro de Lojas e irmãos visitantes): Admin, Venerável Mestre,
+// Orador, Chanceler, Secretário e Tesoureiro (inclui os adjuntos desses cargos).
+export const podeLojasMaconicas = (u) => {
+  if (!u) return false;
+  if (ehAdminTotal(u)) return true;
+  const c = normCargo(u.cargo);
+  return ['orador', 'chanceler', 'secretario', 'tesoureiro'].some(k => c.includes(k));
+};
