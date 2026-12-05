@@ -8,7 +8,7 @@ import InstrucoesTrabalhos from './InstrucoesTrabalhos';
 import QuadrosComendas from './QuadrosComendas';
 import { gerarRelatorioIndividualPDF } from '../../utils/gerarRelatorioIndividualPDF';
 
-export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError, permissoes, userEmail, userData }) {
+export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError, permissoes, userEmail, userData, mobile = false }) {
   const boxCard = { background: "var(--color-surface)", border: "1px solid var(--color-border)", borderRadius: "var(--radius-lg)", padding: "1.25rem" };
   const boxTitle = { fontSize: "0.95rem", fontWeight: 700, color: "var(--color-text)", marginBottom: "1rem", paddingBottom: "0.6rem", borderBottom: "1px solid var(--color-border)" };
   // Campo em edição e campo em visualização com o mesmo "corpo" (padrão da tela de Balaústres)
@@ -129,7 +129,7 @@ export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError,
       // Salvar dados básicos do irmão (casado: união estável não se aplica)
       const { error: erroIrmao } = await supabase
         .from('irmaos')
-        .update({ ...irmaoForm, uniao_estavel: irmaoForm.estado_civil === 'casado' ? null : irmaoForm.uniao_estavel })
+        .update((({ situacao, ...resto }) => ({ ...resto, uniao_estavel: resto.estado_civil === 'casado' ? null : resto.uniao_estavel }))(irmaoForm))
         .eq('id', irmaoId);
 
       if (erroIrmao) throw erroIrmao;
@@ -558,10 +558,12 @@ export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError,
                 ✏️ Editar Meu Perfil
               </button>
             )}
+            {!mobile && (
             <button onClick={onVoltar}
               style={{padding:"0.5rem 1rem",background:"var(--color-surface-2)",color:"var(--color-text)",border:"1px solid var(--color-border)",borderRadius:"var(--radius-lg)",cursor:"pointer",fontWeight:"600"}}>
               ← Voltar
             </button>
+            )}
           </div>
         </div>
       </div>
@@ -574,6 +576,34 @@ export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError,
 
       {/* Abas */}
       <div className="rounded-lg shadow" style={{background:"var(--color-surface)",border:"1px solid var(--color-border)"}}>
+        {mobile ? (() => {
+          const grupos = [
+            { id: 'pessoal', icone: '📋', rotulo: 'Dados Pessoais', abas: [['pessoal', '📋', 'D. Pessoal'], ['maconico', '🔨', 'D. Maçônico'], ['familiar', '👨‍👩‍👧', 'Família']] },
+            { id: 'maconico', icone: '🔨', rotulo: 'Dados Maçônicos', abas: [['vida-maconica', '🔺', 'Vida Maçônica'], ['situacoes', '🗓️', 'Situações']] },
+          ];
+          const grupoAtivo = grupos.find(g => g.abas.some(a => a[0] === abaSelecionada)) || grupos[0];
+          const estilo = (ativa, grande) => ({
+            flex: 1, minWidth: 0, padding: grande ? '0.6rem 0.3rem' : '0.45rem 0.2rem', borderRadius: grande ? '10px' : '999px',
+            fontSize: grande ? '0.85rem' : '0.74rem', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', textAlign: 'center',
+            border: `1px solid ${ativa ? 'var(--color-accent)' : 'var(--color-border)'}`,
+            background: ativa ? 'var(--color-accent)' : 'var(--color-surface-2)',
+            color: ativa ? '#fff' : 'var(--color-text-muted)',
+          });
+          return (
+            <div style={{ padding: '0.6rem 0.6rem', borderBottom: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', gap: '0.4rem' }}>
+                {grupos.map(g => (
+                  <button key={g.id} onClick={() => setAbaSelecionada(g.abas[0][0])} style={estilo(g.id === grupoAtivo.id, true)}>{g.icone} {g.rotulo}</button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: '0.35rem' }}>
+                {grupoAtivo.abas.map(([chave, icone, rotulo]) => (
+                  <button key={chave} onClick={() => setAbaSelecionada(chave)} style={estilo(abaSelecionada === chave, false)}>{icone} {rotulo}</button>
+                ))}
+              </div>
+            </div>
+          );
+        })() : (
         <div style={{display:"flex",gap:"0.4rem",overflowX:"auto",padding:"0.6rem 0.75rem",borderBottom:"1px solid var(--color-border)"}}>
           {[
             ['pessoal','📋','Dados Pessoais'],
@@ -595,6 +625,7 @@ export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError,
             );
           })}
         </div>
+        )}
 
         {/* Conteúdo das Abas */}
         <style>{`
@@ -928,12 +959,12 @@ export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError,
                   { chave: 'ini', icone: '🔨', rotulo: 'Iniciação', data: irmao.data_iniciacao, cor: COR_GRAU_PERFIL['Aprendiz'] },
                   { chave: 'ele', icone: '📐', rotulo: 'Elevação', data: irmao.data_elevacao, cor: COR_GRAU_PERFIL['Companheiro'] },
                   { chave: 'exa', icone: '⚒️', rotulo: 'Exaltação', data: irmao.data_exaltacao, cor: COR_GRAU_PERFIL['Mestre'] },
-                  ...(irmao.mestre_instalado || irmao.data_instalacao ? [{ chave: 'ins', icone: '⭐', rotulo: 'Instalação', data: irmao.data_instalacao, cor: COR_GRAU_PERFIL['Mestre Instalado'] }] : []),
+                  ...(mobile || irmao.mestre_instalado || irmao.data_instalacao ? [{ chave: 'ins', icone: '⭐', rotulo: 'Instalação', data: irmao.data_instalacao, cor: COR_GRAU_PERFIL['Mestre Instalado'] }] : []),
                 ];
                 return (
                   <div style={boxCard}>
                     <h4 style={boxTitle}>🧭 Linha do Tempo Maçônica</h4>
-                    <div style={{display:"grid",gridTemplateColumns:`repeat(${etapas.length}, minmax(140px, 1fr))`,gap:0,overflowX:"auto"}}>
+                    <div className="m-timeline" style={{display:"grid",gridTemplateColumns:`repeat(${etapas.length}, minmax(140px, 1fr))`,gap:0,overflowX:"auto"}}>
                       {etapas.map((e, idx) => {
                         const feito = !!e.data;
                         const anterior = idx > 0 ? etapas[idx - 1].data : null;
@@ -981,23 +1012,11 @@ export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError,
 
                 <div>
                   <label style={rotuloCampo}>Situação</label>
-                  {modoEdicao ? (
-                    <select
-                      value={irmaoForm.situacao || ''}
-                      onChange={(e) => setIrmaoForm({ ...irmaoForm, situacao: e.target.value })}
-                      style={campoInput}
-                    >
-                      <option value="regular">Regular</option>
-                      <option value="irregular">Irregular</option>
-                      <option value="licenciado">Licenciado</option>
-                      <option value="suspenso">Suspenso</option>
-                      <option value="desligado">Quite Placet</option>
-                      <option value="excluido">Excluído</option>
-                      <option value="falecido">Falecido</option>
-                      <option value="ex_oficio">Ex-Ofício</option>
-                    </select>
-                  ) : (
-                    <p className="capitalize text-lg" style={valorCampo}>{irmao.situacao || 'Regular'}</p>
+                  <p className="capitalize text-lg" style={valorCampo}>{String(irmao.situacao || 'Regular').replace(/_/g, '-')}</p>
+                  {modoEdicao && (
+                    <p style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', margin: '0.15rem 0 0' }}>
+                      Definida automaticamente pela aba "Situações". Sem situação vigente, o irmão é Regular.
+                    </p>
                   )}
                 </div>
                 </div>
@@ -1389,7 +1408,27 @@ export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError,
                   </div>
                 )}
 
-                {historicoCargos.length > 0 ? (() => {
+                {mobile && !modoEdicao && historicoCargos.length > 0 ? (() => {
+                  const nCol = Math.min(4, historicoCargos.length);
+                  const porColuna = Math.ceil(historicoCargos.length / nCol);
+                  const colunas = Array.from({ length: nCol }, (_, ci) => historicoCargos.slice(ci * porColuna, (ci + 1) * porColuna));
+                  return (
+                    <div style={{display:'grid',gridTemplateColumns:`repeat(${nCol}, 1fr)`,gap:'0.75rem'}}>
+                      {colunas.map((coluna, ci) => coluna.length > 0 && (
+                        <div key={ci} style={{borderRadius:'var(--radius-lg)',overflow:'hidden',border:'1px solid var(--color-border)'}}>
+                          {coluna.map((c, i) => (
+                            <div key={`${ci}-${i}`} style={{padding:'0.5rem 0.75rem',background:i%2===0?'var(--color-surface-2)':'var(--color-surface)',borderBottom:i<coluna.length-1?'1px solid var(--color-border)':'none'}}>
+                              <p style={{fontWeight:'700',color:'var(--color-accent)',margin:'0 0 0.15rem',fontSize:'0.78rem'}}>{c.ano}</p>
+                              {String(c.cargo || '').split(',').map((cg, cgi) => (
+                                <p key={cgi} style={{margin:0,fontSize:'0.78rem',color:'var(--color-text)'}}>{cg.trim()}</p>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })() : historicoCargos.length > 0 ? (() => {
                   const total = historicoCargos.length;
                   const meio = Math.ceil(total / 2);
                   const colunas = [
@@ -1481,6 +1520,7 @@ export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError,
               {/* Instruções Recebidas e Trabalhos Apresentados */}
               <div className="p-6 rounded-lg shadow" style={{background:"var(--color-surface)",border:"1px solid var(--color-border)"}}>
                 <InstrucoesTrabalhos
+                  mobile={mobile}
                   irmao={irmao}
                   showSuccess={showSuccess}
                   showError={showError}
