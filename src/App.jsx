@@ -1700,10 +1700,28 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
     // areaEscolhida === 'loja' → segue o fluxo normal abaixo
   }
 
-  // ── Versão celular (teste) — somente Admin, ativada por ?m=1 ─────────────
-  if (userData?.nivel_acesso === 'admin' && modoMobileAtivo()) {
+  // ── Versão celular — ativada por ?m=1. Em teste: somente Admin. ───────────
+  // Para liberar a todos os irmãos, basta trocar MOBILE_SOMENTE_ADMIN para false.
+  // Quem entra só vê as telas que o menu do PC também mostraria (MenuLoja.jsx).
+  const MOBILE_SOMENTE_ADMIN = true;
+  if ((userData?.nivel_acesso === 'admin' || !MOBILE_SOMENTE_ADMIN) && modoMobileAtivo()) {
+    const ehIrmaoM = userData?.nivel_acesso === 'irmao' || userData?.nivel_acesso === 'admin';
+    const verM = (m) => pode(mapaPermissoes, m, 'ver');
+    const telasPermitidas = {
+      'meu-cadastro': ehIrmaoM,
+      'meus-dados': ehIrmaoM && !!irmaoLogadoId,
+      'minhas-financas': ehIrmaoM,
+      'minhas-presencas': ehIrmaoM,
+      'balaustres': verM('balaustres'),
+      'cronograma': verM('cronograma'),
+      'projetos': verM('projetos'),
+      'comissoes': verM('comissoes'),
+      'aniversariantes': true,
+      'visualizar': true,
+    };
     return (
       <AppMobile
+        telasPermitidas={telasPermitidas}
         userData={userData}
         irmaoLogadoId={irmaoLogadoId}
         permissoes={permissoes}
