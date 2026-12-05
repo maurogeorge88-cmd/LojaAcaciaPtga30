@@ -8,7 +8,7 @@ import CardLivroNegroDashboard from './CardLivroNegroDashboard';
 import { supabase } from '../supabaseClient';
 import ParticipacaoComissoes from './ParticipacaoComissoes';
 
-export const Dashboard = ({ irmaos, balaustres, cronograma = [] }) => {
+export const Dashboard = ({ irmaos, balaustres, cronograma = [], mobile = false }) => {
   const [historicoSituacoes, setHistoricoSituacoes] = useState([]);
   const [irmaos100, setIrmaos100] = useState([]);
   const [totalVisitantes, setTotalVisitantes] = useState(0);
@@ -557,25 +557,25 @@ export const Dashboard = ({ irmaos, balaustres, cronograma = [] }) => {
   }, [irmaos]);
 
   return (
-    <div style={{padding:'1.5rem 2rem',minHeight:'100vh',background:'var(--color-bg)',overflowX:'hidden'}}>
+    <div style={{padding:mobile?'0.25rem 0 1rem':'1.5rem 2rem',minHeight:mobile?'auto':'100vh',background:'var(--color-bg)',overflowX:'hidden'}}>
 
       {/* Direção da Loja — Venerável Mestre, 1º e 2º Vigilante em destaque */}
       {(direcaoLoja.veneravel || direcaoLoja.vig1 || direcaoLoja.vig2) && (
-        <div style={{position:'relative', border:'2px solid #f59e0b', borderRadius:'var(--radius-xl)', padding:'1.75rem 1.25rem 1.25rem', marginBottom:'1.5rem'}}>
+        <div style={{position:'relative', border:'2px solid #f59e0b', borderRadius:'var(--radius-xl)', padding:mobile?'1.4rem 0.6rem 0.6rem':'1.75rem 1.25rem 1.25rem', marginBottom:mobile?'1rem':'1.5rem'}}>
           <span style={{position:'absolute', top:'-0.7rem', left:'50%', transform:'translateX(-50%)', background:'var(--color-bg)', padding:'0.1rem 1rem', fontSize:'0.78rem', fontWeight:'700', letterSpacing:'0.05em', color:'var(--color-text-muted)', whiteSpace:'nowrap'}}>
             Exercício - {direcaoLoja.ano}
           </span>
-          <div style={{display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:'1rem', alignItems:'stretch'}}>
+          <div className="m-keep" style={{display:'grid', gridTemplateColumns:mobile?'1fr':'repeat(3,1fr)', gap:mobile?'0.6rem':'1rem', alignItems:'stretch'}}>
             {[
               { cargo: 'Venerável Mestre', irmao: direcaoLoja.veneravel, gradiente: 'linear-gradient(135deg, #c9a84c 0%, #a3792f 100%)' },
               { cargo: '1º Vigilante',     irmao: direcaoLoja.vig1,      gradiente: 'linear-gradient(135deg, var(--color-accent) 0%, #4338ca 100%)' },
               { cargo: '2º Vigilante',     irmao: direcaoLoja.vig2,      gradiente: 'linear-gradient(135deg, #0891b2 0%, #0e7490 100%)' },
             ].map(d => (
-              <div key={d.cargo} style={{background: d.gradiente, borderRadius:'var(--radius-xl)', padding:'0.13rem 1.25rem', color:'#fff', display:'flex', alignItems:'center', gap:'0.9rem'}}>
+              <div key={d.cargo} style={{background: d.gradiente, borderRadius:'var(--radius-xl)', padding:mobile?'0.6rem 0.9rem':'0.13rem 1.25rem', color:'#fff', display:'flex', alignItems:'center', gap:'0.9rem'}}>
                 {d.irmao?.foto_url ? (
-                  <img src={d.irmao.foto_url} alt={d.irmao.nome} style={{width:'130px', height:'130px', borderRadius:'50%', objectFit:'cover', border:'2px solid rgba(255,255,255,0.6)', flexShrink:0}} />
+                  <img src={d.irmao.foto_url} alt={d.irmao.nome} style={{width:mobile?'76px':'130px', height:mobile?'76px':'130px', borderRadius:'50%', objectFit:'cover', border:'2px solid rgba(255,255,255,0.6)', flexShrink:0}} />
                 ) : (
-                  <div style={{width:'130px', height:'130px', borderRadius:'50%', background:'rgba(255,255,255,0.18)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'2.2rem', flexShrink:0}}>
+                  <div style={{width:mobile?'76px':'130px', height:mobile?'76px':'130px', borderRadius:'50%', background:'rgba(255,255,255,0.18)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'2.2rem', flexShrink:0}}>
                     {d.irmao ? '👤' : '❔'}
                   </div>
                 )}
@@ -595,7 +595,7 @@ export const Dashboard = ({ irmaos, balaustres, cronograma = [] }) => {
       )}
 
       {/* Cards de Graus */}
-      <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(235px, 1fr))', gap:'1rem', marginBottom:'1.5rem', alignItems:'stretch'}}>
+      <div className="m-keep" style={{display:'grid', gridTemplateColumns:mobile?'1fr':'repeat(auto-fit, minmax(235px, 1fr))', gap:'1rem', marginBottom:'1.5rem', alignItems:'stretch'}}>
 
         {/* CARD 1 — Quadro de Irmãos */}
         <div style={{background:'linear-gradient(135deg, var(--color-accent) 0%, #4338ca 100%)', borderRadius:'var(--radius-xl)', padding:'1.25rem', color:'#fff', display:'flex', flexDirection:'column', gap:'1rem'}}>
@@ -701,8 +701,10 @@ export const Dashboard = ({ irmaos, balaustres, cronograma = [] }) => {
         </div>
 
         {/* CARD 4 — Livro Negro */}
-        <CardLivroNegroDashboard />
+        {!mobile && <CardLivroNegroDashboard />}
       </div>
+
+      {!mobile && (<>
 
       {/* Cards de Situações */}
       <div className="rounded-xl p-6 mb-6" style={{background:"var(--color-surface)",border:"1px solid var(--color-border)"}}>
@@ -1447,6 +1449,7 @@ export const Dashboard = ({ irmaos, balaustres, cronograma = [] }) => {
           </div>
         </div>
       )}
+      </>)}
     </div>
   );
 };
