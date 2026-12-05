@@ -655,8 +655,8 @@ const Balaustres = ({
 
       {/* BARRA DE AÇÕES */}
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'0.75rem',flexWrap:'wrap',marginBottom:'1rem'}}>
-        <h2 style={{margin:0,fontSize:'1.25rem',fontWeight:800,color:'var(--color-text)'}}>📜 Balaustres</h2>
-        <div style={{display:'flex',gap:'0.5rem',flexWrap:'wrap'}}>
+        <h2 className="bal-titulo" style={{margin:0,fontSize:'1.25rem',fontWeight:800,color:'var(--color-text)'}}>📜 Balaustres</h2>
+        <div className="bal-acoes" style={{display:'flex',gap:'0.5rem',flexWrap:'wrap'}}>
           {podeGerarAta && (
             <button onClick={gerarAtaDeHoje} disabled={!!gerandoAta}
               style={{height:'38px',padding:'0 1rem',background:'var(--color-surface-2)',color:'var(--color-text)',border:'1px solid var(--color-border)',borderRadius:'var(--radius-lg)',fontWeight:'700',fontSize:'0.82rem',cursor:'pointer'}}>
@@ -693,14 +693,14 @@ const Balaustres = ({
         const proximo = doAno.length ? Math.max(...doAno.map(b => parseInt(b.numero_balaustre) || 0)) + 1 : 1;
         const cor = corDoGrau(grauSelecionado);
         const card = (titulo, valor, sub) => (
-          <div style={{flex:'1 1 180px',background:'var(--color-surface)',border:'1px solid var(--color-border)',borderTop:`3px solid ${cor}`,borderRadius:'var(--radius-lg)',padding:'0.75rem 1rem'}}>
+          <div className="bal-resumo-card" style={{flex:'1 1 180px',background:'var(--color-surface)',border:'1px solid var(--color-border)',borderTop:`3px solid ${cor}`,borderRadius:'var(--radius-lg)',padding:'0.75rem 1rem'}}>
             <div style={{fontSize:'0.68rem',fontWeight:800,textTransform:'uppercase',color:'var(--color-text-muted)'}}>{titulo}</div>
             <div style={{fontSize:'1.35rem',fontWeight:800,color:cor,lineHeight:1.3}}>{valor}</div>
             {sub && <div style={{fontSize:'0.75rem',color:'var(--color-text-muted)'}}>{sub}</div>}
           </div>
         );
         return (
-          <div style={{display:'flex',gap:'0.75rem',flexWrap:'wrap',marginBottom:'1rem'}}>
+          <div className="bal-resumo" style={{display:'flex',gap:'0.75rem',flexWrap:'wrap',marginBottom:'1rem'}}>
             {card(`${grauSelecionado} em ${anoAtual}`, doAno.length, 'balaustre(s) no ano')}
             {card('Último balaustre', ultimo ? `${ultimo.numero_balaustre}/${ultimo.ano_balaustre || ''}` : '—', ultimo ? formatarData(ultimo.data_sessao) : 'nenhum cadastrado')}
             {card('Próximo número', `${proximo}/${anoAtual}`, grauSelecionado)}
@@ -709,7 +709,7 @@ const Balaustres = ({
       })()}
 
       <div className="card" style={{ padding: "1rem", marginBottom: "1.5rem" }}>
-        <div className="flex gap-2">
+        <div className="flex gap-2 bal-graus">
           <button
             onClick={() => { setGrauSelecionado('Aprendiz'); setAnoSelecionado(null); }}
             style={{
