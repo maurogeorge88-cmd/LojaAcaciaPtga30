@@ -41,7 +41,7 @@ const TELAS = [
 ];
 
 export default function AppMobile({
-  userData, irmaoLogadoId, permissoes, permissoesCronograma,
+  userData, irmaoLogadoId, permissoes, permissoesCronograma, telasPermitidas,
   irmaos, comissoes, onUpdateIrmaos, onUpdateComissoes,
   balaustresNode, onAbrirTela, onSair,
   showSuccess, showError, successMessage, errorMessage,
@@ -100,6 +100,9 @@ export default function AppMobile({
     }
   };
 
+  // Só aparecem as telas que o menu do PC também mostraria para este usuário
+  const liberada = (id) => !telasPermitidas || telasPermitidas[id] !== false;
+  const telasVisiveis = TELAS.filter(t => liberada(t.id));
   const atual = TELAS.find(t => t.id === tela);
   const msg = successMessage || errorMessage;
 
@@ -213,7 +216,7 @@ export default function AppMobile({
             Olá, {String(userData?.nome || '').split(' ')[0] || 'Irmão'}! Escolha uma tela:
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.75rem' }}>
-            {TELAS.map(t => (
+            {telasVisiveis.map(t => (
               <button key={t.id} className="m-btn" onClick={() => abrir(t.id)}
                 style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.45rem', minHeight: 104, padding: '0.8rem 0.5rem', background: 'var(--color-surface, #fff)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 14, boxShadow: '0 1px 4px rgba(0,0,0,0.08)', cursor: 'pointer', fontSize: '0.88rem', fontWeight: 600, textAlign: 'center' }}>
                 <span style={{ fontSize: '2rem', lineHeight: 1 }}>{t.icone}</span>
@@ -226,7 +229,7 @@ export default function AppMobile({
           </button>
         </div>
       ) : (
-        <div className="m-conteudo">{renderTela()}</div>
+        <div className="m-conteudo">{liberada(tela) ? renderTela() : <p style={{ color: 'var(--color-text-muted)', textAlign: 'center', padding: '2rem 0' }}>🔒 Você não tem permissão para esta tela.</p>}</div>
       )}
     </div>
   );
