@@ -51,7 +51,7 @@ import Caridade from './components/caridade/Caridade';
 import Eventos from './components/filantropia/Eventos';
 import Sobre from './components/Sobre';
 import Aniversariantes from './components/aniversariantes/Aniversariantes';
-import AppMobile, { modoMobileAtivo } from './components/mobile/AppMobile';
+import AppMobile, { modoMobileAtivo, ehCelular } from './components/mobile/AppMobile';
 import Sindicancia from './components/sindicancia/Sindicancia';
 import LivroNegro from './components/irmaos/LivroNegro';
 import Comodatos from './components/comodatos/Comodatos';
@@ -1703,7 +1703,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
   // ── Versão celular — ativada por ?m=1. Em teste: somente Admin. ───────────
   // Para liberar a todos os irmãos, basta trocar MOBILE_SOMENTE_ADMIN para false.
   // Quem entra só vê as telas que o menu do PC também mostraria (MenuLoja.jsx).
-  const MOBILE_SOMENTE_ADMIN = true;
+  const MOBILE_SOMENTE_ADMIN = false;
   if ((userData?.nivel_acesso === 'admin' || !MOBILE_SOMENTE_ADMIN) && modoMobileAtivo()) {
     const ehIrmaoM = userData?.nivel_acesso === 'irmao' || userData?.nivel_acesso === 'admin';
     const verM = (m) => pode(mapaPermissoes, m, 'ver');
@@ -1794,6 +1794,11 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
   return (
     <div className="flex min-h-screen" style={{ background: 'var(--color-bg)' }}>
       <ConfirmHost />
+      {ehCelular() && (
+        <a href="?m=1" style={{ position: 'fixed', right: 12, bottom: 12, zIndex: 80, background: '#14284f', color: '#fff', border: '1px solid #c9a84c', borderRadius: 999, padding: '0.5rem 0.9rem', fontSize: '0.8rem', fontWeight: 700, textDecoration: 'none', boxShadow: '0 2px 8px rgba(0,0,0,0.35)' }}>
+          📱 Versão celular
+        </a>
+      )}
       {/* SIDEBAR LATERAL COLAPSÁVEL */}
       <aside className={`${menuAberto ? 'w-64' : 'w-16'} bg-gradient-to-b from-blue-900 to-indigo-900 text-white fixed h-screen shadow-2xl flex flex-col transition-all duration-300`}>
         {/* Logo e Título */}
