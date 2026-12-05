@@ -8,6 +8,8 @@ import CardLivroNegroDashboard from './CardLivroNegroDashboard';
 import { supabase } from '../supabaseClient';
 import ParticipacaoComissoes from './ParticipacaoComissoes';
 
+const COR_CLARA = { '#10b981':'#5fd4a0', '#6366f1':'#8fb8ff', '#f59e0b':'#f5a742', '#ef4444':'#ff7b7b', '#94a3b8':'#b9c3d9', '#64748b':'#8a94ab' };
+
 export const Dashboard = ({ irmaos, balaustres, cronograma = [], mobile = false }) => {
   const [historicoSituacoes, setHistoricoSituacoes] = useState([]);
   const [irmaos100, setIrmaos100] = useState([]);
@@ -598,39 +600,39 @@ export const Dashboard = ({ irmaos, balaustres, cronograma = [], mobile = false 
       <div className="m-keep" style={{display:'grid', gridTemplateColumns:mobile?'1fr':'repeat(auto-fit, minmax(235px, 1fr))', gap:'1rem', marginBottom:'1.5rem', alignItems:'stretch'}}>
 
         {/* CARD 1 — Quadro de Irmãos */}
-        <div style={{background:'linear-gradient(135deg, var(--color-accent) 0%, #4338ca 100%)', borderRadius:'var(--radius-xl)', padding:'1.25rem', color:'#fff', display:'flex', flexDirection:'column', gap:'1rem'}}>
+        <div style={{background:mobile?'#14284f':'linear-gradient(135deg, var(--color-accent) 0%, #4338ca 100%)', border:mobile?'1px solid #c9a84c':undefined, borderRadius:'var(--radius-xl)', padding:'1.25rem', color:'#fff', display:'flex', flexDirection:'column', gap:'1rem'}}>
           <div>
-            <p style={{fontSize:'0.62rem', fontWeight:'700', letterSpacing:'0.1em', textTransform:'uppercase', color:'rgba(255,255,255,0.7)', margin:'0 0 0.25rem'}}>Quadro de Irmãos</p>
+            <p style={{fontSize:'0.62rem', fontWeight:'700', letterSpacing:'0.1em', textTransform:'uppercase', color:mobile?'#c9a84c':'rgba(255,255,255,0.7)', margin:'0 0 0.25rem'}}>Quadro de Irmãos</p>
             <div style={{display:'flex', alignItems:'baseline', gap:'0.5rem'}}>
               <span style={{fontSize:'3rem', fontWeight:'900', lineHeight:1}}>{irmaosAtivos.length}</span>
               <span style={{fontSize:'0.82rem', opacity:0.8}}>ativos</span>
             </div>
           </div>
-          <div style={{borderTop:'1px solid rgba(255,255,255,0.2)', paddingTop:'0.75rem', display:'flex', flexDirection:'column', gap:'0.35rem'}}>
+          <div style={{borderTop:mobile?'1px solid rgba(201,168,76,0.35)':'1px solid rgba(255,255,255,0.2)', paddingTop:'0.75rem', display:'flex', flexDirection:'column', gap:'0.35rem'}}>
             {[
               {emoji:'✅', label:'Regulares',   val: irmaosRegulares.length,   pct: irmaosAtivos.length},
               {emoji:'🎫', label:'Licenciados', val: irmaosLicenciados.length, pct: irmaosAtivos.length},
             ].map(r => (
               <div key={r.label} style={{display:'flex', alignItems:'center', gap:'0.5rem'}}>
-                <span style={{fontSize:'0.78rem', minWidth:'80px', opacity:0.9}}>{r.emoji} {r.label}</span>
-                <div style={{flex:1, height:'5px', borderRadius:'3px', background:'rgba(255,255,255,0.2)'}}>
-                  <div style={{width: r.pct > 0 ? `${(r.val/r.pct*100).toFixed(0)}%` : '0%', height:'5px', borderRadius:'3px', background:'rgba(255,255,255,0.85)'}} />
+                <span style={{fontSize:'0.78rem', width:mobile?'96px':undefined, minWidth:mobile?undefined:'80px', flexShrink:0, opacity:0.9}}>{r.emoji} {r.label}</span>
+                <div style={{flex:'1 1 0', minWidth:0, height:'5px', borderRadius:'3px', overflow:'hidden', background:mobile?'rgba(255,255,255,0.14)':'rgba(255,255,255,0.2)'}}>
+                  <div style={{width: r.pct > 0 ? `${(r.val/r.pct*100).toFixed(0)}%` : '0%', height:'100%', borderRadius:'3px', background: mobile ? (r.label==='Regulares'?'#5fd4a0':'#8fb8ff') : 'rgba(255,255,255,0.85)'}} />
                 </div>
-                <span style={{fontSize:'0.82rem', fontWeight:'700', minWidth:'20px', textAlign:'right'}}>{r.val}</span>
+                <span style={{fontSize:'0.82rem', fontWeight:'700', width:'24px', flexShrink:0, textAlign:'right'}}>{r.val}</span>
               </div>
             ))}
           </div>
-          <div style={{borderTop:'1px solid rgba(255,255,255,0.2)', paddingTop:'0.75rem'}}>
+          <div style={{borderTop:mobile?'1px solid rgba(201,168,76,0.35)':'1px solid rgba(255,255,255,0.2)', paddingTop:'0.75rem'}}>
             <p style={{fontSize:'0.62rem', fontWeight:'700', letterSpacing:'0.08em', textTransform:'uppercase', color:'rgba(255,255,255,0.6)', marginBottom:'0.5rem'}}>Por Grau</p>
-            <div style={{display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:'0.5rem', textAlign:'center'}}>
+            <div className="m-keep" style={{display:'grid', gridTemplateColumns:'repeat(3,minmax(0,1fr))', gap:'0.5rem', textAlign:'center'}}>
               {[
-                {emoji:'⬜', label:'Aprendiz',    val: irmaosAprendiz},
-                {emoji:'🔷', label:'Companheiro', val: irmaosCompanheiro},
-                {emoji:'🔺', label:'Mestre',      val: totalMestres},
+                {emoji:'⬜', label:'Aprendiz',    val: irmaosAprendiz, cor:'#f5c542'},
+                {emoji:'🔷', label:'Companheiro', val: irmaosCompanheiro, cor:'#5fd4a0'},
+                {emoji:'🔺', label:'Mestre',      val: totalMestres, cor:'#8fb8ff'},
               ].map(g => (
                 <div key={g.label} style={{background:'rgba(255,255,255,0.12)', borderRadius:'var(--radius-md)', padding:'0.4rem 0.25rem'}}>
-                  <p style={{fontSize:'1.2rem', fontWeight:'800', margin:'0 0 0.1rem'}}>{g.val}</p>
-                  <p style={{fontSize:'0.62rem', opacity:0.8, margin:0}}>{g.emoji} {g.label}</p>
+                  <p style={{fontSize:'1.2rem', fontWeight:'800', margin:'0 0 0.1rem', color:mobile?g.cor:undefined}}>{g.val}</p>
+                  <p style={{fontSize:mobile?'0.58rem':'0.62rem', opacity:0.8, margin:0, whiteSpace:mobile?'nowrap':undefined}}>{mobile?'':g.emoji+' '}{g.label}</p>
                 </div>
               ))}
             </div>
@@ -641,12 +643,12 @@ export const Dashboard = ({ irmaos, balaustres, cronograma = [], mobile = false 
         </div>
 
         {/* CARD 2 — Distribuição Total */}
-        <div style={{background:'var(--color-surface)', border:'1px solid var(--color-border)', borderRadius:'var(--radius-xl)', padding:'1.25rem', display:'flex', flexDirection:'column', gap:'1rem'}}>
+        <div style={{background:mobile?'#14284f':'var(--color-surface)', border:mobile?'1px solid #c9a84c':'1px solid var(--color-border)', color:mobile?'#fff':undefined, borderRadius:'var(--radius-xl)', padding:'1.25rem', display:'flex', flexDirection:'column', gap:'1rem'}}>
           <div>
-            <p style={{fontSize:'0.62rem', fontWeight:'700', letterSpacing:'0.1em', textTransform:'uppercase', color:'var(--color-text-muted)', margin:'0 0 0.25rem'}}>Total no Quadro</p>
+            <p style={{fontSize:'0.62rem', fontWeight:'700', letterSpacing:'0.1em', textTransform:'uppercase', color:mobile?'#c9a84c':'var(--color-text-muted)', margin:'0 0 0.25rem'}}>Total no Quadro</p>
             <div style={{display:'flex', alignItems:'baseline', gap:'0.5rem'}}>
-              <span style={{fontSize:'3rem', fontWeight:'900', lineHeight:1, color:'var(--color-text)'}}>{totalIrmaos}</span>
-              <span style={{fontSize:'0.82rem', color:'var(--color-text-muted)'}}>irmãos</span>
+              <span style={{fontSize:'3rem', fontWeight:'900', lineHeight:1, color:mobile?'#fff':'var(--color-text)'}}>{totalIrmaos}</span>
+              <span style={{fontSize:'0.82rem', color:mobile?'#b9c3d9':'var(--color-text-muted)'}}>irmãos</span>
             </div>
           </div>
           <div style={{flex:1, display:'flex', flexDirection:'column', gap:'0.3rem'}}>
@@ -661,40 +663,40 @@ export const Dashboard = ({ irmaos, balaustres, cronograma = [], mobile = false 
               {label:'Ex-Ofício',   val: irmaosExOficio.length,    cor:'#94a3b8'},
             ].filter(s => s.val > 0).map(s => (
               <div key={s.label} style={{display:'flex', alignItems:'center', gap:'0.5rem'}}>
-                <span style={{fontSize:'0.75rem', color:'var(--color-text-muted)', minWidth:'82px'}}>{s.label}</span>
-                <div style={{flex:1, height:'6px', borderRadius:'3px', background:'var(--color-surface-2)'}}>
-                  <div style={{width: totalIrmaos > 0 ? `${(s.val/totalIrmaos*100).toFixed(0)}%` : '0%', height:'6px', borderRadius:'3px', background: s.cor}} />
+                <span style={{fontSize:'0.75rem', color:mobile?'#e5e9f2':'var(--color-text-muted)', width:'82px', flexShrink:0}}>{s.label}</span>
+                <div style={{flex:'1 1 0', minWidth:0, height:'6px', borderRadius:'3px', overflow:'hidden', background:mobile?'rgba(255,255,255,0.14)':'var(--color-surface-2)'}}>
+                  <div style={{width: totalIrmaos > 0 ? `${(s.val/totalIrmaos*100).toFixed(0)}%` : '0%', height:'100%', borderRadius:'3px', background: mobile ? (COR_CLARA[s.cor] || s.cor) : s.cor}} />
                 </div>
-                <span style={{fontSize:'0.8rem', fontWeight:'700', color: s.cor, minWidth:'24px', textAlign:'right'}}>{s.val}</span>
+                <span style={{fontSize:'0.8rem', fontWeight:'700', color: mobile ? (COR_CLARA[s.cor] || s.cor) : s.cor, width:'24px', flexShrink:0, textAlign:'right'}}>{s.val}</span>
               </div>
             ))}
           </div>
         </div>
 
         {/* CARD 3 — Balaustres */}
-        <div style={{background:'linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%)', borderRadius:'var(--radius-xl)', padding:'1.25rem', color:'#fff', display:'flex', flexDirection:'column', gap:'1rem', position:'relative'}}>
-          <div style={{position:'absolute', top:'1rem', right:'1rem', background:'rgba(255,255,255,0.15)', padding:'0.15rem 0.65rem', borderRadius:'999px', fontSize:'0.75rem', fontWeight:'700'}}>
+        <div style={{background:mobile?'#14284f':'linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%)', border:mobile?'1px solid #c9a84c':undefined, borderRadius:'var(--radius-xl)', padding:'1.25rem', color:'#fff', display:'flex', flexDirection:'column', gap:'1rem', position:'relative'}}>
+          <div style={{position:'absolute', top:'1rem', right:'1rem', background:mobile?'rgba(201,168,76,0.2)':'rgba(255,255,255,0.15)', color:mobile?'#c9a84c':undefined, padding:'0.15rem 0.65rem', borderRadius:'999px', fontSize:'0.75rem', fontWeight:'700'}}>
             {anoAtualDash}
           </div>
           <div>
-            <p style={{fontSize:'0.62rem', fontWeight:'700', letterSpacing:'0.1em', textTransform:'uppercase', color:'rgba(255,255,255,0.7)', margin:'0 0 0.25rem'}}>Balaustres</p>
+            <p style={{fontSize:'0.62rem', fontWeight:'700', letterSpacing:'0.1em', textTransform:'uppercase', color:mobile?'#c9a84c':'rgba(255,255,255,0.7)', margin:'0 0 0.25rem'}}>Balaustres</p>
             <div style={{display:'flex', alignItems:'baseline', gap:'0.5rem'}}>
               <span style={{fontSize:'3rem', fontWeight:'900', lineHeight:1}}>{totalBalaustres}</span>
               <span style={{fontSize:'0.82rem', opacity:0.8}}>sessões</span>
             </div>
           </div>
-          <div style={{borderTop:'1px solid rgba(255,255,255,0.2)', paddingTop:'0.75rem', display:'flex', flexDirection:'column', gap:'0.4rem'}}>
+          <div style={{borderTop:mobile?'1px solid rgba(201,168,76,0.35)':'1px solid rgba(255,255,255,0.2)', paddingTop:'0.75rem', display:'flex', flexDirection:'column', gap:'0.4rem'}}>
             {[
-              {emoji:'⬜', label:'Aprendiz',    val: balaustresAprendiz},
-              {emoji:'🔷', label:'Companheiro', val: balaustresCompanheiro},
-              {emoji:'🔺', label:'Mestre',      val: balaustResMestre},
+              {emoji:'⬜', label:'Aprendiz',    val: balaustresAprendiz, cor:'#f5c542'},
+              {emoji:'🔷', label:'Companheiro', val: balaustresCompanheiro, cor:'#5fd4a0'},
+              {emoji:'🔺', label:'Mestre',      val: balaustResMestre, cor:'#8fb8ff'},
             ].map(g => (
               <div key={g.label} style={{display:'flex', alignItems:'center', gap:'0.5rem'}}>
-                <span style={{fontSize:'0.78rem', opacity:0.85, minWidth:'110px'}}>{g.emoji} Grau {g.label === 'Aprendiz' ? '1' : g.label === 'Companheiro' ? '2' : '3'} ({g.label})</span>
-                <div style={{flex:1, height:'5px', borderRadius:'3px', background:'rgba(255,255,255,0.2)'}}>
-                  <div style={{width: totalBalaustres > 0 ? `${(g.val/totalBalaustres*100).toFixed(0)}%` : '0%', height:'5px', borderRadius:'3px', background:'rgba(255,255,255,0.85)'}} />
+                <span style={{fontSize:'0.78rem', opacity:0.85, width:mobile?'96px':undefined, minWidth:mobile?undefined:'110px', flexShrink:0}}>{mobile ? g.label : `${g.emoji} Grau ${g.label === 'Aprendiz' ? '1' : g.label === 'Companheiro' ? '2' : '3'} (${g.label})`}</span>
+                <div style={{flex:'1 1 0', minWidth:0, height:'5px', borderRadius:'3px', overflow:'hidden', background:mobile?'rgba(255,255,255,0.14)':'rgba(255,255,255,0.2)'}}>
+                  <div style={{width: totalBalaustres > 0 ? `${(g.val/totalBalaustres*100).toFixed(0)}%` : '0%', height:'100%', borderRadius:'3px', background: mobile ? g.cor : 'rgba(255,255,255,0.85)'}} />
                 </div>
-                <span style={{fontSize:'0.82rem', fontWeight:'700', minWidth:'20px', textAlign:'right'}}>{g.val}</span>
+                <span style={{fontSize:'0.82rem', fontWeight:'700', width:'24px', flexShrink:0, textAlign:'right'}}>{g.val}</span>
               </div>
             ))}
           </div>
