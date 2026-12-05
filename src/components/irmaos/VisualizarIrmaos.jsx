@@ -11,6 +11,7 @@ import {
 import { STATUS_IRMAOS } from '../../utils/constants';
 import InstrucoesTrabalhos from './InstrucoesTrabalhos';
 import QuadrosComendas from './QuadrosComendas';
+import { gerarFichaIrmaoPDF } from '../../utils/gerarFichaIrmaoPDF';
 
 const VisualizarIrmaos = ({ irmaos, onEdit, onViewProfile, onViewPerfilCompleto, onUpdate, showSuccess, showError, permissoes, userData }) => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -192,136 +193,14 @@ const VisualizarIrmaos = ({ irmaos, onEdit, onViewProfile, onViewPerfilCompleto,
     }
   };
 
-  // Gerar PDF do irmão
+  // Gerar Relatório Geral da Vida Maçônica (PDF)
   const gerarPDF = async (irmao) => {
     setLoading(true);
     try {
-      // Carregar familiares
-      const { data: conjugeData } = await supabase
-        .from('familiares_conjuge')
-        .select('*')
-        .eq('irmao_id', irmao.id)
-        .single();
-
-      const { data: paisData } = await supabase
-        .from('familiares_pais')
-        .select('*')
-        .eq('irmao_id', irmao.id)
-        .single();
-
-      const { data: filhosData } = await supabase
-        .from('familiares_filhos')
-        .select('*')
-        .eq('irmao_id', irmao.id)
-        .order('data_nascimento', { ascending: true });
-
-      // Criar conteúdo do PDF
-      const grau = obterGrau(irmao);
-      let conteudoPDF = `
-        FICHA CADASTRAL DO IRMÃO
-        A∴R∴L∴S∴ Acácia de Paranatinga nº 30
-        ================================================
-
-        DADOS PESSOAIS
-        ------------------------------------------------
-        CIM: ${irmao.cim}
-        Nome: ${irmao.nome}
-        CPF: ${irmao.cpf ? formatarCPF(irmao.cpf) : 'Não informado'}
-        RG: ${irmao.rg || 'Não informado'}
-        Data de Nascimento: ${irmao.data_nascimento ? formatarData(irmao.data_nascimento) : 'Não informado'}
-        Idade: ${irmao.data_nascimento ? calcularIdade(irmao.data_nascimento) : 'Não informado'}
-        Estado Civil: ${rotuloEstadoCivilCompleto(irmao.estado_civil, irmao.uniao_estavel) || 'Não informado'}
-        Profissão: ${irmao.profissao || 'Não informado'}
-        Escolaridade: ${irmao.escolaridade || 'Não informado'}
-
-        CONTATO
-        ------------------------------------------------
-        Email: ${irmao.email || 'Não informado'}
-        Telefone: ${irmao.telefone ? formatarTelefone(irmao.telefone) : 'Não informado'}
-        Endereço: ${irmao.endereco || 'Não informado'}
-        Número: ${irmao.numero || ''}
-        Complemento: ${irmao.complemento || ''}
-        Bairro: ${irmao.bairro || 'Não informado'}
-        Cidade: ${irmao.cidade || 'Não informado'}
-        Estado: ${irmao.estado || 'Não informado'}
-        CEP: ${irmao.cep || 'Não informado'}
-
-        DADOS MAÇÔNICOS
-        ------------------------------------------------
-        Grau Atual: ${grau}
-        Situação: ${irmao.situacao || 'Regular'}
-        Data de Iniciação: ${irmao.data_iniciacao ? formatarData(irmao.data_iniciacao) : 'Não informado'}
-        Data de Elevação: ${irmao.data_elevacao ? formatarData(irmao.data_elevacao) : 'Não informado'}
-        Data de Exaltação: ${irmao.data_exaltacao ? formatarData(irmao.data_exaltacao) : 'Não informado'}
-        Tempo de Maçonaria: ${irmao.data_iniciacao ? calcularTempoMaconaria(irmao.data_iniciacao) : 'Não informado'}
-        Loja de Origem: ${irmao.loja_origem || 'Não informado'}
-        Oriente: ${irmao.oriente || 'Não informado'}
-        Grande Oriente: ${irmao.grande_oriente || 'Não informado'}
-        Observações: ${irmao.observacoes || 'Nenhuma'}
-      `;
-
-      // Adicionar dados do cônjuge
-      if (conjugeData) {
-        conteudoPDF += `
-
-        CÔNJUGE
-        ------------------------------------------------
-        Nome: ${conjugeData.nome}
-        CPF: ${conjugeData.cpf ? formatarCPF(conjugeData.cpf) : 'Não informado'}
-        Data de Nascimento: ${conjugeData.data_nascimento ? formatarData(conjugeData.data_nascimento) : 'Não informado'}
-        Idade: ${conjugeData.data_nascimento ? calcularIdade(conjugeData.data_nascimento) : 'Não informado'}
-        Profissão: ${conjugeData.profissao || 'Não informado'}
-        `;
-      }
-
-      // Adicionar dados dos pais
-      if (paisData) {
-        conteudoPDF += `
-
-        PAIS
-        ------------------------------------------------
-        Pai: ${paisData.nome_pai || 'Não informado'} ${paisData.pai_vivo ? '(Vivo)' : '(Falecido)'}
-        Mãe: ${paisData.nome_mae || 'Não informado'} ${paisData.mae_viva ? '(Viva)' : '(Falecida)'}
-        `;
-      }
-
-      // Adicionar dados dos filhos
-      if (filhosData && filhosData.length > 0) {
-        conteudoPDF += `
-
-        FILHOS (${filhosData.length})
-        ------------------------------------------------
-        `;
-        filhosData.forEach((filho, index) => {
-          conteudoPDF += `
-        ${index + 1}. ${filho.nome}
-           Sexo: ${filho.sexo === 'M' ? 'Masculino' : 'Feminino'}
-           Data de Nascimento: ${filho.data_nascimento ? formatarData(filho.data_nascimento) : 'Não informado'}
-           Idade: ${filho.data_nascimento ? calcularIdade(filho.data_nascimento) : 'Não informado'}
-          `;
-        });
-      }
-
-      conteudoPDF += `
-
-        ================================================
-        Documento gerado em ${new Date().toLocaleString('pt-BR')}
-      `;
-
-      // Criar blob e download
-      const blob = new Blob([conteudoPDF], { type: 'text/plain' });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Ficha_${irmao.nome.replace(/\s+/g, '_')}_${irmao.cim}.txt`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.URL.revokeObjectURL(url);
-
+      await gerarFichaIrmaoPDF(irmao);
       showSuccess('Ficha gerada com sucesso!');
     } catch (error) {
-      console.error('Erro ao gerar PDF:', error);
+      console.error('Erro ao gerar ficha:', error);
       showError('Erro ao gerar ficha');
     } finally {
       setLoading(false);
