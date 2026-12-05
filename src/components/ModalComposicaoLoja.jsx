@@ -142,20 +142,20 @@ export default function ModalComposicaoLoja({ sessao, onFechar }) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)', width: '100%', maxWidth: '25rem', boxShadow: 'var(--shadow-xl)', overflow: 'hidden' }}
+        style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)', width: '100%', maxWidth: '25rem', maxHeight: '92vh', overflowY: 'auto', boxShadow: 'var(--shadow-xl)' }}
       >
         {/* Barra do modal */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.75rem 1rem', borderBottom: '1px solid var(--color-border)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.75rem 1rem', borderBottom: '1px solid var(--color-border)', position: 'sticky', top: 0, zIndex: 2, background: 'var(--color-surface)' }}>
           <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--color-text)' }}>Composição da Loja</span>
           <button
             onClick={onFechar}
             title="Fechar"
-            style={{ background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', color: 'var(--color-text)', borderRadius: '50%', width: '1.75rem', height: '1.75rem', cursor: 'pointer', fontWeight: 700, lineHeight: 1 }}
+            style={{ background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', color: 'var(--color-text)', borderRadius: '50%', width: '2.1rem', height: '2.1rem', cursor: 'pointer', fontWeight: 700, lineHeight: 1 }}
           >×</button>
         </div>
 
         {/* Área de pré-visualização */}
-        <div style={{ padding: '1rem', background: 'var(--color-surface-2)', display: 'flex', justifyContent: 'center' }}>
+        <div style={{ padding: '0.6rem', background: 'var(--color-surface-2)', display: 'flex', justifyContent: 'center', zoom: window.innerWidth < 640 ? 0.82 : 1 }}>
           {/* ====== CARTÃO (é isto que vira imagem) ====== */}
           <div
             ref={cartaoRef}
