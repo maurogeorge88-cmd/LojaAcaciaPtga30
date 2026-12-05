@@ -15,6 +15,7 @@ import VisualizarIrmaos from '../irmaos/VisualizarIrmaos';
 import Projetos from '../projetos/Projetos';
 import Comissoes from '../comissoes/Comissoes';
 import SessoesMobile from './SessoesMobile';
+import QuadroIrmaos from '../irmaos/QuadroIrmaos';
 
 export const CHAVE_MOBILE = 'sysmacom_mobile';
 
@@ -38,6 +39,7 @@ const TELAS = [
   { id: 'cronograma',     icone: '📅', titulo: 'Agenda' },
   { id: 'aniversariantes',icone: '🎉', titulo: 'Aniversariantes' },
   { id: 'visualizar',    icone: '👥', titulo: 'Irmãos' },
+  { id: 'quadro',        icone: '📋', titulo: 'Quadro de Irmãos' },
   { id: 'projetos',      icone: '🎯', titulo: 'Projetos / Campanhas' },
   { id: 'comissoes',     icone: '🏛️', titulo: 'Comissões' },
   { id: 'sessoes',       icone: '📝', titulo: 'Sessões e presença' },
@@ -91,6 +93,13 @@ export default function AppMobile({
           <>
             <VisualizarIrmaos irmaos={irmaos || []} onEdit={() => {}} onViewProfile={setIrmaoAberto} onViewPerfilCompleto={setIrmaoAberto}
               onUpdate={onUpdateIrmaos} showSuccess={showSuccess} showError={showError} permissoes={somenteLeitura} userEmail={userData?.email} userData={userData} mobile />
+            {irmaoAberto && <PerfilCompletoIrmao irmaoId={irmaoAberto} userData={userData} irmaoLogadoId={irmaoLogadoId} onClose={() => setIrmaoAberto(null)} mobile />}
+          </>
+        );
+      case 'quadro':
+        return (
+          <>
+            <QuadroIrmaos irmaos={irmaos || []} onViewPerfilCompleto={setIrmaoAberto} mobile />
             {irmaoAberto && <PerfilCompletoIrmao irmaoId={irmaoAberto} userData={userData} irmaoLogadoId={irmaoLogadoId} onClose={() => setIrmaoAberto(null)} mobile />}
           </>
         );
