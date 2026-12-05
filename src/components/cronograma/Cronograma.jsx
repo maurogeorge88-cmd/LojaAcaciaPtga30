@@ -1406,7 +1406,7 @@ export default function Cronograma({ showSuccess, showError, userEmail, permisso
           )}
         </div>
       ) : (
-        <CalendarioAnual key={anoCalendario} eventos={eventosPorTipo} ano={anoCalendario} podeEditar={podeEditar} onEditar={editarEvento} onExcluir={excluirEvento} onVisualizar={(ev) => { setEventoVisualizar(ev); setModalVisualizacao(true); }} />
+        <CalendarioAnual key={anoCalendario} eventos={eventosPorTipo} ano={anoCalendario} podeEditar={podeEditar} onEditar={editarEvento} onExcluir={excluirEvento} onVisualizar={(ev) => { setEventoVisualizar(ev); setModalVisualizacao(true); }} mobile={mobile} />
       )}
 
       {/* Modal de Visualização */}
