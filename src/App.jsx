@@ -78,7 +78,7 @@ import MenuLoja from './components/layout/MenuLoja';
 import ModelosDocumentos from './components/administracao/ModelosDocumentos';
 import { rotuloEstadoCivilCompleto } from './utils/constants';
 import { ConfirmHost } from './components/common/ConfirmDialog';
-import { permissoesEfetivas, montarPermissoesLegado, podeAbrirPagina, pode } from './config/permissoes';
+import { permissoesEfetivas, montarPermissoesLegado, podeAbrirPagina, pode, podeLojasMaconicas } from './config/permissoes';
 
 // ========================================
 // CONFIGURAÇÃO SUPABASE
@@ -373,6 +373,7 @@ function App() {
     if (!perfilCarregado || !userData || userData.nivel_acesso === 'arco_real' || userData.nivel_acesso === 'ente_publico') return;
     if (portalAtivo !== 'irmaos') return;
     if (!podeAbrirPagina(mapaPermissoes, currentPage)) setCurrentPage('dashboard');
+    if (currentPage === 'lojas-visitantes' && !podeLojasMaconicas(userData)) setCurrentPage('dashboard');
   }, [currentPage, mapaPermissoes, perfilCarregado, userData, portalAtivo]);
 
   // Registra "acessou a tela X" — só uma vez por tela, por sessão. Nunca
@@ -1721,6 +1722,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
       'aniversariantes': true,
       'visualizar': true,
       'quadro': true,
+      'lojas': podeLojasMaconicas(userData),
     };
     return (
       <AppMobile
@@ -2582,7 +2584,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
           <Estatisticas grauUsuario={grauUsuarioLogado} permissoes={permissoes} />
         )}
 
-        {currentPage === 'lojas-visitantes' && (
+        {currentPage === 'lojas-visitantes' && podeLojasMaconicas(userData) && (
           <LojasVisitantes showSuccess={showSuccess} showError={showError} permissoes={permissoes} />
         )}
 
