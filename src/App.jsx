@@ -1718,6 +1718,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
       'projetos': verM('projetos'),
       'comissoes': verM('comissoes'),
       'sessoes': pode(mapaPermissoes, 'presenca', 'editar'),
+      'comodatos': verM('comodatos'),
       'painel': true,
       'aniversariantes': true,
       'visualizar': true,
