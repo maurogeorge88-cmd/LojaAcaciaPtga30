@@ -15,6 +15,7 @@ import VisualizarIrmaos from '../irmaos/VisualizarIrmaos';
 import Projetos from '../projetos/Projetos';
 import Comissoes from '../comissoes/Comissoes';
 import SessoesMobile from './SessoesMobile';
+import ComodatosMobile from './ComodatosMobile';
 import QuadroIrmaos from '../irmaos/QuadroIrmaos';
 import LojasVisitantes from '../irmaos/LojasVisitantes';
 
@@ -56,6 +57,7 @@ const TELAS = [
   { id: 'projetos',      icone: '🎯', titulo: 'Projetos / Campanhas' },
   { id: 'comissoes',     icone: '🏛️', titulo: 'Comissões' },
   { id: 'sessoes',       icone: '📝', titulo: 'Sessões e presença' },
+  { id: 'comodatos',     icone: '♿', titulo: 'Comodatos' },
 ];
 
 export default function AppMobile({
@@ -124,6 +126,8 @@ export default function AppMobile({
         return <Comissoes comissoes={comissoes || []} irmaos={irmaos || []} onUpdate={onUpdateComissoes} showSuccess={showSuccess} showError={showError} permissoes={somenteLeitura} userData={userData} mobile />;
       case 'sessoes':
         return <SessoesMobile />;
+      case 'comodatos':
+        return <ComodatosMobile podeEditar={!!permissoes?.pode_editar_comodatos} showSuccess={showSuccess} showError={showError} />;
       case 'painel':
         return painelNode;
       default:
