@@ -839,6 +839,7 @@ const Balaustres = ({
                     const renderLinha = (balaustre, idx) => (
                         <div key={balaustre.id}
                           className="rounded-lg border-l-4 flex items-center gap-3 px-3 py-3 transition-opacity hover:opacity-90 bal-linha"
+                          onClick={mobile ? () => handleVisualizar(balaustre) : undefined}
                           style={{
                             borderLeftColor: corDoGrau(balaustre.grau_sessao),
                             background: ehPendente(balaustre) ? 'rgba(245,158,11,0.10)' : (idx%2===0 ? 'var(--color-surface)' : 'var(--color-surface-2)'),
@@ -846,7 +847,8 @@ const Balaustres = ({
                             width: '100%',
                             boxSizing: 'border-box',
                             overflow: 'hidden',
-                            minWidth: 0
+                            minWidth: 0,
+                            cursor: mobile ? 'pointer' : undefined
                           }}
                         >
                           {/* Número/Ano */}
