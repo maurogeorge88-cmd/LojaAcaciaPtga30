@@ -16,6 +16,8 @@ import Projetos from '../projetos/Projetos';
 import Comissoes from '../comissoes/Comissoes';
 import SessoesMobile from './SessoesMobile';
 import ComodatosMobile from './ComodatosMobile';
+import VisitasOutrasLojasMobile from './VisitasOutrasLojasMobile';
+import AlertasMobile, { useAlertasMobile } from './AlertasMobile';
 import QuadroIrmaos from '../irmaos/QuadroIrmaos';
 import LojasVisitantes from '../irmaos/LojasVisitantes';
 
@@ -57,12 +59,13 @@ const TELAS = [
   { id: 'projetos',      icone: '🎯', titulo: 'Projetos / Campanhas' },
   { id: 'comissoes',     icone: '🏛️', titulo: 'Comissões' },
   { id: 'sessoes',       icone: '📝', titulo: 'Sessões e presença' },
+  { id: 'visitas',       icone: '🧳', titulo: 'Visitas a outras Lojas' },
   { id: 'comodatos',     icone: '♿', titulo: 'Comodatos' },
 ];
 
 export default function AppMobile({
   userData, irmaoLogadoId, permissoes, permissoesCronograma, telasPermitidas,
-  irmaos, comissoes, onUpdateIrmaos, onUpdateComissoes,
+  irmaos, comissoes, onUpdateIrmaos, onUpdateComissoes, podeConfirmarVisitas,
   balaustresNode, painelNode, onAbrirTela, onSair,
   showSuccess, showError, successMessage, errorMessage,
 }) {
@@ -78,6 +81,7 @@ export default function AppMobile({
     return () => { raiz.style.fontSize = antes; };
   }, []);
 
+  const alertas = useAlertasMobile({ userData, irmaos, podeConfirmar: !!podeConfirmarVisitas });
   const abrir = (id) => { setTela(id); onAbrirTela?.(id); };
   const voltar = () => setTela(null);
   const versaoCompleta = () => {
@@ -126,6 +130,8 @@ export default function AppMobile({
         return <Comissoes comissoes={comissoes || []} irmaos={irmaos || []} onUpdate={onUpdateComissoes} showSuccess={showSuccess} showError={showError} permissoes={somenteLeitura} userData={userData} mobile />;
       case 'sessoes':
         return <SessoesMobile />;
+      case 'visitas':
+        return <VisitasOutrasLojasMobile userData={userData} irmaoLogadoId={irmaoLogadoId} podeConfirmar={!!podeConfirmarVisitas} showSuccess={showSuccess} showError={showError} />;
       case 'comodatos':
         return <ComodatosMobile podeEditar={!!permissoes?.pode_editar_comodatos} showSuccess={showSuccess} showError={showError} />;
       case 'painel':
@@ -250,6 +256,7 @@ export default function AppMobile({
           <p style={{ margin: '0.2rem 0 0.8rem', fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
             Olá, {String(userData?.nome || '').split(' ')[0] || 'Irmão'}! Escolha uma tela:
           </p>
+          <AlertasMobile alertas={alertas} onAbrir={(id) => { if (liberada(id)) abrir(id); }} />
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.75rem' }}>
             {telasVisiveis.map(t => t.destaque ? (
               <button key={t.id} className="m-btn" onClick={() => abrir(t.id)}
