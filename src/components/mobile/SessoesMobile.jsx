@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { supabase } from '../../supabaseClient';
 import RegistroPresenca from '../RegistroPresenca';
 import ModalComposicaoLoja from '../ModalComposicaoLoja';
+import { LinksSessao, ConfirmarPresencas } from './LinksConfirmacaoMobile';
 
 const MESES_LONGO = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const MESES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
@@ -41,12 +42,17 @@ export default function SessoesMobile() {
   const [msg, setMsg] = useState({ tipo: '', texto: '' });
   const [existentes, setExistentes] = useState([]);
   const [composicao, setComposicao] = useState(null);
+  const [podeGerir, setPodeGerir] = useState(false);   // mesma regra da Recepção no PC
+  const [linksId, setLinksId] = useState(null);
+  const [confirmarId, setConfirmarId] = useState(null);
+  const [pendConf, setPendConf] = useState({});          // sessão → nº de pendências (visitantes + QR)
   const [abertos, setAbertos] = useState({}); // mês → aberto/fechado (padrão: só o mês atual)
   const hoje = hojeLocal();
 
   const avisar = (tipo, texto) => { setMsg({ tipo, texto }); setTimeout(() => setMsg({ tipo: '', texto: '' }), 3500); };
 
   useEffect(() => {
+    supabase.rpc('recepcao_pode_gerir').then(({ data }) => setPodeGerir(!!data));
     supabase.from('graus_sessao').select('*').order('grau_minimo_requerido').then(({ data }) => setGraus(data || []));
     supabase.from('classificacoes_sessao').select('*').order('nome').then(({ data }) => setClassif(data || []));
   }, []);
@@ -77,6 +83,15 @@ export default function SessoesMobile() {
         });
       }
       setPres(mapa);
+      const pc = {};
+      if (ids.length) {
+        const [vp, qp] = await Promise.all([
+          supabase.from('visitas_pendentes').select('sessao_id').in('sessao_id', ids).eq('status', 'pendente'),
+          supabase.from('presencas_qr').select('sessao_id').in('sessao_id', ids).eq('status', 'pendente'),
+        ]);
+        [...(vp.data || []), ...(qp.data || [])].forEach(x => { pc[x.sessao_id] = (pc[x.sessao_id] || 0) + 1; });
+      }
+      setPendConf(pc);
     } catch (e) {
       avisar('erro', 'Erro ao carregar sessões.');
     } finally { setLoading(false); }
@@ -254,6 +269,12 @@ export default function SessoesMobile() {
                     </div>
                     <span style={{ color: 'var(--color-text-muted)', fontSize: '1.2rem' }}>›</span>
                   </div>
+                  {podeGerir && (
+                    <div style={{ display: 'flex', borderTop: '1px solid var(--color-border)' }}>
+                      <button onClick={() => setLinksId(s.id)} style={{ flex: 1, padding: '0.45rem', background: 'transparent', border: 'none', color: 'var(--color-accent)', fontWeight: 700, fontSize: '0.78rem' }}>🔗 Links</button>
+                      <button onClick={() => setConfirmarId(s.id)} style={{ flex: 1, padding: '0.45rem', background: 'transparent', border: 'none', borderLeft: '1px solid var(--color-border)', color: 'var(--color-accent)', fontWeight: 700, fontSize: '0.78rem' }}>✅ Confirmar{pendConf[s.id] ? ` (${pendConf[s.id]})` : ''}</button>
+                    </div>
+                  )}
                   <div style={{ display: 'flex', borderTop: '1px solid var(--color-border)' }}>
                     <button onClick={() => setRegistroId(s.id)} style={{ flex: 2, padding: '0.45rem', background: 'transparent', border: 'none', color: 'var(--color-accent)', fontWeight: 700, fontSize: '0.78rem' }}>📝 Presença</button>
                     <button onClick={() => abrirComposicao(s)} style={{ flex: 1.3, padding: '0.45rem', background: 'transparent', border: 'none', borderLeft: '1px solid var(--color-border)', color: 'var(--color-text)', fontSize: '0.78rem' }}>👥 Composição</button>
@@ -323,6 +344,8 @@ export default function SessoesMobile() {
           </div>
         </div>
       )}
+      {linksId && <LinksSessao sessaoId={linksId} onFechar={() => setLinksId(null)} />}
+      {confirmarId && <ConfirmarPresencas sessaoId={confirmarId} onFechar={() => setConfirmarId(null)} onMudou={carregar} />}
     </div>
   );
 }
