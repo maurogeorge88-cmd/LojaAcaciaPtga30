@@ -197,3 +197,12 @@ export const podeLojasMaconicas = (u) => {
   const c = normCargo(u.cargo);
   return ['orador', 'chanceler', 'secretario', 'tesoureiro'].some(k => c.includes(k));
 };
+
+// Visitas a outras Lojas lançadas pelo celular (com comprovante): confirmam Admin,
+// Venerável Mestre e Secretário (inclui adjunto). Mesma regra da função SQL visita_externa_pode_confirmar().
+export const podeConfirmarVisitaExterna = (u) => {
+  if (!u) return false;
+  if (ehAdminTotal(u)) return true;
+  const c = normCargo(u.cargo);
+  return c === 'secretario' || c === 'secretario adjunto' || /^adjunto (de |do )?secretario$/.test(c);
+};
