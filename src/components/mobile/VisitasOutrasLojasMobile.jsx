@@ -208,7 +208,23 @@ export default function VisitasOutrasLojasMobile({ userData, irmaoLogadoId, pode
       supabase.from('lojas_visitantes').select('*').eq('ativa', true).order('nome'),
       supabase.from('irmaos').select('id, nome').in('situacao', ['regular', 'licenciado']).order('nome'),
     ]);
-    if (l.error) setErroTabela(true); else { setErroTabela(false); setLinhas(l.data || []); }
+    if (l.error) setErroTabela(true);
+    else {
+      setErroTabela(false);
+      let lista = l.data || [];
+      // pedido confirmado cuja visita foi excluída do quadro não deve mais aparecer
+      const conf = lista.filter(x => x.status === 'confirmada');
+      if (conf.length) {
+        const datas = [...new Set(conf.map(x => x.data_visita))];
+        const { data: vs, error: ev } = await supabase.from('visitas_outras_lojas').select('irmao_id, data_visita, loja_id').in('data_visita', datas);
+        if (!ev) {
+          const chaves = new Set((vs || []).map(v => `${String(v.data_visita).slice(0, 10)}|${v.loja_id}|${v.irmao_id}`));
+          lista = lista.filter(x => x.status !== 'confirmada' ||
+            (Array.isArray(x.irmaos_ids) ? x.irmaos_ids : []).some(id => chaves.has(`${String(x.data_visita).slice(0, 10)}|${x.loja_id}|${id}`)));
+        }
+      }
+      setLinhas(lista);
+    }
     setLojas(ls.data || []); setIrmaos(ir.data || []);
     setLoading(false);
   }, []);
