@@ -77,6 +77,7 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes, mo
   const [modal, setModal] = useState(false);
   const [loading, setLoading] = useState(false);
   const [filtroPot, setFiltroPot] = useState('todas');
+  const [maisIrm, setMaisIrm] = useState(null);
   const [maisId, setMaisId] = useState(null);
 
   const podeEditar = permissoes?.pode_editar_presenca !== false;
@@ -415,18 +416,33 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes, mo
                 <p style={{ margin: 0, padding: '0.9rem', fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>Nenhum irmão cadastrado nesta Loja.</p>
               )}
               {[...irmaosDa(lojaIrmaos.id)].sort((a, b) => (a.cargo === 'Venerável Mestre' ? -1 : 0) - (b.cargo === 'Venerável Mestre' ? -1 : 0) || a.nome.localeCompare(b.nome)).map((i, idx) => (
-                <div key={i.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 0.8rem', borderTop: idx ? '1px solid var(--color-border)' : 'none', opacity: i.ativo ? 1 : 0.5 }}>
+                <div key={i.id} style={{ display: 'flex', flexWrap: mobile ? 'wrap' : 'nowrap', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 0.8rem', borderTop: idx ? '1px solid var(--color-border)' : 'none', opacity: i.ativo ? 1 : 0.5 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--color-text)' }}>{i.nome}</div>
                     <div style={{ fontSize: '0.72rem', fontWeight: 700, color: i.cargo === 'Venerável Mestre' ? '#f59e0b' : 'var(--color-text-muted)' }}>{i.cargo}{!i.ativo && ' • inativo'}</div>
                     <div style={{ fontSize: '0.72rem', color: (i.cim && i.grau) ? 'var(--color-text-muted)' : '#f59e0b' }}>{(i.cim && i.grau) ? `CIM ${i.cim} • ${i.grau}` : '⚠️ CIM/Grau pendente'}</div>
                   </div>
+                  {mobile ? (<>
+                    <button type="button" onClick={() => editarIrmao(i)} title="Editar"
+                      style={{ padding: '0.15rem 0.5rem', fontSize: '0.8rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-accent)', background: 'transparent', color: 'var(--color-accent)', cursor: 'pointer' }}>✏️</button>
+                    <button type="button" onClick={() => setMaisIrm(maisIrm === i.id ? null : i.id)} title="Mais"
+                      style={{ padding: '0.15rem 0.5rem', fontSize: '0.8rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', background: maisIrm === i.id ? 'var(--color-surface-2)' : 'transparent', color: 'var(--color-text-muted)', cursor: 'pointer' }}>⋯</button>
+                    {maisIrm === i.id && (
+                      <div style={{ flexBasis: '100%', display: 'flex', gap: '0.4rem', justifyContent: 'flex-end' }}>
+                        <button type="button" onClick={() => { setMaisIrm(null); alternarAtivoIrmao(i); }}
+                          style={{ padding: '0.2rem 0.7rem', fontSize: '0.74rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-muted)', cursor: 'pointer' }}>{i.ativo ? '🚫 Desativar' : '↩️ Reativar'}</button>
+                        <button type="button" onClick={() => { setMaisIrm(null); excluirIrmao(i); }}
+                          style={{ padding: '0.2rem 0.7rem', fontSize: '0.74rem', borderRadius: 'var(--radius-md)', border: '1px solid rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.12)', color: '#ef4444', cursor: 'pointer' }}>🗑️ Excluir</button>
+                      </div>
+                    )}
+                  </>) : (<>
                   <button type="button" onClick={() => editarIrmao(i)} title="Editar"
                     style={{ padding: '0.25rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-accent)', background: 'transparent', color: 'var(--color-accent)', cursor: 'pointer' }}>✏️</button>
                   <button type="button" onClick={() => alternarAtivoIrmao(i)} title={i.ativo ? 'Desativar' : 'Reativar'}
                     style={{ padding: '0.25rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-muted)', cursor: 'pointer' }}>{i.ativo ? '🚫' : '↩️'}</button>
                   <button type="button" onClick={() => excluirIrmao(i)} title="Remover"
                     style={{ padding: '0.25rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.12)', color: '#ef4444', cursor: 'pointer' }}>🗑️</button>
+                  </>)}
                 </div>
               ))}
             </div>
