@@ -19,6 +19,7 @@ export default function PresencaIrmaos({ token }) {
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [feito, setFeito] = useState(null);
+  const [aberta, setAberta] = useState(false);   // tela cheia com a lista de nomes
 
   const carregar = async () => {
     const { data, error } = await supabase.rpc('presenca_link_irm_info', { p_token: token });
@@ -33,6 +34,11 @@ export default function PresencaIrmaos({ token }) {
       rot, lista: itens.filter(i => i.grau === g).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
     })).filter(g => g.lista.length);
   }, [info]);
+
+  const nomeSel = useMemo(() => {
+    const itens = Array.isArray(info?.itens) ? info.itens : [];
+    return itens.find(i => String(i.id) === String(sel))?.nome || '';
+  }, [info, sel]);
 
   const registrar = async (e) => {
     e.preventDefault(); setErro('');
@@ -86,14 +92,29 @@ export default function PresencaIrmaos({ token }) {
         {info.registrados} de {info.total} presenças registradas · registre somente a sua
       </div>
       <label style={{ ...lab, marginTop: 0 }}>Seu nome *</label>
-      <select style={inp} value={sel} onChange={e => { setSel(e.target.value); setErro(''); }}>
-        <option value="">{grupos.length ? 'Escolha o seu nome…' : 'Todos já registraram'}</option>
-        {grupos.map(g => (
-          <optgroup key={g.rot} label={g.rot}>
-            {g.lista.map(i => <option key={i.id} value={i.id}>{i.nome}</option>)}
-          </optgroup>
-        ))}
-      </select>
+      <button type="button" disabled={!grupos.length} onClick={() => setAberta(true)}
+        style={{ ...inp, display: 'flex', justifyContent: 'space-between', alignItems: 'center', textAlign: 'left', cursor: grupos.length ? 'pointer' : 'default', color: nomeSel ? C.texto : C.suave, fontWeight: nomeSel ? 700 : 400 }}>
+        <span>{nomeSel || (grupos.length ? 'Toque para escolher o seu nome…' : 'Todos já registraram')}</span><span>▾</span>
+      </button>
+      {aberta && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: C.fundo, color: C.texto, display: 'flex', flexDirection: 'column' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.9rem 1rem', borderBottom: `1px solid ${C.borda}` }}>
+            <b style={{ fontSize: '1.1rem' }}>Escolha o seu nome</b>
+            <button type="button" onClick={() => setAberta(false)} aria-label="Fechar" style={{ background: 'none', border: 'none', color: C.suave, fontSize: '1.8rem', lineHeight: 1, cursor: 'pointer' }}>×</button>
+          </div>
+          <div style={{ flex: 1, overflowY: 'auto', padding: '0 1rem 1.5rem', WebkitOverflowScrolling: 'touch' }}>
+            {grupos.map(g => (
+              <div key={g.rot}>
+                <div style={{ position: 'sticky', top: 0, background: C.fundo, color: C.ouro, fontWeight: 800, fontSize: '0.8rem', letterSpacing: '0.06em', textTransform: 'uppercase', padding: '0.9rem 0.2rem 0.4rem' }}>{g.rot}</div>
+                {g.lista.map(i => (
+                  <div key={i.id} onClick={() => { setSel(String(i.id)); setErro(''); setAberta(false); }}
+                    style={{ padding: '0.95rem 0.7rem', borderBottom: `1px solid ${C.card}`, fontSize: '1.1rem', cursor: 'pointer', borderRadius: 8, background: String(sel) === String(i.id) ? 'rgba(59,130,246,0.22)' : 'transparent' }}>{i.nome}</div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {erro && <div style={{ marginTop: 14, padding: '0.7rem 0.85rem', borderRadius: 10, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.4)', color: '#fca5a5', fontSize: '0.95rem', fontWeight: 600 }}>{erro}</div>}
 
