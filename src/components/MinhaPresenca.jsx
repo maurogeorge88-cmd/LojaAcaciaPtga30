@@ -35,6 +35,7 @@ export default function MinhaPresenca({ userData }) {
   const [visitas, setVisitas]     = useState([]);
   const [lojasCad, setLojasCad]   = useState([]);
   const [anosAbertos, setAnosAbertos] = useState({});
+  const [mesesAbertos, setMesesAbertos] = useState({});
   const [dataInicio, setDataInicio]     = useState(`${anoAtual}-01-01`);
   const [dataFim, setDataFim]           = useState(`${anoAtual}-12-31`);
 
@@ -203,12 +204,15 @@ export default function MinhaPresenca({ userData }) {
             const just    = sessMes.filter(s => presencas[s.id] && !presencas[s.id].presente && presencas[s.id].justificativa).length;
             const comReg  = sessMes.filter(s => presencas[s.id]).length; // só sessões com registro entram no %
             const taxa    = comReg > 0 ? Math.round(pres/comReg*100) : 0;
+            const hojeD = new Date();
+            const chaveAtual = `${hojeD.getFullYear()}-${String(hojeD.getMonth() + 1).padStart(2, '0')}`;
+            const mesAberto = mesesAbertos[mesAno] !== undefined ? mesesAbertos[mesAno] : mesAno === chaveAtual;
             return (
               <div key={mesAno} style={{ borderRadius: 'var(--radius-xl)', overflow: 'hidden', border: '1px solid var(--color-border)', background: 'var(--color-surface)' }}>
                 {/* Cabeçalho do mês */}
-                <div style={{ padding: '0.7rem 1rem', background: 'var(--color-surface-2)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--color-border)', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <div onClick={() => setMesesAbertos(o => ({ ...o, [mesAno]: !mesAberto }))} style={{ cursor: 'pointer', padding: '0.7rem 1rem', background: 'var(--color-surface-2)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--color-border)', flexWrap: 'wrap', gap: '0.5rem' }}>
                   <span style={{ fontWeight: '700', color: 'var(--color-accent)', fontSize: '0.95rem' }}>
-                    📅 {NOMES_MES[parseInt(m)-1]} {a}
+                    {mesAberto ? '▾' : '▸'} 📅 {NOMES_MES[parseInt(m)-1]} {a}
                   </span>
                   <div style={{ display: 'flex', gap: '0.75rem', fontSize: '0.72rem', fontWeight: '700' }}>
                     <span style={{ color: '#10b981' }}>✓ {pres}</span>
@@ -218,7 +222,7 @@ export default function MinhaPresenca({ userData }) {
                   </div>
                 </div>
                 {/* Cards de sessão */}
-                <div style={{ padding: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                {mesAberto && <div style={{ padding: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                   {sessMes.map((sessao, idx) => {
                     const si  = statusInfo(sessao.id);
                     const reg = presencas[sessao.id];
@@ -244,7 +248,7 @@ export default function MinhaPresenca({ userData }) {
                       </div>
                     );
                   })}
-                </div>
+                </div>}
               </div>
             );
           })}
