@@ -304,8 +304,8 @@ export default function SessoesMobile() {
                   </div>
                   {podeGerir && (
                     <div style={{ display: 'flex', borderTop: '1px solid var(--color-border)' }}>
-                      <button onClick={() => setLinksId(s.id)} style={{ flex: 1, padding: '0.45rem', background: 'transparent', border: 'none', color: 'var(--color-accent)', fontWeight: 700, fontSize: '0.78rem' }}>🔗 Links</button>
-                      <button onClick={() => setConfirmarId(s.id)} style={{ flex: 1, padding: '0.45rem', background: 'transparent', border: 'none', borderLeft: '1px solid var(--color-border)', color: 'var(--color-accent)', fontWeight: 700, fontSize: '0.78rem' }}>✅ Confirmar{pendConf[s.id] ? ` (${pendConf[s.id]})` : ''}</button>
+                      <button onClick={() => setLinksId(s.id)} style={{ flex: 1, minHeight: '2.9rem', padding: '0.7rem', background: 'transparent', border: 'none', color: 'var(--color-accent)', fontWeight: 700, fontSize: '0.95rem' }}>🔗 Links</button>
+                      <button onClick={() => setConfirmarId(s.id)} style={{ flex: 1, minHeight: '2.9rem', padding: '0.7rem', background: 'transparent', border: 'none', borderLeft: '1px solid var(--color-border)', color: 'var(--color-accent)', fontWeight: 700, fontSize: '0.95rem' }}>✅ Confirmar{pendConf[s.id] ? ` (${pendConf[s.id]})` : ''}</button>
                     </div>
                   )}
                   <div style={{ display: 'flex', borderTop: '1px solid var(--color-border)' }}>
