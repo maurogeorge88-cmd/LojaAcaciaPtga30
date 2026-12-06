@@ -1,5 +1,5 @@
 /**
- * VERSÃO CELULAR (teste) — "Centro de telas"
+ * VERSÃO CELULAR — "Centro de telas"
  * Acesso restrito ao Admin. Ativação: abrir o sistema com ?m=1 (desativa com ?m=0
  * ou pelo botão "Versão completa"). Reaproveita as telas existentes; nada do PC é alterado.
  * Para incluir uma tela nova: adicionar um item em TELAS e o case em renderTela().
@@ -19,6 +19,8 @@ import ComodatosMobile from './ComodatosMobile';
 import VisitasOutrasLojasMobile from './VisitasOutrasLojasMobile';
 import AlertasMobile, { useAlertasMobile } from './AlertasMobile';
 import QuadroIrmaos from '../irmaos/QuadroIrmaos';
+
+const NOME_LOJA = 'A∴R∴L∴S∴ Acácia de Paranatinga nº 30';
 import LojasVisitantes from '../irmaos/LojasVisitantes';
 
 export const CHAVE_MOBILE = 'sysmacom_mobile';
@@ -238,7 +240,7 @@ export default function AppMobile({
           <div style={{ fontWeight: 700, fontSize: '1rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {atual ? `${atual.icone} ${atual.titulo}` : 'SysMaçom-MG'}
           </div>
-          {!atual && <div style={{ fontSize: '0.72rem', opacity: 0.85 }}>Versão celular (teste)</div>}
+          {!atual && <div style={{ fontSize: '0.72rem', opacity: 0.85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{NOME_LOJA}</div>}
         </div>
         {!tela && (
           <button onClick={onSair} style={{ background: 'rgba(255,255,255,0.15)', border: 'none', color: '#fff', borderRadius: 8, padding: '0.35rem 0.7rem', fontSize: '0.8rem', cursor: 'pointer' }}>Sair</button>
