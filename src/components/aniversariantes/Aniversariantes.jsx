@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../supabaseClient';
 import jsPDF from 'jspdf';
 import CartaoAniversario from './CartaoAniversario';
+import CartaoBodas from './CartaoBodas';
 import 'jspdf-autotable';
 
 const BALOES_IMG = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2MDAgMTgwIiB3aWR0aD0iNjAwIiBoZWlnaHQ9IjE4MCI+CiAgPCEtLSBCYWzDo28gMSAtIGxhcmFuamEgLS0+CiAgPGVsbGlwc2UgY3g9IjgwIiBjeT0iOTAiIHJ4PSIzOCIgcnk9IjUwIiBmaWxsPSIjRkY4QzQyIi8+CiAgPHBhdGggZD0iTTgwIDE0MCBRNzUgMTU1IDgwIDE2NSIgc3Ryb2tlPSIjRkY4QzQyIiBzdHJva2Utd2lkdGg9IjEuNSIgZmlsbD0ibm9uZSIvPgogIDxlbGxpcHNlIGN4PSI4MCIgY3k9IjkwIiByeD0iMTIiIHJ5PSIxOCIgZmlsbD0icmdiYSgyNTUsMjU1LDI1NSwwLjI1KSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTgsLTE1KSIvPgogIDwhLS0gQmFsw6NvIDIgLSBhenVsIC0tPgogIDxlbGxpcHNlIGN4PSIxNzUiIGN5PSI3NSIgcng9IjQyIiByeT0iNTUiIGZpbGw9IiM0QTkwRDkiLz4KICA8cGF0aCBkPSJNMTc1IDEzMCBRMTcwIDE0OCAxNzUgMTYwIiBzdHJva2U9IiM0QTkwRDkiIHN0cm9rZS13aWR0aD0iMS41IiBmaWxsPSJub25lIi8+CiAgPGVsbGlwc2UgY3g9IjE3NSIgY3k9Ijc1IiByeD0iMTMiIHJ5PSIyMCIgZmlsbD0icmdiYSgyNTUsMjU1LDI1NSwwLjI1KSIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTksLTE2KSIvPgogIDwhLS0gQmFsw6NvIDMgLSB2ZXJkZSAtLT4KICA8ZWxsaXBzZSBjeD0iMjgwIiBjeT0iNjUiIHJ4PSI0NSIgcnk9IjU4IiBmaWxsPSIjNUNCODVDIi8+CiAgPHBhdGggZD0iTTI4MCAxMjMgUTI3NSAxNDIgMjgwIDE1NSIgc3Ryb2tlPSIjNUNCODVDIiBzdHJva2Utd2lkdGg9IjEuNSIgZmlsbD0ibm9uZSIvPgogIDxlbGxpcHNlIGN4PSIyODAiIGN5PSI2NSIgcng9IjE0IiByeT0iMjEiIGZpbGw9InJnYmEoMjU1LDI1NSwyNTUsMC4yNSkiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0xMCwtMTcpIi8+CiAgPCEtLSBCYWzDo28gNCAtIHJvc2EgLS0+CiAgPGVsbGlwc2UgY3g9IjM5MCIgY3k9IjgwIiByeD0iNDAiIHJ5PSI1MiIgZmlsbD0iI0U5MUU4QyIvPgogIDxwYXRoIGQ9Ik0zOTAgMTMyIFEzODUgMTUwIDM5MCAxNjIiIHN0cm9rZT0iI0U5MUU4QyIgc3Ryb2tlLXdpZHRoPSIxLjUiIGZpbGw9Im5vbmUiLz4KICA8ZWxsaXBzZSBjeD0iMzkwIiBjeT0iODAiIHJ4PSIxMiIgcnk9IjE5IiBmaWxsPSJyZ2JhKDI1NSwyNTUsMjU1LDAuMjUpIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtOCwtMTUpIi8+CiAgPCEtLSBCYWzDo28gNSAtIGFtYXJlbG8gLS0+CiAgPGVsbGlwc2UgY3g9IjQ5MCIgY3k9IjcwIiByeD0iNDMiIHJ5PSI1NiIgZmlsbD0iI0ZGQzEwNyIvPgogIDxwYXRoIGQ9Ik00OTAgMTI2IFE0ODUgMTQ1IDQ5MCAxNTgiIHN0cm9rZT0iI0ZGQzEwNyIgc3Ryb2tlLXdpZHRoPSIxLjUiIGZpbGw9Im5vbmUiLz4KICA8ZWxsaXBzZSBjeD0iNDkwIiBjeT0iNzAiIHJ4PSIxMyIgcnk9IjIwIiBmaWxsPSJyZ2JhKDI1NSwyNTUsMjU1LDAuMjUpIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtOSwtMTYpIi8+CiAgPCEtLSBCYWzDo28gNiAtIHJveG8gLS0+CiAgPGVsbGlwc2UgY3g9IjU3NSIgY3k9IjkwIiByeD0iMzYiIHJ5PSI0OCIgZmlsbD0iIzlDMjdCMCIvPgogIDxwYXRoIGQ9Ik01NzUgMTM4IFE1NzAgMTUzIDU3NSAxNjMiIHN0cm9rZT0iIzlDMjdCMCIgc3Ryb2tlLXdpZHRoPSIxLjUiIGZpbGw9Im5vbmUiLz4KICA8ZWxsaXBzZSBjeD0iNTc1IiBjeT0iOTAiIHJ4PSIxMSIgcnk9IjE3IiBmaWxsPSJyZ2JhKDI1NSwyNTUsMjU1LDAuMjUpIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtNywtMTQpIi8+CiAgPCEtLSBFc3RyZWxpbmhhcyAtLT4KICA8ZyBmaWxsPSIjRkZENzAwIiBvcGFjaXR5PSIwLjgiPgogICAgPHBvbHlnb24gcG9pbnRzPSIxMzAsNDAgMTMyLDQ2IDEzOCw0NiAxMzMsNTAgMTM1LDU2IDEzMCw1MiAxMjUsNTYgMTI3LDUwIDEyMiw0NiAxMjgsNDYiIHRyYW5zZm9ybT0ic2NhbGUoMC42KSB0cmFuc2xhdGUoMTAwLDIwKSIvPgogICAgPHBvbHlnb24gcG9pbnRzPSIxMzAsNDAgMTMyLDQ2IDEzOCw0NiAxMzMsNTAgMTM1LDU2IDEzMCw1MiAxMjUsNTYgMTI3LDUwIDEyMiw0NiAxMjgsNDYiIHRyYW5zZm9ybT0ic2NhbGUoMC41KSB0cmFuc2xhdGUoNDUwLDEwKSIvPgogICAgPHBvbHlnb24gcG9pbnRzPSIxMzAsNDAgMTMyLDQ2IDEzOCw0NiAxMzMsNTAgMTM1LDU2IDEzMCw1MiAxMjUsNTYgMTI3LDUwIDEyMiw0NiAxMjgsNDYiIHRyYW5zZm9ybT0ic2NhbGUoMC40KSB0cmFuc2xhdGUoNzAwLDYwKSIvPgogIDwvZz4KPC9zdmc+';
@@ -145,6 +146,7 @@ export default function Aniversariantes({ permissoes }) {
   const [emailEnviadosEventos, setEmailEnviadosEventos] = useState({});
   const [enviandoEventoId, setEnviandoEventoId] = useState(null);
   const [modalEmail, setModalEmail]         = useState(null); // irmao para preview
+  const [cartaoBodas, setCartaoBodas]       = useState(null); // casal para o cartão de Bodas
   const [cartaoAniv, setCartaoAniv]         = useState(null); // irmão para o cartão de aniversário
   const [dadosLoja, setDadosLoja]           = useState({});
   const [chanceler, setChanceler]           = useState('');
@@ -1023,7 +1025,7 @@ export default function Aniversariantes({ permissoes }) {
         supabase.from('pais').select('nome, data_nascimento, data_obito, irmao_id, falecido, tipo, irmaos(nome, situacao)').in('irmao_id', irmaoVivosIds),
         supabase.from('filhos').select('nome, data_nascimento, data_obito, irmao_id, vivo, tipo_vinculo, sexo, irmaos(nome, situacao)').in('irmao_id', irmaoVivosIds),
         supabase.from('eventos_comemorativos').select('*').then(r => r).catch(e => ({ data: null, error: e })),
-        supabase.from('esposas').select('id, nome, data_casamento, email, irmao_id, irmaos(id, nome, email, situacao)').in('irmao_id', irmaoVivosIds).then(r => r).catch(e => ({ data: null, error: e })),
+        supabase.from('esposas').select('id, nome, data_casamento, email, irmao_id, irmaos(id, nome, email, situacao, foto_url)').in('irmao_id', irmaoVivosIds).then(r => r).catch(e => ({ data: null, error: e })),
       ]);
 
       const eventosCustomizados = eventosCustomizadosResult?.data;
@@ -1456,6 +1458,10 @@ export default function Aniversariantes({ permissoes }) {
                 data_nascimento: dataCas,
                 idade: anosDeUniao,
                 irmao_responsavel: esposa.irmaos?.nome,
+                nome_irmao: esposa.irmaos?.nome,
+                nome_esposa: esposa.nome,
+                foto_url_irmao: esposa.irmaos?.foto_url || null,
+                anos_bodas: proximoAniv.getFullYear() - dataCas.getFullYear(),
                 esposa_id: esposa.id,
                 irmao_id: esposa.irmao_id,
                 email_esposa: esposa.email || null,
@@ -1777,6 +1783,17 @@ export default function Aniversariantes({ permissoes }) {
                     📭 Sem e-mail cadastrado
                   </span>
                 )}
+              </div>
+            )}
+
+            {/* Cartão de Bodas (imagem para copiar/baixar) */}
+            {aniv.tipo === 'Bodas' && aniv.nome_irmao && (
+              <div style={{ marginTop: '0.6rem' }}>
+                <button
+                  onClick={e => { e.stopPropagation(); setCartaoBodas(aniv); }}
+                  style={{ padding: '0.3rem 0.75rem', fontSize: '0.75rem', fontWeight: 600, background: 'rgba(201,168,76,0.12)', border: '1px solid rgba(201,168,76,0.4)', borderRadius: 'var(--radius-md)', color: 'var(--color-accent)', cursor: 'pointer' }}>
+                  💑 Cartão
+                </button>
               </div>
             )}
 
@@ -2275,6 +2292,17 @@ export default function Aniversariantes({ permissoes }) {
       )}
 
       {/* ── Modal Preview Email ────────────────────────────────── */}
+      {cartaoBodas && (
+        <CartaoBodas
+          nomeIrmao={cartaoBodas.nome_irmao}
+          nomeEsposa={cartaoBodas.nome_esposa}
+          fotoIrmao={cartaoBodas.foto_url_irmao}
+          anos={cartaoBodas.anos_bodas}
+          dataBodas={cartaoBodas.proximo_aniversario}
+          onFechar={() => setCartaoBodas(null)}
+        />
+      )}
+
       {cartaoAniv && (
         <CartaoAniversario
           irmaoId={cartaoAniv.irmao_id}
