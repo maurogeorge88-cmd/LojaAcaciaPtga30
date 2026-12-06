@@ -78,7 +78,7 @@ import MenuLoja from './components/layout/MenuLoja';
 import ModelosDocumentos from './components/administracao/ModelosDocumentos';
 import { rotuloEstadoCivilCompleto } from './utils/constants';
 import { ConfirmHost } from './components/common/ConfirmDialog';
-import { permissoesEfetivas, montarPermissoesLegado, podeAbrirPagina, pode, podeLojasMaconicas } from './config/permissoes';
+import { permissoesEfetivas, montarPermissoesLegado, podeAbrirPagina, pode, podeLojasMaconicas, podeConfirmarVisitaExterna } from './config/permissoes';
 
 // ========================================
 // CONFIGURAÇÃO SUPABASE
@@ -1719,6 +1719,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
       'comissoes': verM('comissoes'),
       'sessoes': pode(mapaPermissoes, 'presenca', 'editar'),
       'comodatos': verM('comodatos'),
+      'visitas': ehIrmaoM,
       'painel': true,
       'aniversariantes': true,
       'visualizar': true,
@@ -1736,6 +1737,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
         comissoes={comissoes}
         onUpdateIrmaos={loadIrmaos}
         onUpdateComissoes={loadComissoes}
+        podeConfirmarVisitas={podeConfirmarVisitaExterna(userData)}
         onAbrirTela={(id) => { if (id === 'balaustres') setCurrentPage('balaustres'); if (id === 'painel') setCurrentPage('dashboard'); }}
         painelNode={<Dashboard irmaos={irmaos} balaustres={balaustres} cronograma={cronograma} mobile />}
         balaustresNode={
