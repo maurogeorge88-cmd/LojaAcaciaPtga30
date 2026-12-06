@@ -46,6 +46,9 @@ export default function SessoesMobile() {
   const [linksId, setLinksId] = useState(null);
   const [confirmarId, setConfirmarId] = useState(null);
   const [pendConf, setPendConf] = useState({});          // sessão → nº de pendências (visitantes + QR)
+  const [visitas, setVisitas] = useState([]);       // visitas dos irmãos a outras Lojas (ano)
+  const [lojasCad, setLojasCad] = useState([]);
+  const [excVisita, setExcVisita] = useState(null);
   const [abertos, setAbertos] = useState({}); // mês → aberto/fechado (padrão: só o mês atual)
   const hoje = hojeLocal();
 
@@ -92,6 +95,13 @@ export default function SessoesMobile() {
         [...(vp.data || []), ...(qp.data || [])].forEach(x => { pc[x.sessao_id] = (pc[x.sessao_id] || 0) + 1; });
       }
       setPendConf(pc);
+      const [vis, lj] = await Promise.all([
+        supabase.from('visitas_outras_lojas').select('*, irmaos(nome), potencias_masonicas(sigla)')
+          .gte('data_visita', `${ano}-01-01`).lte('data_visita', `${ano}-12-31`).order('data_visita', { ascending: false }),
+        supabase.from('lojas_visitantes').select('*'),
+      ]);
+      setVisitas(vis.data || []);
+      setLojasCad(lj.data || []);
     } catch (e) {
       avisar('erro', 'Erro ao carregar sessões.');
     } finally { setLoading(false); }
@@ -134,6 +144,29 @@ export default function SessoesMobile() {
     return g;
   }, [sessoes]);
   const estaAberto = (ch) => (abertos[ch] !== undefined ? abertos[ch] : ch === mesAtual);
+
+  const nomeCurto = (n) => {
+    if (!n) return '';
+    const p = n.trim().split(/\s+/);
+    if (p.length <= 2) return n;
+    return `${p[0]} ${p[p.length - 1]}`;
+  };
+  const lojaDe = (v) => lojasCad.find(x => String(x.id) === String(v.loja_id));
+  const nomeLojaVisita = (v) => { const l = lojaDe(v); return l ? `${l.eh_potencia ? '' : `${l.prefixo || 'ARLS'} `}${l.nome}` : (v.nome_loja || ''); };
+  const orienteVisita = (v) => lojaDe(v)?.oriente || v.oriente || '';
+  const visitasPorMes = useMemo(() => {
+    const m = {};
+    visitas.forEach(v => { const ch = String(v.data_visita).slice(0, 7); (m[ch] = m[ch] || []).push(v); });
+    return m;
+  }, [visitas]);
+
+  const excluirVisita = async () => {
+    const alvo = excVisita; setExcVisita(null);
+    const { data, error } = await supabase.from('visitas_outras_lojas').delete().eq('id', alvo.id).select();
+    if (error || !data?.length) { avisar('erro', 'Não foi possível excluir a visita (sem permissão).'); return; }
+    avisar('sucesso', 'Visita excluída.');
+    carregar();
+  };
 
   const abrirComposicao = async (s) => {
     const { data, error } = await supabase.from('vw_resumo_sessoes').select('*').eq('id', s.id).maybeSingle();
@@ -285,6 +318,25 @@ export default function SessoesMobile() {
               );
             
               })}
+              {aberto && (visitasPorMes[gr.chave] || []).length > 0 && (
+                <div style={{ border: '1px dashed #f59e0b', borderRadius: 10, background: 'rgba(245,158,11,0.07)', padding: '0.5rem', marginBottom: '0.5rem' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#f59e0b', marginBottom: '0.4rem' }}>📍 Visitas dos Irmãos a Outras Lojas · {visitasPorMes[gr.chave].length}</div>
+                  {visitasPorMes[gr.chave].map(v => (
+                    <div key={v.id} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 8, padding: '0.45rem 0.6rem', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--color-text)' }}>
+                          <span style={{ color: 'var(--color-text-muted)' }}>{v.data_visita.slice(8, 10)}/{v.data_visita.slice(5, 7)} · </span>
+                          <b>{nomeCurto(v.irmaos?.nome)}</b>
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', wordBreak: 'break-word' }}>
+                          {nomeLojaVisita(v)} · {v.potencias_masonicas?.sigla || 'N/A'} · {orienteVisita(v)}
+                        </div>
+                      </div>
+                      {podeGerir && <button onClick={() => setExcVisita(v)} aria-label="Excluir visita" style={{ background: 'transparent', border: 'none', color: '#ef4444', fontSize: '0.9rem', padding: '0.3rem' }}>🗑️</button>}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}
@@ -340,6 +392,20 @@ export default function SessoesMobile() {
             <div style={{ display: 'flex', gap: '0.5rem' }}>
               <button onClick={() => setExcluindo(null)} style={{ flex: 1, height: '2.5rem', borderRadius: 8, background: 'transparent', border: '1px solid var(--color-border-light)', color: 'var(--color-text-muted)' }}>Cancelar</button>
               <button onClick={excluir} style={{ flex: 1, height: '2.5rem', borderRadius: 8, border: 'none', background: '#ef4444', color: '#fff', fontWeight: 700 }}>Excluir</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {excVisita && (
+        <div onClick={() => setExcVisita(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 70, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: 'var(--color-surface)', borderRadius: 12, borderTop: '3px solid #ef4444', width: '100%', maxWidth: 380, padding: '1.1rem' }}>
+            <h3 style={{ margin: 0, color: 'var(--color-text)', fontSize: '1rem' }}>🗑️ Excluir visita?</h3>
+            <p style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>
+              {nomeCurto(excVisita.irmaos?.nome)} — {nomeLojaVisita(excVisita)} em {excVisita.data_visita.split('-').reverse().join('/')}.
+            </p>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button onClick={() => setExcVisita(null)} style={{ flex: 1, height: '2.5rem', borderRadius: 8, background: 'transparent', border: '1px solid var(--color-border-light)', color: 'var(--color-text-muted)' }}>Cancelar</button>
+              <button onClick={excluirVisita} style={{ flex: 1, height: '2.5rem', borderRadius: 8, border: 'none', background: '#ef4444', color: '#fff', fontWeight: 700 }}>Excluir</button>
             </div>
           </div>
         </div>
