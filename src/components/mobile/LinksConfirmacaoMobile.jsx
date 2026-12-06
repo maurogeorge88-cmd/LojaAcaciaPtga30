@@ -244,8 +244,11 @@ export function LinksSessao({ sessaoId, onFechar }) {
         )}
       </Folha>
       {Toast}
-      {conviteSessao && <ConviteSessao sessao={sessao} url={urlIrm} onGerarLink={gerarIrm} onFechar={() => setConviteSessao(false)} />}
-      {conviteGlemt && <ConviteGlemt sessao={sessao} url={urlVis} onFechar={() => setConviteGlemt(false)} />}
+      {/* os convites têm z-index 80; este invólucro os coloca acima da folha (3000) */}
+      <div style={{ position: 'relative', zIndex: 3200 }}>
+        {conviteSessao && <ConviteSessao sessao={sessao} url={urlIrm} onGerarLink={gerarIrm} onFechar={() => setConviteSessao(false)} />}
+        {conviteGlemt && <ConviteGlemt sessao={sessao} url={urlVis} onFechar={() => setConviteGlemt(false)} />}
+      </div>
     </>
   );
 }
