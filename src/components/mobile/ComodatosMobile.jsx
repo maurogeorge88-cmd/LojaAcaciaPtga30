@@ -4,44 +4,49 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { supabase } from '../../supabaseClient';
 import { gerarTermoComodato } from '../../utils/gerarTermoComodatoPDF';
 
-const NAVY = '#14284f';
-const GOLD = '#c9a84c';
+const ACC = 'var(--color-accent)';
+const TXT = 'var(--color-text)';
+const MUT = 'var(--color-text-muted)';
+const BRD = 'var(--color-border)';
+const BRD2 = 'var(--color-border-light)';
+const SEL = 'rgba(59,130,246,0.14)';
 const hojeISO = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const fmtData = (s) => (s ? new Date(String(s).slice(0, 10) + 'T00:00:00').toLocaleDateString('pt-BR') : '—');
 const STATUS_EQ = {
-  disponivel: { t: 'Disponível', bg: '#dcfce7', c: '#166534' },
-  emprestado: { t: 'Emprestado', bg: '#dbeafe', c: '#1e40af' },
-  manutencao: { t: 'Manutenção', bg: '#fef3c7', c: '#92400e' },
-  descartado: { t: 'Descartado', bg: '#e5e7eb', c: '#374151' },
+  disponivel: { t: 'Disponível', bg: 'rgba(16,185,129,0.16)', c: '#10b981' },
+  emprestado: { t: 'Emprestado', bg: 'rgba(59,130,246,0.16)', c: '#60a5fa' },
+  manutencao: { t: 'Manutenção', bg: 'rgba(245,158,11,0.16)', c: '#f59e0b' },
+  descartado: { t: 'Descartado', bg: 'rgba(148,163,184,0.18)', c: 'var(--color-text-muted)' },
 };
 const BEN_VAZIO = { nome: '', cpf: '', rg: '', sexo: '', data_nascimento: '', telefone: '', celular: '', email: '', cep: '', endereco: '', numero: '', complemento: '', bairro: '', cidade: '', estado: 'MT', observacoes: '' };
 
 const css = {
-  card: { background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12, padding: '10px 12px' },
-  kpi: { background: '#f3f4f6', borderRadius: 12, padding: '10px 12px' },
-  btnNavy: { background: NAVY, color: '#fff', border: 'none', borderRadius: 10, padding: '12px', fontWeight: 600, fontSize: 15, width: '100%' },
-  btnGold: { background: '#fff', color: NAVY, border: `1.5px solid ${GOLD}`, borderRadius: 12, padding: '14px 14px', fontWeight: 600, fontSize: 15, width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
-  input: { width: '100%', padding: '10px 12px', border: '1px solid #d1d5db', borderRadius: 10, fontSize: 15, boxSizing: 'border-box', background: '#fff' },
-  label: { fontSize: 12, color: '#6b7280', marginBottom: 3, display: 'block' },
+  card: { background: 'var(--color-surface)', border: `1px solid ${BRD}`, borderRadius: 10, padding: '0.6rem 0.75rem', color: TXT },
+  kpi: { background: 'var(--color-surface)', border: `1px solid ${BRD}`, borderRadius: 10, padding: '0.6rem 0.75rem' },
+  btnNavy: { background: ACC, color: '#fff', border: 'none', borderRadius: 8, height: '2.6rem', fontWeight: 700, fontSize: '0.9rem', width: '100%' },
+  btnCinza: { background: 'transparent', color: MUT, border: `1px solid ${BRD2}`, borderRadius: 8, height: '2.6rem', fontWeight: 600, fontSize: '0.9rem', width: '100%' },
+  btnGold: { background: 'var(--color-surface)', color: TXT, border: `1px solid ${BRD}`, borderRadius: 10, padding: '0.8rem', fontWeight: 700, fontSize: '0.95rem', width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
+  input: { width: '100%', height: '2.5rem', padding: '0 0.7rem', borderRadius: 8, background: 'var(--color-bg)', color: TXT, border: `1px solid ${BRD2}`, fontSize: '0.9rem', boxSizing: 'border-box' },
+  label: { fontSize: '0.68rem', fontWeight: 700, color: MUT, textTransform: 'uppercase', margin: '0 0 0.25rem', display: 'block' },
 };
 
-const Pill = ({ s }) => { const x = STATUS_EQ[s] || { t: s, bg: '#e5e7eb', c: '#374151' }; return <span style={{ background: x.bg, color: x.c, borderRadius: 99, padding: '2px 9px', fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>{x.t}</span>; };
+const Pill = ({ s }) => { const x = STATUS_EQ[s] || { t: s, bg: 'rgba(148,163,184,0.18)', c: MUT }; return <span style={{ background: x.bg, color: x.c, borderRadius: 99, padding: '2px 9px', fontSize: '0.72rem', fontWeight: 700, whiteSpace: 'nowrap' }}>{x.t}</span>; };
 const Chip = ({ on, children, onClick }) => (
-  <button type="button" onClick={onClick} style={{ border: `1px solid ${on ? NAVY : '#d1d5db'}`, background: on ? NAVY : '#fff', color: on ? '#fff' : '#374151', borderRadius: 99, padding: '5px 12px', fontSize: 13, whiteSpace: 'nowrap' }}>{children}</button>
+  <button type="button" onClick={onClick} style={{ border: `1px solid ${on ? 'var(--color-accent)' : BRD2}`, background: on ? ACC : 'transparent', color: on ? '#fff' : TXT, borderRadius: 999, padding: '0.4rem 0.8rem', fontSize: '0.8rem', fontWeight: 600, whiteSpace: 'nowrap' }}>{children}</button>
 );
 const Campo = ({ label, children }) => <div style={{ marginBottom: 10 }}><span style={css.label}>{label}</span>{children}</div>;
 
 // Folha que sobe de baixo
 function Folha({ titulo, onFechar, children, rodape, alta }) {
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 3000, display: 'flex', alignItems: 'flex-end' }} onClick={onFechar}>
-      <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', width: '100%', maxHeight: alta ? '96vh' : '90vh', height: alta ? '96vh' : 'auto', borderRadius: '18px 18px 0 0', display: 'flex', flexDirection: 'column' }}>
-        <div style={{ background: NAVY, color: '#fff', padding: '12px 14px', borderRadius: '18px 18px 0 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <b style={{ fontSize: 16 }}>{titulo}</b>
-          <button onClick={onFechar} aria-label="Fechar" style={{ background: 'rgba(255,255,255,0.18)', color: '#fff', border: 'none', borderRadius: 8, padding: '4px 11px', fontSize: 16 }}>✕</button>
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 3000, display: 'flex', alignItems: 'flex-end' }} onClick={onFechar}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: 'var(--color-surface)', color: TXT, width: '100%', maxHeight: alta ? '96vh' : '90vh', height: alta ? '96vh' : 'auto', borderRadius: '16px 16px 0 0', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ padding: '0.8rem 1rem', borderBottom: `1px solid ${BRD}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h3 style={{ margin: 0, fontSize: '1rem', color: TXT }}>{titulo}</h3>
+          <button onClick={onFechar} aria-label="Fechar" style={{ background: 'none', border: 'none', fontSize: '1.5rem', color: MUT, lineHeight: 1 }}>×</button>
         </div>
-        <div style={{ padding: 14, overflowY: 'auto', flex: 1 }}>{children}</div>
-        {rodape && <div style={{ padding: 12, borderTop: '1px solid #e5e7eb', display: 'flex', gap: 8 }}>{rodape}</div>}
+        <div style={{ padding: '0.9rem 1rem', overflowY: 'auto', flex: 1 }}>{children}</div>
+        {rodape && <div style={{ padding: '0.7rem 1rem', borderTop: `1px solid ${BRD}`, display: 'flex', gap: 8 }}>{rodape}</div>}
       </div>
     </div>
   );
@@ -82,12 +87,12 @@ export default function ComodatosMobile({ podeEditar = false, showSuccess = () =
     return { total: equips.length, disp: n('disponivel'), emp: n('emprestado'), man: n('manutencao'), des: n('descartado'), ativos: ativos.length, venc: ativos.filter(vencido).length, bens: bens.length };
   }, [equips, emps, bens]); // eslint-disable-line
 
-  if (loading) return <div style={{ padding: 40, textAlign: 'center', color: '#6b7280' }}>Carregando…</div>;
+  if (loading) return <div style={{ padding: 40, textAlign: 'center', color: MUT }}>Carregando…</div>;
 
   const Topo = ({ titulo }) => (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-      <button onClick={() => setView('painel')} style={{ background: '#e5e7eb', border: 'none', borderRadius: 8, padding: '6px 11px', fontSize: 15 }}>‹</button>
-      <b style={{ fontSize: 17, color: NAVY }}>{titulo}</b>
+      <button onClick={() => setView('painel')} style={{ background: 'var(--color-surface-2)', color: 'var(--color-text)', border: `1px solid ${BRD}`, borderRadius: 8, padding: '0.3rem 0.7rem', fontSize: '1rem' }}>‹</button>
+      <b style={{ fontSize: '1.05rem', color: TXT }}>{titulo}</b>
     </div>
   );
 
@@ -98,14 +103,14 @@ export default function ComodatosMobile({ podeEditar = false, showSuccess = () =
   return (
     <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: NAVY }}>{kp.total}</div><div style={{ fontSize: 12, color: '#6b7280' }}>Equipamentos</div></div>
-        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: '#16a34a' }}>{kp.disp}</div><div style={{ fontSize: 12, color: '#6b7280' }}>Disponíveis</div></div>
-        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: '#2563eb' }}>{kp.emp}</div><div style={{ fontSize: 12, color: '#6b7280' }}>Emprestados</div></div>
-        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: '#d97706' }}>{kp.man}</div><div style={{ fontSize: 12, color: '#6b7280' }}>Manutenção</div></div>
+        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: TXT }}>{kp.total}</div><div style={{ fontSize: '0.75rem', color: MUT }}>Equipamentos</div></div>
+        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: '#10b981' }}>{kp.disp}</div><div style={{ fontSize: '0.75rem', color: MUT }}>Disponíveis</div></div>
+        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: '#60a5fa' }}>{kp.emp}</div><div style={{ fontSize: '0.75rem', color: MUT }}>Emprestados</div></div>
+        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: '#f59e0b' }}>{kp.man}</div><div style={{ fontSize: '0.75rem', color: MUT }}>Manutenção</div></div>
       </div>
       <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: NAVY }}>{kp.ativos}</div><div style={{ fontSize: 12, color: '#6b7280' }}>Empréstimos ativos</div></div>
-        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: kp.venc ? '#dc2626' : '#16a34a' }}>{kp.venc}</div><div style={{ fontSize: 12, color: '#6b7280' }}>Vencidos</div></div>
+        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: TXT }}>{kp.ativos}</div><div style={{ fontSize: '0.75rem', color: MUT }}>Empréstimos ativos</div></div>
+        <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: kp.venc ? '#ef4444' : '#10b981' }}>{kp.venc}</div><div style={{ fontSize: '0.75rem', color: MUT }}>Vencidos</div></div>
       </div>
       <button style={css.btnGold} onClick={() => setView('equip')}><span>♿ Equipamentos</span><span>›</span></button>
       <button style={css.btnGold} onClick={() => setView('benef')}><span>👥 Beneficiários ({kp.bens})</span><span>›</span></button>
@@ -133,13 +138,13 @@ function TelaEquip({ equips }) {
         <Chip on={tipo === 'todos'} onClick={() => setTipo('todos')}>Todos os tipos</Chip>
         {tipos.map(t => <Chip key={t} on={tipo === t} onClick={() => setTipo(t)}>{t}</Chip>)}
       </div>
-      <div style={{ fontSize: 12, color: '#6b7280' }}>{lista.length} equipamento(s)</div>
+      <div style={{ fontSize: '0.75rem', color: MUT }}>{lista.length} equipamento(s)</div>
       {lista.map(e => (
         <div key={e.id} style={css.card}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <b style={{ fontSize: 16, color: NAVY }}>{e.numero_patrimonio}</b><Pill s={e.status} />
+            <b style={{ fontSize: 16, color: TXT }}>{e.numero_patrimonio}</b><Pill s={e.status} />
           </div>
-          <div style={{ fontSize: 13, color: '#374151', marginTop: 2 }}>{e.tipos_equipamentos?.nome || '—'}{e.descricao ? ` · ${e.descricao}` : ''}</div>
+          <div style={{ fontSize: 13, color: TXT, marginTop: 2 }}>{e.tipos_equipamentos?.nome || '—'}{e.descricao ? ` · ${e.descricao}` : ''}</div>
         </div>
       ))}
     </div>
@@ -169,7 +174,7 @@ function FormBeneficiario({ inicial, onFechar, onSalvo, showError, showSuccess }
   };
   return (
     <Folha titulo={inicial?.id ? 'Editar beneficiário' : 'Novo beneficiário'} onFechar={onFechar} alta
-      rodape={<><button style={{ ...css.btnNavy, background: '#e5e7eb', color: '#111' }} onClick={onFechar}>Cancelar</button><button style={css.btnNavy} disabled={salvando} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar'}</button></>}>
+      rodape={<><button style={css.btnCinza} onClick={onFechar}>Cancelar</button><button style={css.btnNavy} disabled={salvando} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar'}</button></>}>
       <Campo label="Nome *"><input style={css.input} value={f.nome} onChange={set('nome')} /></Campo>
       <Campo label="CPF"><input style={css.input} inputMode="numeric" value={f.cpf} onChange={set('cpf')} placeholder="000.000.000-00" /></Campo>
       <Campo label="RG"><input style={css.input} value={f.rg} onChange={set('rg')} /></Campo>
@@ -194,7 +199,7 @@ function FormBeneficiario({ inicial, onFechar, onSalvo, showError, showSuccess }
           <Campo label="UF"><input style={css.input} maxLength={2} value={f.estado} onChange={set('estado')} /></Campo>
         </div>
       </>}
-      <Campo label="Observações"><textarea style={{ ...css.input, minHeight: 70 }} value={f.observacoes || ''} onChange={set('observacoes')} /></Campo>
+      <Campo label="Observações"><textarea style={{ ...css.input, height: 'auto', padding: '0.5rem 0.7rem', minHeight: 70 }} value={f.observacoes || ''} onChange={set('observacoes')} /></Campo>
     </Folha>
   );
 }
@@ -212,32 +217,32 @@ function TelaBenef({ bens, resps, emps, podeEditar, recarregar, showSuccess, sho
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {podeEditar && <button style={css.btnNavy} onClick={() => setForm({})}>+ Novo beneficiário</button>}
       <input style={css.input} placeholder="Buscar por nome ou CPF" value={busca} onChange={(e) => setBusca(e.target.value)} />
-      <div style={{ fontSize: 12, color: '#6b7280' }}>{lista.length} beneficiário(s)</div>
+      <div style={{ fontSize: '0.75rem', color: MUT }}>{lista.length} beneficiário(s)</div>
       {lista.map(b => { const n = itensAtivos(b.id); return (
         <div key={b.id} style={{ ...css.card, cursor: 'pointer' }} onClick={() => setFicha(b.id)}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <b style={{ color: NAVY }}>{b.nome}</b>
-            <span style={{ fontSize: 12, fontWeight: 600, color: n ? '#1e40af' : '#6b7280' }}>{n ? `${n} item(ns)` : 'sem itens'}</span>
+            <b style={{ color: TXT }}>{b.nome}</b>
+            <span style={{ fontSize: 12, fontWeight: 600, color: n ? '#60a5fa' : MUT }}>{n ? `${n} item(ns)` : 'sem itens'}</span>
           </div>
-          <div style={{ fontSize: 13, color: '#6b7280' }}>{b.celular || b.telefone || '—'}</div>
+          <div style={{ fontSize: 13, color: MUT }}>{b.celular || b.telefone || '—'}</div>
         </div>); })}
       {fb && (
         <Folha titulo="Beneficiário" onFechar={() => setFicha(null)}
           rodape={podeEditar ? <button style={css.btnNavy} onClick={() => { setForm(fb); setFicha(null); }}>✏️ Editar</button> : null}>
-          <div style={{ fontSize: 18, fontWeight: 700, color: NAVY, marginBottom: 8 }}>{fb.nome}</div>
+          <div style={{ fontSize: 18, fontWeight: 700, color: TXT, marginBottom: 8 }}>{fb.nome}</div>
           {[['CPF', fb.cpf], ['RG', fb.rg], ['Nascimento', fb.data_nascimento ? fmtData(fb.data_nascimento) : ''], ['Celular', fb.celular], ['Telefone', fb.telefone], ['E-mail', fb.email],
             ['Endereço', [fb.endereco, fb.numero, fb.bairro, fb.cidade && `${fb.cidade}/${fb.estado || ''}`].filter(Boolean).join(', ')], ['Observações', fb.observacoes]]
             .filter(([, v]) => v).map(([k, v]) => <div key={k} style={{ marginBottom: 6 }}><span style={css.label}>{k}</span><div style={{ fontSize: 15 }}>{v}</div></div>)}
           {(resps[fb.id] || []).length > 0 && <>
-            <div style={{ fontWeight: 700, margin: '12px 0 4px', color: NAVY }}>Responsáveis</div>
-            {resps[fb.id].map(r => <div key={r.id} style={{ ...css.card, marginBottom: 6 }}><b>{r.nome}</b><div style={{ fontSize: 13, color: '#6b7280' }}>{[r.parentesco, r.celular || r.telefone].filter(Boolean).join(' · ')}</div></div>)}
+            <div style={{ fontWeight: 700, margin: '12px 0 4px', color: TXT }}>Responsáveis</div>
+            {resps[fb.id].map(r => <div key={r.id} style={{ ...css.card, marginBottom: 6 }}><b>{r.nome}</b><div style={{ fontSize: 13, color: MUT }}>{[r.parentesco, r.celular || r.telefone].filter(Boolean).join(' · ')}</div></div>)}
           </>}
-          <div style={{ fontWeight: 700, margin: '12px 0 4px', color: NAVY }}>Empréstimos</div>
-          {emps.filter(e => e.beneficiario_id === fb.id).length === 0 && <div style={{ fontSize: 13, color: '#6b7280' }}>Nenhum empréstimo.</div>}
+          <div style={{ fontWeight: 700, margin: '12px 0 4px', color: TXT }}>Empréstimos</div>
+          {emps.filter(e => e.beneficiario_id === fb.id).length === 0 && <div style={{ fontSize: 13, color: MUT }}>Nenhum empréstimo.</div>}
           {emps.filter(e => e.beneficiario_id === fb.id).map(e => (
             <div key={e.id} style={{ ...css.card, marginBottom: 6 }}>
               <div style={{ fontSize: 13 }}>{fmtData(e.data_emprestimo)} · {e.status === 'ativo' ? 'Ativo' : 'Devolvido'}</div>
-              <div style={{ fontSize: 13, color: '#6b7280' }}>{(e.itens || []).map(i => `${i.equipamentos?.numero_patrimonio} ${i.equipamentos?.tipos_equipamentos?.nome || ''}`).join(' · ')}</div>
+              <div style={{ fontSize: 13, color: MUT }}>{(e.itens || []).map(i => `${i.equipamentos?.numero_patrimonio} ${i.equipamentos?.tipos_equipamentos?.nome || ''}`).join(' · ')}</div>
             </div>))}
         </Folha>)}
       {form && <FormBeneficiario inicial={form.id ? form : null} onFechar={() => setForm(null)} showError={showError} showSuccess={showSuccess} onSalvo={() => { setForm(null); recarregar(); }} />}
@@ -277,27 +282,27 @@ function TelaEmp({ emps, bens, equips, irmaos, podeEditar, vencido, recarregar, 
       <div style={{ display: 'flex', gap: 6 }}>
         {[['ativo', 'Ativos'], ['devolvido', 'Devolvidos'], ['todos', 'Todos']].map(([k, t]) => <Chip key={k} on={filtro === k} onClick={() => setFiltro(k)}>{t}</Chip>)}
       </div>
-      <div style={{ fontSize: 12, color: '#6b7280' }}>{lista.length} empréstimo(s)</div>
+      <div style={{ fontSize: '0.75rem', color: MUT }}>{lista.length} empréstimo(s)</div>
       {lista.map(e => (
         <div key={e.id} style={css.card}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
-            <b style={{ color: NAVY }}>{e.beneficiarios?.nome || '—'}</b>
-            {vencido(e) ? <span style={{ background: '#fee2e2', color: '#991b1b', borderRadius: 99, padding: '2px 9px', fontSize: 12, fontWeight: 600 }}>Vencido</span>
-              : <span style={{ background: e.status === 'ativo' ? '#dbeafe' : '#e5e7eb', color: e.status === 'ativo' ? '#1e40af' : '#374151', borderRadius: 99, padding: '2px 9px', fontSize: 12, fontWeight: 600 }}>{e.status === 'ativo' ? 'Ativo' : 'Devolvido'}</span>}
+            <b style={{ color: TXT }}>{e.beneficiarios?.nome || '—'}</b>
+            {vencido(e) ? <span style={{ background: 'rgba(239,68,68,0.16)', color: '#ef4444', borderRadius: 99, padding: '2px 9px', fontSize: 12, fontWeight: 600 }}>Vencido</span>
+              : <span style={{ background: e.status === 'ativo' ? 'rgba(59,130,246,0.16)' : 'rgba(148,163,184,0.18)', color: e.status === 'ativo' ? '#60a5fa' : MUT, borderRadius: 99, padding: '2px 9px', fontSize: 12, fontWeight: 600 }}>{e.status === 'ativo' ? 'Ativo' : 'Devolvido'}</span>}
           </div>
-          <div style={{ fontSize: 12, color: '#6b7280', margin: '2px 0 6px' }}>Desde {fmtData(e.data_emprestimo)}{e.data_devolucao_prevista ? ` · prevista ${fmtData(e.data_devolucao_prevista)}` : ''}</div>
+          <div style={{ fontSize: '0.75rem', color: MUT, margin: '2px 0 6px' }}>Desde {fmtData(e.data_emprestimo)}{e.data_devolucao_prevista ? ` · prevista ${fmtData(e.data_devolucao_prevista)}` : ''}</div>
           {(e.itens || []).map(i => (
-            <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '4px 0', borderTop: '1px solid #f3f4f6' }}>
+            <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '4px 0', borderTop: `1px solid ${BRD}` }}>
               <span style={{ fontSize: 14 }}>{i.equipamentos?.numero_patrimonio} · {i.equipamentos?.tipos_equipamentos?.nome}</span>
               {i.status === 'emprestado'
-                ? (podeEditar ? <button onClick={() => setDevolver({ emp: e, item: i })} style={{ background: '#fff', border: `1.5px solid ${GOLD}`, color: NAVY, borderRadius: 8, padding: '4px 10px', fontSize: 13, fontWeight: 600 }}>Devolver</button> : <Pill s="emprestado" />)
-                : <span style={{ fontSize: 12, color: '#6b7280' }}>devolvido {i.data_devolucao_real ? fmtData(i.data_devolucao_real) : ''}</span>}
+                ? (podeEditar ? <button onClick={() => setDevolver({ emp: e, item: i })} style={{ background: 'transparent', border: `1px solid ${BRD2}`, color: 'var(--color-accent)', borderRadius: 8, padding: '0.3rem 0.7rem', fontSize: '0.8rem', fontWeight: 700 }}>Devolver</button> : <Pill s="emprestado" />)
+                : <span style={{ fontSize: '0.75rem', color: MUT }}>devolvido {i.data_devolucao_real ? fmtData(i.data_devolucao_real) : ''}</span>}
             </div>))}
-          <button onClick={() => gerarTermoComodato(e, { showSuccess, showError })} style={{ marginTop: 6, background: '#f3f4f6', border: 'none', borderRadius: 8, padding: '6px 10px', fontSize: 13, color: NAVY, fontWeight: 600 }}>📄 Termo de comodato</button>
+          <button onClick={() => gerarTermoComodato(e, { showSuccess, showError })} style={{ marginTop: 6, background: 'transparent', border: `1px solid ${BRD2}`, borderRadius: 8, padding: '0.4rem 0.7rem', fontSize: '0.8rem', color: 'var(--color-accent)', fontWeight: 700 }}>📄 Termo de comodato</button>
         </div>))}
       {devolver && (
         <Folha titulo="Confirmar devolução" onFechar={() => setDevolver(null)}
-          rodape={<><button style={{ ...css.btnNavy, background: '#e5e7eb', color: '#111' }} onClick={() => setDevolver(null)}>Cancelar</button><button style={css.btnNavy} disabled={salvando} onClick={confirmarDevolucao}>{salvando ? 'Salvando…' : 'Confirmar'}</button></>}>
+          rodape={<><button style={css.btnCinza} onClick={() => setDevolver(null)}>Cancelar</button><button style={css.btnNavy} disabled={salvando} onClick={confirmarDevolucao}>{salvando ? 'Salvando…' : 'Confirmar'}</button></>}>
           <div style={{ fontSize: 15 }}>Devolver <b>{devolver.item.equipamentos?.numero_patrimonio} · {devolver.item.equipamentos?.tipos_equipamentos?.nome}</b> de <b>{devolver.emp.beneficiarios?.nome}</b>?</div>
         </Folha>)}
       {novo && <NovoEmprestimo bens={bens} equips={equips} irmaos={irmaos} showSuccess={showSuccess} showError={showError} onFechar={() => setNovo(false)} onCriado={() => { setNovo(false); recarregar(); }} />}
@@ -354,39 +359,39 @@ function NovoEmprestimo({ bens, equips, irmaos, showSuccess, showError, onFechar
     <>
       <Folha titulo={`Novo empréstimo · passo ${passo} de 3`} onFechar={onFechar} alta
         rodape={<>
-          {passo > 1 && <button style={{ ...css.btnNavy, background: '#e5e7eb', color: '#111', width: '40%' }} onClick={() => setPasso(passo - 1)}>Voltar</button>}
+          {passo > 1 && <button style={{ ...css.btnCinza, width: '40%' }} onClick={() => setPasso(passo - 1)}>Voltar</button>}
           {passo < 3
             ? <button style={css.btnNavy} onClick={avancar}>Continuar{passo === 2 && selEq.length ? ` (${selEq.length})` : ''}</button>
             : <button style={css.btnNavy} disabled={salvando} onClick={registrar}>{salvando ? 'Salvando…' : 'Registrar empréstimo'}</button>}
         </>}>
         {passo === 1 && <>
-          <div style={{ fontWeight: 700, color: NAVY, marginBottom: 8 }}>Quem vai receber?</div>
+          <div style={{ fontWeight: 700, color: TXT, marginBottom: 8 }}>Quem vai receber?</div>
           <button style={{ ...css.btnGold, marginBottom: 8 }} onClick={() => setNovoBen(true)}><span>+ Cadastrar novo beneficiário</span><span>›</span></button>
           <input style={{ ...css.input, marginBottom: 8 }} placeholder="Buscar beneficiário" value={busca} onChange={(e) => setBusca(e.target.value)} />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {bensFilt.map(b => (
-              <div key={b.id} onClick={() => setBenId(b.id)} style={{ ...css.card, border: benId === b.id ? `2px solid ${GOLD}` : '1px solid #e5e7eb', background: benId === b.id ? '#fffbeb' : '#fff' }}>
-                <b>{b.nome}</b><div style={{ fontSize: 13, color: '#6b7280' }}>{b.celular || b.telefone || ''}</div>
+              <div key={b.id} onClick={() => setBenId(b.id)} style={{ ...css.card, border: benId === b.id ? '2px solid var(--color-accent)' : `1px solid ${BRD}`, background: benId === b.id ? SEL : 'var(--color-surface)' }}>
+                <b>{b.nome}</b><div style={{ fontSize: 13, color: MUT }}>{b.celular || b.telefone || ''}</div>
               </div>))}
           </div>
         </>}
         {passo === 2 && <>
-          <div style={{ fontWeight: 700, color: NAVY, marginBottom: 8 }}>Quais equipamentos?</div>
+          <div style={{ fontWeight: 700, color: TXT, marginBottom: 8 }}>Quais equipamentos?</div>
           <div style={{ display: 'flex', gap: 6, overflowX: 'auto', marginBottom: 8 }}>
             <Chip on={tipo === 'todos'} onClick={() => setTipo('todos')}>Todos</Chip>
             {tipos.map(t => <Chip key={t} on={tipo === t} onClick={() => setTipo(t)}>{t}</Chip>)}
           </div>
-          {dispFilt.length === 0 && <div style={{ color: '#6b7280', fontSize: 14 }}>Nenhum equipamento disponível.</div>}
+          {dispFilt.length === 0 && <div style={{ color: MUT, fontSize: 14 }}>Nenhum equipamento disponível.</div>}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {dispFilt.map(e => { const on = selEq.includes(e.id); return (
-              <div key={e.id} onClick={() => alt(e.id)} style={{ ...css.card, display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: on ? `2px solid ${GOLD}` : '1px solid #e5e7eb', background: on ? '#fffbeb' : '#fff' }}>
+              <div key={e.id} onClick={() => alt(e.id)} style={{ ...css.card, display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: on ? '2px solid var(--color-accent)' : `1px solid ${BRD}`, background: on ? SEL : 'var(--color-surface)' }}>
                 <span><b>{e.numero_patrimonio}</b> · {e.tipos_equipamentos?.nome}</span><span style={{ fontSize: 18 }}>{on ? '✅' : '⚪'}</span>
               </div>); })}
           </div>
-          <div style={{ fontSize: 12, color: '#6b7280', marginTop: 8 }}>Só aparecem os equipamentos disponíveis.</div>
+          <div style={{ fontSize: '0.75rem', color: MUT, marginTop: 8 }}>Só aparecem os equipamentos disponíveis.</div>
         </>}
         {passo === 3 && <>
-          <div style={{ fontWeight: 700, color: NAVY, marginBottom: 8 }}>Confirmar</div>
+          <div style={{ fontWeight: 700, color: TXT, marginBottom: 8 }}>Confirmar</div>
           <div style={{ ...css.kpi, marginBottom: 8 }}><span style={css.label}>Beneficiário</span><b>{ben?.nome}</b></div>
           <div style={{ ...css.kpi, marginBottom: 10 }}><span style={css.label}>Equipamentos</span>
             {selEq.map(id => { const e = equips.find(x => x.id === id); return <div key={id}><b>{e?.numero_patrimonio}</b> · {e?.tipos_equipamentos?.nome}</div>; })}</div>
@@ -397,7 +402,7 @@ function NovoEmprestimo({ bens, equips, irmaos, showSuccess, showError, onFechar
               <option value="">—</option>{irmaos.map(i => <option key={i.id} value={i.id}>{i.nome}</option>)}
             </select>
           </Campo>
-          <Campo label="Observações (opcional)"><textarea style={{ ...css.input, minHeight: 60 }} value={form.observacoes_entrega} onChange={(e) => setForm({ ...form, observacoes_entrega: e.target.value })} /></Campo>
+          <Campo label="Observações (opcional)"><textarea style={{ ...css.input, height: 'auto', padding: '0.5rem 0.7rem', minHeight: 60 }} value={form.observacoes_entrega} onChange={(e) => setForm({ ...form, observacoes_entrega: e.target.value })} /></Campo>
         </>}
       </Folha>
       {novoBen && <FormBeneficiario inicial={null} onFechar={() => setNovoBen(false)} showError={showError} showSuccess={showSuccess}
