@@ -32,10 +32,34 @@ export default function MinhaPresenca({ userData }) {
   const [estatisticas, setEstatisticas] = useState({ total:0, presencas:0, ausencias:0, justificadas:0, taxa:0 });
   const [periodo, setPeriodo]           = useState('ano-atual');
   const anoAtual = new Date().getFullYear();
+  const [visitas, setVisitas]     = useState([]);
+  const [lojasCad, setLojasCad]   = useState([]);
+  const [anosAbertos, setAnosAbertos] = useState({});
   const [dataInicio, setDataInicio]     = useState(`${anoAtual}-01-01`);
   const [dataFim, setDataFim]           = useState(`${anoAtual}-12-31`);
 
   useEffect(() => { if (periodo !== 'personalizado' && userData?.email) carregarDados(); }, [periodo, userData]);
+
+  // Visitas a outras Lojas (independem do filtro de período)
+  useEffect(() => {
+    if (!irmaoData?.id) return;
+    (async () => {
+      const [v, l] = await Promise.all([
+        supabase.from('visitas_outras_lojas').select('*, potencias_masonicas(sigla)').eq('irmao_id', irmaoData.id).order('data_visita', { ascending: false }),
+        supabase.from('lojas_visitantes').select('*'),
+      ]);
+      setVisitas(v.data || []);
+      setLojasCad(l.data || []);
+    })();
+  }, [irmaoData?.id]);
+
+  const lojaDe = (v) => lojasCad.find(x => String(x.id) === String(v.loja_id));
+  const nomeLojaVisita = (v) => { const l = lojaDe(v); return l ? `${l.eh_potencia ? '' : `${l.prefixo || 'ARLS'} `}${l.nome}` : (v.nome_loja || ''); };
+  const orienteVisita = (v) => lojaDe(v)?.oriente || v.oriente || '';
+  const visitasPorAno = {};
+  visitas.forEach(v => { const a = String(v.data_visita).slice(0, 4); (visitasPorAno[a] = visitasPorAno[a] || []).push(v); });
+  const anosVisitas = Object.keys(visitasPorAno).sort((a, b) => b.localeCompare(a));
+  const visitasAnoAtual = (visitasPorAno[String(anoAtual)] || []).length;
 
   const calcularPeriodo = () => {
     const hoje = new Date();
@@ -226,6 +250,47 @@ export default function MinhaPresenca({ userData }) {
           })}
         </div>
       )}
+
+
+      {/* Visitas a outras Lojas */}
+      <div style={{ borderRadius: 'var(--radius-xl)', padding: '1rem', background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderLeft: '4px solid #f59e0b' }}>
+        <h3 style={{ fontWeight: '800', fontSize: '1rem', color: 'var(--color-text)', margin: '0 0 0.7rem' }}>📍 Minhas visitas a outras Lojas</h3>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem', marginBottom: '0.7rem' }}>
+          {[{ label: 'Total de visitas', valor: visitas.length }, { label: `Em ${anoAtual}`, valor: visitasAnoAtual }].map(c => (
+            <div key={c.label} style={{ borderRadius: 'var(--radius-lg)', padding: '0.7rem', background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', textAlign: 'center' }}>
+              <p style={{ fontSize: '1.5rem', fontWeight: '800', color: '#f59e0b', margin: 0 }}>{c.valor}</p>
+              <p style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', margin: '0.15rem 0 0' }}>{c.label}</p>
+            </div>
+          ))}
+        </div>
+        {visitas.length === 0 ? (
+          <p style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', margin: 0, textAlign: 'center' }}>Nenhuma visita registrada.</p>
+        ) : anosVisitas.map(ano => {
+          const lista = visitasPorAno[ano];
+          const aberto = anosAbertos[ano] !== undefined ? anosAbertos[ano] : ano === String(anoAtual);
+          return (
+            <div key={ano} style={{ marginBottom: '0.5rem' }}>
+              <button onClick={() => setAnosAbertos(o => ({ ...o, [ano]: !aberto }))}
+                style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0.8rem', background: ano === String(anoAtual) ? 'rgba(245,158,11,0.12)' : 'var(--color-surface-2)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', color: 'var(--color-text)', fontWeight: '700', fontSize: '0.85rem', cursor: 'pointer' }}>
+                <span>{ano} · {lista.length} {lista.length === 1 ? 'visita' : 'visitas'}</span>
+                <span style={{ color: 'var(--color-text-muted)' }}>{aberto ? '▾' : '▸'}</span>
+              </button>
+              {aberto && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginTop: '0.4rem' }}>
+                  {lista.map(v => (
+                    <div key={v.id} style={{ borderRadius: 'var(--radius-lg)', border: '1px solid var(--color-border)', borderLeft: '4px solid #f59e0b', background: 'var(--color-surface-2)', padding: '0.5rem 0.8rem' }}>
+                      <p style={{ margin: 0, fontSize: '0.85rem', fontWeight: '600', color: 'var(--color-text)', wordBreak: 'break-word' }}>{nomeLojaVisita(v)}</p>
+                      <p style={{ margin: '0.15rem 0 0', fontSize: '0.73rem', color: 'var(--color-text-muted)' }}>
+                        {formatarDataBR(v.data_visita)} · {v.potencias_masonicas?.sigla || 'N/A'} · {orienteVisita(v)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
 
       {/* Legenda */}
       <div style={{ padding: '0.9rem 1rem', borderRadius: 'var(--radius-lg)', background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
