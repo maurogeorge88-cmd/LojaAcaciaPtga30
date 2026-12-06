@@ -197,6 +197,7 @@ export default function VisitasOutrasLojasMobile({ userData, irmaoLogadoId, pode
   const [irmaos, setIrmaos] = useState([]);
   const [form, setForm] = useState(null);          // null fechado | {} novo | objeto reenvio
   const [recusando, setRecusando] = useState(null);
+  const [excluindo, setExcluindo] = useState(null);
   const [motivo, setMotivo] = useState('');
   const [ocupado, setOcupado] = useState(null);
   const [erroTabela, setErroTabela] = useState(false);
@@ -254,6 +255,16 @@ export default function VisitasOutrasLojasMobile({ userData, irmaoLogadoId, pode
     setRecusando(null); setMotivo(''); carregar();
   };
 
+  const excluirPedido = async () => {
+    const r = excluindo;
+    setOcupado(r.id);
+    const { data, error } = await supabase.from('visitas_externas_pendentes').delete().eq('id', r.id).select();
+    setOcupado(null);
+    if (error || !data?.length) return showError(error?.message || 'Não foi possível excluir (sem permissão).');
+    if (r.comprovante_path) await supabase.storage.from('comprovantes-visitas').remove([r.comprovante_path]);
+    setExcluindo(null); showSuccess('Pedido excluído.'); carregar();
+  };
+
   const reenviar = (r) => setForm({ reenviarDe: r, potencia: r.potencia, oriente: r.oriente, loja_id: r.loja_id, data_visita: r.data_visita, irmaos_ids: r.irmaos_ids, observacoes: r.observacoes });
 
   const enviado = async () => {
@@ -302,12 +313,23 @@ export default function VisitasOutrasLojasMobile({ userData, irmaoLogadoId, pode
           <div style={{ fontSize: '0.82rem' }}>{(r.irmaos_nomes || []).join(', ')}</div>
           {r.status === 'recusada' && <>
             <div style={{ fontSize: '0.82rem', color: '#ef4444' }}>Motivo: {r.motivo_recusa}</div>
-            <button style={st.sec} onClick={() => reenviar(r)}>↻ Corrigir e reenviar</button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ flex: 2 }}><button style={st.sec} onClick={() => reenviar(r)}>↻ Corrigir e reenviar</button></div>
+              <div style={{ flex: 1 }}><button style={{ ...st.sec, color: '#ef4444', borderColor: 'rgba(239,68,68,0.5)' }} onClick={() => setExcluindo(r)}>🗑️ Excluir</button></div>
+            </div>
           </>}
         </div>
       ))}
 
       {form && <FormVisita inicial={form.reenviarDe ? form : null} lojas={lojas} irmaos={irmaos} userData={userData} irmaoLogadoId={irmaoLogadoId} onFechar={() => setForm(null)} onEnviado={enviado} showError={showError} />}
+
+      {excluindo && (
+        <Folha titulo="Excluir pedido" onFechar={() => setExcluindo(null)} z={3100}
+          rodape={<><button style={{ ...st.sec, height: '2.6rem', width: '40%' }} onClick={() => setExcluindo(null)}>Cancelar</button><button style={{ ...st.btn, background: '#ef4444' }} disabled={ocupado === excluindo.id} onClick={excluirPedido}>Excluir</button></>}>
+          <div style={{ fontSize: '0.9rem' }}><b>{excluindo.nome_loja}</b> · {fmtData(excluindo.data_visita)}</div>
+          <div style={{ ...st.mut, marginTop: 6 }}>O pedido recusado e a foto do comprovante serão apagados. Esta ação não pode ser desfeita.</div>
+        </Folha>
+      )}
 
       {recusando && (
         <Folha titulo="Recusar visita" onFechar={() => setRecusando(null)} z={3100}
