@@ -2093,11 +2093,12 @@ export default function Aniversariantes({ permissoes }) {
                 </div>
 
                 {/* Grid de cards */}
-                <div style={{
+                <div className="m-keep aniv-grid" style={{
                   display: 'grid',
                   gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
                   gap: '0.75rem',
                 }}>
+                  <style>{`@media (max-width: 640px) { .aniv-grid { grid-template-columns: 1fr !important; } .aniv-grid button { min-height: 2.4rem; } }`}</style>
                   {grupo.map((aniv, i) => renderCard(aniv, i, `n${nivel}`))}
                 </div>
               </div>
