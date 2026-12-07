@@ -259,7 +259,7 @@ export default function AppMobile({
             Olá, {String(userData?.nome || '').split(' ')[0] || 'Irmão'}! Escolha uma tela:
           </p>
           <AlertasMobile alertas={alertas} onAbrir={(id) => { if (liberada(id)) abrir(id); }} />
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.75rem' }}>
+          <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem' }}>
             {telasVisiveis.map(t => t.destaque ? (
               <button key={t.id} className="m-btn" onClick={() => abrir(t.id)}
                 style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.6rem', padding: '0.9rem', background: 'linear-gradient(135deg, #4f46e5 0%, #4338ca 100%)', color: '#fff', border: 'none', borderRadius: 14, boxShadow: '0 2px 8px rgba(67,56,202,0.35)', cursor: 'pointer', fontSize: '1rem', fontWeight: 700 }}>
@@ -268,8 +268,8 @@ export default function AppMobile({
               </button>
             ) : (
               <button key={t.id} className="m-btn" onClick={() => abrir(t.id)}
-                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.45rem', minHeight: 104, padding: '0.8rem 0.5rem', background: 'var(--color-surface, #fff)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 14, boxShadow: '0 1px 4px rgba(0,0,0,0.08)', cursor: 'pointer', fontSize: '0.88rem', fontWeight: 600, textAlign: 'center' }}>
-                <span style={{ fontSize: '2rem', lineHeight: 1 }}>{t.icone}</span>
+                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.35rem', minHeight: 92, padding: '0.6rem 0.25rem', fontSize: '0.72rem', lineHeight: 1.2, textAlign: 'center', wordBreak: 'break-word', background: 'var(--color-surface, #fff)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 14, boxShadow: '0 1px 4px rgba(0,0,0,0.08)', cursor: 'pointer', fontWeight: 600 }}>
+                <span style={{ fontSize: '1.7rem', lineHeight: 1 }}>{t.icone}</span>
                 {t.titulo}
               </button>
             ))}
