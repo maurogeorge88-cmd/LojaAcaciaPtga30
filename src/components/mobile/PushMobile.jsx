@@ -14,6 +14,10 @@ const ehIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
 const ehStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
 const suportado = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
+// Mensagens informativas aparecem uma única vez (por aparelho) e somem sozinhas
+const jaVisto = (k) => { try { return localStorage.getItem('push_visto_' + k) === '1'; } catch { return false; } };
+const marcarVisto = (k) => { try { localStorage.setItem('push_visto_' + k, '1'); } catch { /* ignora */ } };
+
 async function registrarNoBanco(sub) {
   const j = sub.toJSON();
   const { error } = await supabase.rpc('push_registrar', {
@@ -29,20 +33,32 @@ export default function PushMobile() {
 
   const verificar = useCallback(async () => {
     try {
-      if (!suportado()) { setEstado(ehIOS() && !ehStandalone() ? 'instalar' : 'indisponivel'); return; }
-      if (Notification.permission === 'denied') { setEstado('negado'); return; }
+      if (!suportado()) {
+        if (ehIOS() && !ehStandalone() && !jaVisto('instalar')) { marcarVisto('instalar'); setEstado('instalar'); }
+        else setEstado('indisponivel');
+        return;
+      }
+      if (Notification.permission === 'denied') {
+        if (!jaVisto('negado')) { marcarVisto('negado'); setEstado('negado'); } else setEstado('indisponivel');
+        return;
+      }
       if (Notification.permission === 'granted') {
         const reg = await navigator.serviceWorker.ready;
         let sub = await reg.pushManager.getSubscription();
         if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) });
         await registrarNoBanco(sub);   // mantém o aparelho vinculado ao usuário que está logado
-        setEstado('ativo');
+        setEstado('indisponivel');     // já ativo: nada fixo na tela
         return;
       }
       setEstado('pedir');
     } catch (e) { console.error('Push:', e); setEstado('pedir'); }
   }, []);
   useEffect(() => { verificar(); }, [verificar]);
+  useEffect(() => {
+    if (estado !== 'ativo' && estado !== 'instalar' && estado !== 'negado') return undefined;
+    const t = setTimeout(() => setEstado('indisponivel'), estado === 'ativo' ? 4000 : 10000);
+    return () => clearTimeout(t);
+  }, [estado]);
 
   const ativar = async () => {
     setOcupado(true); setErro('');
@@ -53,38 +69,24 @@ export default function PushMobile() {
       const sub = (await reg.pushManager.getSubscription())
         || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) });
       await registrarNoBanco(sub);
-      setEstado('ativo');
+      setEstado('ativo');   // confirmação rápida, some sozinha
     } catch (e) {
       console.error('Push:', e);
       setErro(e?.message?.includes('push_registrar') ? 'Falta executar o SQL das notificações no Supabase.' : 'Não foi possível ativar os avisos.');
     } finally { setOcupado(false); }
   };
 
-  const desativar = async () => {
-    setOcupado(true);
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.getSubscription();
-      if (sub) { await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
-      setEstado('pedir');
-    } catch (e) { setErro('Não foi possível desativar.'); }
-    setOcupado(false);
-  };
-
   const caixa = { background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 12, padding: '0.6rem 0.8rem', marginBottom: '0.75rem', fontSize: '0.8rem', color: 'var(--color-text)' };
   if (estado === 'carregando' || estado === 'indisponivel') return null;
 
   if (estado === 'instalar') return (
-    <div style={caixa}>🔔 Para receber avisos no iPhone, abra o sistema pelo <b>ícone na tela de início</b> (Compartilhar → Adicionar à Tela de Início).</div>
+    <div style={{ ...caixa, display: 'flex', gap: 8, alignItems: 'flex-start' }} onClick={() => setEstado('indisponivel')}>🔔 Para receber avisos no iPhone, abra o sistema pelo <b>ícone na tela de início</b> (Compartilhar → Adicionar à Tela de Início).</div>
   );
   if (estado === 'negado') return (
     <div style={caixa}>🔕 Avisos bloqueados neste aparelho. Libere em Ajustes → Notificações → ARLS Acácia.</div>
   );
   if (estado === 'ativo') return (
-    <div style={{ ...caixa, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-      <span>🔔 Avisos ativos neste aparelho</span>
-      <button onClick={desativar} disabled={ocupado} style={{ background: 'transparent', border: 'none', color: 'var(--color-text-muted)', fontSize: '0.75rem', textDecoration: 'underline' }}>Desativar</button>
-    </div>
+    <div style={caixa}>🔔 Avisos ativados neste aparelho.</div>
   );
   return (
     <div style={caixa}>
