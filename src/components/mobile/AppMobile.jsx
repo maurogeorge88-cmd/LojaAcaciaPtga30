@@ -6,6 +6,7 @@
  */
 import { useState, useEffect } from 'react';
 import MinhasFinancas from '../MinhasFinancas';
+import FinancasMobile from './FinancasMobile';
 import MinhaPresenca from '../MinhaPresenca';
 import MeuCadastroWrapper from '../MeuCadastroWrapper';
 import PerfilCompletoIrmao from '../irmaos/PerfilCompletoIrmao';
@@ -53,6 +54,7 @@ const TELAS = [
   { id: 'meus-dados',     icone: '📋', titulo: 'Meus dados completos' },
   { id: 'balaustres',     icone: '📜', titulo: 'Balaustres' },
   { id: 'minhas-financas',icone: '💰', titulo: 'Minhas finanças' },
+  { id: 'financas-loja', icone: '🏦', titulo: 'Finanças da Loja' },
   { id: 'minhas-presencas',icone: '📊', titulo: 'Minhas presenças' },
   { id: 'cronograma',     icone: '📅', titulo: 'Agenda' },
   { id: 'aniversariantes',icone: '🎉', titulo: 'Aniversariantes' },
@@ -102,6 +104,8 @@ export default function AppMobile({
           : <p style={{ color: 'var(--color-text-muted)' }}>Seu usuário não está vinculado a um cadastro de irmão.</p>;
       case 'balaustres':
         return balaustresNode;
+      case 'financas-loja':
+        return <FinancasMobile />;
       case 'minhas-financas':
         return <MinhasFinancas userEmail={userData?.email} />;
       case 'minhas-presencas':
