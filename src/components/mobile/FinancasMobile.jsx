@@ -167,11 +167,12 @@ const chip = (ativo) => ({
   background: ativo ? 'var(--color-accent)' : 'var(--color-surface-2)',
   color: ativo ? '#fff' : 'var(--color-text)',
 });
+const selecao = { width: '100%', padding: '0.55rem 0.6rem', fontSize: '0.88rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', background: 'var(--color-surface-2)', color: 'var(--color-text)' };
 const linhaChips = { display: 'flex', gap: '0.4rem', overflowX: 'auto', paddingBottom: '0.35rem', marginBottom: '0.35rem' };
 
 export default function FinancasMobile() {
   const hoje = new Date();
-  const [aba, setAba] = useState('resumo');
+  const [aba, setAba] = useState('geral');
   const [mostrar, setMostrar] = useState(false);
   const [mes, setMes] = useState(hoje.getMonth() + 1);
   const [ano, setAno] = useState(hoje.getFullYear());
@@ -224,7 +225,7 @@ export default function FinancasMobile() {
   const [erroI, setErroI] = useState('');
 
   useEffect(() => {
-    if (aba !== 'irmaos' || irmaosLanc) return;
+    if ((aba !== 'irmaos' && aba !== 'devedores') || irmaosLanc) return;
     let vivo = true;
     (async () => {
       try {
@@ -244,6 +245,12 @@ export default function FinancasMobile() {
   const anosDisp = useMemo(() => (irmaosLanc
     ? [...new Set(irmaosLanc.map(l => l.data_vencimento?.substring(0, 4)).filter(Boolean))].sort((a, b) => b - a)
     : []), [irmaosLanc]);
+
+  const mesesDisp = useMemo(() => (irmaosLanc && anoI !== 'todos'
+    ? [...new Set(irmaosLanc
+      .filter(l => l.status !== 'pendente' && l.data_vencimento?.startsWith(anoI))
+      .map(l => l.data_vencimento.substring(5, 7)))].sort()
+    : []), [irmaosLanc, anoI]);
 
   const linhas = useMemo(() => {
     if (!irmaosLanc) return [];
@@ -268,6 +275,38 @@ export default function FinancasMobile() {
       .sort((a, b) => a.nome.localeCompare(b.nome));
   }, [irmaosLanc, irmaosMap, anoI, mesI]);
 
+  // ── Resumo Irmãos (quem deve agora, maior valor primeiro) ──
+  const [filtroD, setFiltroD] = useState('mes_venc');
+  const [abertoD, setAbertoD] = useState(null);
+  const devedores = useMemo(() => {
+    if (!irmaosLanc) return [];
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const hojeStr = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const anoMes = hojeStr.substring(0, 7);
+    const mapa = {};
+    irmaosLanc.forEach(l => {
+      if (l.status !== 'pendente') return;
+      const id = l.origem_irmao_id;
+      const ir = irmaosMap[id];
+      if (!ir || !SITUACOES_ATIVAS.includes((ir.situacao || '').toLowerCase())) return;
+      if (!mapa[id]) mapa[id] = { id, nome: ir.nome, venc: 0, mes: 0, fut: 0, lojaDeve: 0 };
+      const v = num(l.valor);
+      const tipo = l.categorias_financeiras?.tipo || l.tipo;
+      const venc = l.data_vencimento || '';
+      if (tipo === 'despesa') { mapa[id].lojaDeve += v; return; }
+      if (tipo !== 'receita') return;
+      if (venc < hojeStr) mapa[id].venc += v;
+      else if (venc.substring(0, 7) === anoMes) mapa[id].mes += v;
+      else mapa[id].fut += v;
+    });
+    return Object.values(mapa);
+  }, [irmaosLanc, irmaosMap]);
+  const valorD = (i) => (filtroD === 'mes' ? i.mes : filtroD === 'mes_venc' ? i.venc + i.mes : i.venc + i.mes + i.fut);
+  const listaD = devedores.filter(i => valorD(i) > 0).sort((a, b) => valorD(b) - valorD(a));
+  const totalD = listaD.reduce((s, i) => s + valorD(i), 0);
+  const rotuloD = filtroD === 'mes' ? 'Devido no mês' : filtroD === 'mes_venc' ? 'Devido (mês + vencidos)' : 'Total devido';
+
   const devendo = linhas.filter(i => i.pendR > 0);
   const totalDevido = devendo.reduce((s, i) => s + i.pendR, 0);
   const exibidas = filtroI === 'devendo' ? devendo : filtroI === 'emdia' ? linhas.filter(i => i.pendR === 0) : linhas;
@@ -277,13 +316,15 @@ export default function FinancasMobile() {
     <div>
       {/* Abas + olho */}
       <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.7rem' }}>
-        <button onClick={() => setAba('resumo')} style={{ ...chip(aba === 'resumo'), flex: 1, borderRadius: 'var(--radius-lg)' }}>📊 Resumo</button>
-        <button onClick={() => setAba('irmaos')} style={{ ...chip(aba === 'irmaos'), flex: 1, borderRadius: 'var(--radius-lg)' }}>👥 Irmãos</button>
+        {[['geral', '📊 Geral'], ['irmaos', '👥 Irmãos'], ['devedores', '💰 Resumo Irmãos']].map(([k, t]) => (
+          <button key={k} onClick={() => setAba(k)}
+            style={{ ...chip(aba === k), flex: k === 'devedores' ? 1.6 : 1, borderRadius: 'var(--radius-lg)', padding: '0.45rem 0.3rem', fontSize: '0.74rem', whiteSpace: 'nowrap' }}>{t}</button>
+        ))}
         <button onClick={() => setMostrar(!mostrar)} aria-label="Mostrar ou ocultar valores"
           style={{ ...chip(false), borderRadius: 'var(--radius-lg)', minWidth: '2.8rem', fontSize: '1rem' }}>{mostrar ? '🙈' : '👁️'}</button>
       </div>
 
-      {aba === 'resumo' && (
+      {aba === 'geral' && (
         <>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.3rem' }}>
             <button onClick={() => mudarMes(-1)} style={{ ...chip(false), borderRadius: 'var(--radius-lg)', minWidth: '2.8rem', fontSize: '1rem' }} aria-label="Mês anterior">‹</button>
@@ -345,26 +386,23 @@ export default function FinancasMobile() {
 
           {irmaosLanc && (
             <>
-              <p style={{ ...rotulo, margin: '0 0.15rem 0.3rem' }}>Ano</p>
-              <div style={linhaChips}>
-                <button style={chip(anoI === 'todos')} onClick={() => { setAnoI('todos'); setMesI('todos'); setAberto(null); }}>Todos</button>
-                {anosDisp.map(a => (
-                  <button key={a} style={chip(anoI === a)} onClick={() => { setAnoI(a); setMesI('todos'); setAberto(null); }}>{a}</button>
-                ))}
+              <div style={{ ...grade2, marginBottom: '0.4rem' }}>
+                <div>
+                  <p style={{ ...rotulo, margin: '0 0.15rem 0.25rem' }}>Ano</p>
+                  <select value={anoI} onChange={e => { setAnoI(e.target.value); setMesI('todos'); setAberto(null); }} style={selecao}>
+                    <option value="todos">Todos os anos</option>
+                    {anosDisp.map(a => <option key={a} value={a}>{a}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <p style={{ ...rotulo, margin: '0 0.15rem 0.25rem' }}>Mês</p>
+                  <select value={mesI} onChange={e => { setMesI(e.target.value); setAberto(null); }} disabled={anoI === 'todos'}
+                    style={{ ...selecao, opacity: anoI === 'todos' ? 0.5 : 1 }}>
+                    <option value="todos">Ano todo</option>
+                    {mesesDisp.map(m => <option key={m} value={m}>{MESES[parseInt(m, 10) - 1]}</option>)}
+                  </select>
+                </div>
               </div>
-
-              {anoI !== 'todos' && (
-                <>
-                  <p style={{ ...rotulo, margin: '0 0.15rem 0.3rem' }}>Mês</p>
-                  <div style={linhaChips}>
-                    <button style={chip(mesI === 'todos')} onClick={() => { setMesI('todos'); setAberto(null); }}>Ano todo</button>
-                    {MESES_CURTO.map((m, i) => {
-                      const v = String(i + 1).padStart(2, '0');
-                      return <button key={v} style={chip(mesI === v)} onClick={() => { setMesI(v); setAberto(null); }}>{m}</button>;
-                    })}
-                  </div>
-                </>
-              )}
 
               <p style={{ ...nota, margin: '0.2rem 0.15rem 0.5rem' }}>{periodoTxt} · pendências sempre completas</p>
 
@@ -404,6 +442,55 @@ export default function FinancasMobile() {
                           ['Pago ao irmão', i.totD - i.pendD, undefined],
                           ['Loja deve (Loja → irmão)', i.pendD, '#7c3aed'],
                         ].map(([t, v, c]) => (
+                          <div key={t} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.2rem 0' }}>
+                            <span style={{ color: 'var(--color-text-muted)' }}>{t}</span>
+                            <span style={{ fontWeight: 700, color: c }}>{brl(v)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </>
+          )}
+        </>
+      )}
+      {aba === 'devedores' && (
+        <>
+          {erroI && <p style={{ color: '#ef4444', fontSize: '0.85rem', textAlign: 'center' }}>{erroI}</p>}
+          {!irmaosLanc && !erroI && <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: '2rem 0' }}>Carregando…</p>}
+          {irmaosLanc && (
+            <>
+              <p style={{ ...rotulo, margin: '0 0.15rem 0.3rem' }}>Valores pendentes</p>
+              <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.6rem' }}>
+                {[['mes', 'Mês atual'], ['mes_venc', 'Mês + vencidos'], ['total', 'Total geral']].map(([k, t]) => (
+                  <button key={k} onClick={() => { setFiltroD(k); setAbertoD(null); }}
+                    style={{ ...chip(filtroD === k), flex: 1, borderRadius: 'var(--radius-lg)', padding: '0.55rem 0.2rem', fontSize: '0.76rem', whiteSpace: 'nowrap' }}>{t}</button>
+                ))}
+              </div>
+              <div style={grade2}>
+                <div style={card}><p style={{ ...rotulo, color: '#f59e0b' }}>{rotuloD}</p><p style={valorEst('#f59e0b')}>{brl(totalD)}</p></div>
+                <div style={card}><p style={rotulo}>Irmãos devendo</p><p style={valorEst()}>{listaD.length}</p></div>
+              </div>
+              <p style={{ ...nota, margin: '0.6rem 0.15rem 0.4rem' }}>Ordenado do maior para o menor valor</p>
+
+              {listaD.length === 0 && <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: '1.5rem 0' }}>✅ Nenhum irmão com pendência neste filtro.</p>}
+
+              {listaD.map((i, idx) => {
+                const aberta = abertoD === i.id;
+                return (
+                  <div key={i.id} style={{ ...card, padding: 0, marginBottom: '0.4rem', overflow: 'hidden' }}>
+                    <div onClick={() => setAbertoD(aberta ? null : i.id)}
+                      style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.65rem 0.8rem', cursor: 'pointer' }}>
+                      <span style={{ width: '1.4rem', height: '1.4rem', borderRadius: '50%', background: 'var(--color-surface-2)', fontSize: '0.7rem', fontWeight: 700, color: 'var(--color-text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{idx + 1}</span>
+                      <span style={{ flex: 1, minWidth: 0, fontSize: '0.9rem', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{nomeCurto(i.nome)}</span>
+                      <span style={{ fontSize: '0.9rem', fontWeight: 800, color: '#f59e0b', whiteSpace: 'nowrap' }}>{brl(valorD(i))}</span>
+                      <span style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>{aberta ? '▾' : '▸'}</span>
+                    </div>
+                    {aberta && (
+                      <div style={{ borderTop: '1px solid var(--color-border)', padding: '0.5rem 0.8rem 0.65rem', fontSize: '0.8rem' }}>
+                        {[['Vencido', i.venc, '#ef4444'], ['Mês atual', i.mes, undefined], ['Futuro', i.fut, undefined], ['Loja deve ao irmão', i.lojaDeve, '#7c3aed']].map(([t, v, c]) => (
                           <div key={t} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.2rem 0' }}>
                             <span style={{ color: 'var(--color-text-muted)' }}>{t}</span>
                             <span style={{ fontWeight: 700, color: c }}>{brl(v)}</span>
