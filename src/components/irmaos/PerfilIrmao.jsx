@@ -97,6 +97,44 @@ export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError,
     });
   };
 
+  // Foto da cônjuge (grava direto: precisa de cônjuge já cadastrada)
+  const handleFotoConjuge = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { showError('❌ Selecione uma imagem'); return; }
+    if (!familiares.conjuge?.id) { showError('❌ Salve o cadastro da cônjuge antes de enviar a foto'); return; }
+    try {
+      // reduz para no máximo 800px (JPEG) para ficar leve
+      const blob = await new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          const k = Math.min(1, 800 / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url);
+          c.toBlob(b => (b ? resolve(b) : reject(new Error('Falha ao processar a imagem'))), 'image/jpeg', 0.85);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Imagem inválida')); };
+        img.src = url;
+      });
+      const filePath = `fotos_esposas/${familiares.conjuge.id}_${Date.now()}.jpg`;
+      const { error: upErr } = await supabase.storage.from('loja-acacia').upload(filePath, blob, { contentType: 'image/jpeg' });
+      if (upErr) throw upErr;
+      const { data: { publicUrl } } = supabase.storage.from('loja-acacia').getPublicUrl(filePath);
+      const { data: up, error: updErr } = await supabase.from('esposas').update({ foto_url: publicUrl }).eq('id', familiares.conjuge.id).select();
+      if (updErr) throw updErr;
+      if (!up || up.length === 0) throw new Error('Sem permissão para gravar a foto');
+      setFamiliares(f => ({ ...f, conjuge: { ...f.conjuge, foto_url: publicUrl } }));
+      showSuccess('✅ Foto da cônjuge atualizada!');
+    } catch (err) {
+      console.error('Erro na foto da cônjuge:', err);
+      showError('❌ Erro ao enviar a foto: ' + (err.message || 'verifique se o SQL da coluna foto_url foi executado'));
+    }
+  };
+
   const carregarHistoricoCargos = async () => {
     try {
       console.log('🔍 Carregando cargos para irmão ID:', irmaoId);
@@ -1540,6 +1578,21 @@ export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError,
                 <h4 className="text-lg font-bold text-pink-900 mb-4 flex items-center gap-2" style={{color:"var(--color-text)"}}>
                   💑 Cônjuge
                 </h4>
+                {familiares.conjuge?.id && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', marginBottom: '1rem' }}>
+                    {familiares.conjuge.foto_url ? (
+                      <img src={familiares.conjuge.foto_url} alt={familiares.conjuge.nome} style={{ width: 72, height: 72, borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--color-accent)' }} />
+                    ) : (
+                      <div style={{ width: 72, height: 72, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2rem', background: 'var(--color-surface-2)', border: '2px solid var(--color-border)' }}>👩</div>
+                    )}
+                    {modoEdicao && (
+                      <label style={{ padding: '0.45rem 0.9rem', fontSize: '0.82rem', fontWeight: 600, borderRadius: 8, cursor: 'pointer', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
+                        📷 {familiares.conjuge.foto_url ? 'Trocar foto' : 'Adicionar foto'}
+                        <input type="file" accept="image/*" onChange={handleFotoConjuge} style={{ display: 'none' }} />
+                      </label>
+                    )}
+                  </div>
+                )}
                 {modoEdicao ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
