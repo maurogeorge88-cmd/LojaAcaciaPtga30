@@ -233,7 +233,7 @@ export default function AppMobile({
       `}</style>
 
       {/* Barra superior */}
-      <div style={{ position: 'sticky', top: 0, zIndex: 40, display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.7rem 0.9rem', background: '#1e3a8a', color: '#fff', boxShadow: '0 2px 6px rgba(0,0,0,0.2)' }}>
+      <div style={{ position: 'sticky', top: 0, zIndex: 40, display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.7rem 0.9rem', paddingTop: 'calc(0.7rem + env(safe-area-inset-top, 0px))', background: '#1e3a8a', color: '#fff', boxShadow: '0 2px 6px rgba(0,0,0,0.2)' }}>
         {tela && (
           <button onClick={voltar} aria-label="Voltar ao menu" style={{ background: 'rgba(255,255,255,0.15)', border: 'none', color: '#fff', borderRadius: 8, padding: '0.35rem 0.7rem', fontSize: '1rem', cursor: 'pointer' }}>←</button>
         )}
