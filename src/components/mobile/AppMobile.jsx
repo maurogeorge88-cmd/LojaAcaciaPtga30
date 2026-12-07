@@ -18,6 +18,7 @@ import SessoesMobile from './SessoesMobile';
 import ComodatosMobile from './ComodatosMobile';
 import VisitasOutrasLojasMobile from './VisitasOutrasLojasMobile';
 import AlertasMobile, { useAlertasMobile } from './AlertasMobile';
+import PushMobile from './PushMobile';
 import QuadroIrmaos from '../irmaos/QuadroIrmaos';
 
 const NOME_LOJA = 'A∴R∴L∴S∴ Acácia de Paranatinga nº 30';
@@ -258,6 +259,7 @@ export default function AppMobile({
           <p style={{ margin: '0.2rem 0 0.8rem', fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
             Olá, {String(userData?.nome || '').split(' ')[0] || 'Irmão'}! Escolha uma tela:
           </p>
+          <PushMobile />
           <AlertasMobile alertas={alertas} onAbrir={(id) => { if (liberada(id)) abrir(id); }} />
           <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem' }}>
             {telasVisiveis.map(t => t.destaque ? (
