@@ -1030,6 +1030,12 @@ export default function Aniversariantes({ permissoes }) {
 
       const eventosCustomizados = eventosCustomizadosResult?.data;
       const esposasCasamento = esposasCasamentoResult?.data;
+      // Fotos das esposas (coluna foto_url pode ainda não existir: erro é ignorado)
+      const fotosEsposas = {};
+      try {
+        const { data: fe } = await supabase.from('esposas').select('id, foto_url');
+        (fe || []).forEach(x => { if (x.foto_url) fotosEsposas[x.id] = x.foto_url; });
+      } catch { /* sem coluna */ }
 
       // ===== NÍVEL 2: FAMILIARES (Pais, Esposas e Filhos VIVOS de irmãos vivos) =====
       
@@ -1461,6 +1467,7 @@ export default function Aniversariantes({ permissoes }) {
                 nome_irmao: esposa.irmaos?.nome,
                 nome_esposa: esposa.nome,
                 foto_url_irmao: esposa.irmaos?.foto_url || null,
+                foto_url_esposa: fotosEsposas[esposa.id] || null,
                 anos_bodas: proximoAniv.getFullYear() - dataCas.getFullYear(),
                 esposa_id: esposa.id,
                 irmao_id: esposa.irmao_id,
@@ -2297,6 +2304,7 @@ export default function Aniversariantes({ permissoes }) {
           nomeIrmao={cartaoBodas.nome_irmao}
           nomeEsposa={cartaoBodas.nome_esposa}
           fotoIrmao={cartaoBodas.foto_url_irmao}
+          fotoEsposa={cartaoBodas.foto_url_esposa}
           anos={cartaoBodas.anos_bodas}
           dataBodas={cartaoBodas.proximo_aniversario}
           onFechar={() => setCartaoBodas(null)}
