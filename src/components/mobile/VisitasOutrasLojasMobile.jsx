@@ -125,6 +125,21 @@ function FormVisita({ inicial, lojas, irmaos, userData, irmaoLogadoId, onFechar,
     setEnviando(true);
     const caminho = `${email}/${Date.now()}.jpg`;
     try {
+      // não duplica: tira os irmãos que já têm essa visita (mesma data e Loja) registrada ou aguardando confirmação
+      const idsSel = [...sel];
+      const [{ data: jaReg }, { data: jaPed }] = await Promise.all([
+        supabase.from('visitas_outras_lojas').select('irmao_id').eq('data_visita', data).eq('loja_id', String(loja.id)).in('irmao_id', idsSel),
+        supabase.from('visitas_externas_pendentes').select('id, irmaos_ids').eq('data_visita', data).eq('loja_id', String(loja.id)).eq('status', 'pendente'),
+      ]);
+      const ocupados = new Set((jaReg || []).map(x => String(x.irmao_id)));
+      (jaPed || []).filter(x => x.id !== inicial?.reenviarDe?.id).forEach(x => (Array.isArray(x.irmaos_ids) ? x.irmaos_ids : []).forEach(id => ocupados.add(String(id))));
+      const jaTinham = irmaos.filter(i => sel.has(String(i.id)) && ocupados.has(String(i.id)));
+      if (jaTinham.length) {
+        if (jaTinham.length === sel.size) { setEnviando(false); return showError(sel.size === 1 ? 'Esta visita já está registrada (ou aguardando confirmação) para este irmão nesta data e Loja.' : 'Todos os irmãos marcados já têm esta visita registrada (ou aguardando confirmação).'); }
+        setSel(s => { const n = new Set(s); jaTinham.forEach(i => n.delete(String(i.id))); return n; });
+        setEnviando(false);
+        return showError(`Já registrado(s) nesta data e Loja: ${jaTinham.map(i => i.nome.split(' ').slice(0, 2).join(' ')).join(', ')}. Eles foram desmarcados — confira e envie de novo.`);
+      }
       const up = await supabase.storage.from('comprovantes-visitas').upload(caminho, foto, { contentType: 'image/jpeg' });
       if (up.error) throw up.error;
       const marcados = irmaos.filter(i => sel.has(String(i.id)));
