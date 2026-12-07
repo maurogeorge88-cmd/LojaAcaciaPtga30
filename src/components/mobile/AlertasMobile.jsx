@@ -1,5 +1,5 @@
 // Central de alertas do celular (início do app): visitas para confirmar, visitas recusadas,
-// aniversariantes de hoje. Cada alerta leva à tela correspondente. Atualiza a cada 30 s.
+// aniversariantes de hoje. Cada alerta leva à tela correspondente. Atualiza a cada 10 s, ao voltar para o app, ao chegar um aviso (push) e em tempo real.
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../supabaseClient';
 
@@ -21,8 +21,32 @@ export function useAlertasMobile({ userData, irmaos, podeConfirmar }) {
       });
     };
     buscar();
-    const t = setInterval(buscar, 30000);
-    return () => { vivo = false; clearInterval(t); };
+    const t = setInterval(buscar, 10000);
+    // atualiza na hora quando o app volta para a frente / a rede volta
+    const aoVoltar = () => { if (!document.hidden) buscar(); };
+    document.addEventListener('visibilitychange', aoVoltar);
+    window.addEventListener('focus', aoVoltar);
+    window.addEventListener('pageshow', aoVoltar);
+    window.addEventListener('online', aoVoltar);
+    // push recebido com o app aberto (service worker avisa)
+    const aoMensagem = (ev) => { if (ev?.data?.tipo === 'push') buscar(); };
+    try { navigator.serviceWorker?.addEventListener('message', aoMensagem); } catch (e) { /* ignora */ }
+    // tempo real (se a tabela estiver na publicação do Supabase; senão o intervalo cobre)
+    let canal = null;
+    try {
+      canal = supabase.channel('alertas-visitas-pend')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'visitas_externas_pendentes' }, () => buscar())
+        .subscribe();
+    } catch (e) { /* ignora */ }
+    return () => {
+      vivo = false; clearInterval(t);
+      document.removeEventListener('visibilitychange', aoVoltar);
+      window.removeEventListener('focus', aoVoltar);
+      window.removeEventListener('pageshow', aoVoltar);
+      window.removeEventListener('online', aoVoltar);
+      try { navigator.serviceWorker?.removeEventListener('message', aoMensagem); } catch (e) { /* ignora */ }
+      if (canal) { try { supabase.removeChannel(canal); } catch (e) { /* ignora */ } }
+    };
   }, [email, podeConfirmar]);
 
   const aniversariantes = useMemo(() => {
