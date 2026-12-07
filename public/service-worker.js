@@ -10,15 +10,19 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('push', (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch (e) { d = { title: 'ARLS Acácia', body: event.data ? event.data.text() : '' }; }
-  event.waitUntil(
+  event.waitUntil(Promise.all([
     self.registration.showNotification(d.title || 'ARLS Acácia', {
       body: d.body || '',
       icon: '/icon-192.png',
       badge: '/icon-192.png',
       tag: d.tag || undefined,
       data: { url: d.url || '/' },
-    })
-  );
+    }),
+    // app aberto: manda atualizar os alertas na hora
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((lista) => {
+      lista.forEach((c) => c.postMessage({ tipo: 'push' }));
+    }),
+  ]));
 });
 
 self.addEventListener('notificationclick', (event) => {
