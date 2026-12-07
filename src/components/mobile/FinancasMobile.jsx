@@ -90,16 +90,32 @@ function calcularResumo(lancamentos, saldoAnterior, caixaFisico) {
 }
 
 async function carregarLancamentosPeriodo(mes, ano) {
-  const ini = `${ano}-${String(mes).padStart(2, '0')}-01`;
-  const fim = `${ano}-${String(mes).padStart(2, '0')}-${new Date(ano, mes, 0).getDate()}`;
-  return buscarTudo(() => supabase
-    .from('lancamentos_loja')
-    .select('id, valor, status, tipo_pagamento, data_pagamento, data_vencimento, eh_transferencia_interna, categorias_financeiras(nome, tipo)')
-    .or(`and(status.eq.pago,data_pagamento.gte.${ini},data_pagamento.lte.${fim}),and(status.eq.pendente,data_vencimento.gte.${ini},data_vencimento.lte.${fim})`));
+  return buscarTudo(() => {
+    let q = supabase
+      .from('lancamentos_loja')
+      .select('id, valor, status, tipo_pagamento, data_pagamento, data_vencimento, eh_transferencia_interna, categorias_financeiras(nome, tipo)');
+    if (ano > 0) {
+      const ini = mes > 0 ? `${ano}-${String(mes).padStart(2, '0')}-01` : `${ano}-01-01`;
+      const fim = mes > 0 ? `${ano}-${String(mes).padStart(2, '0')}-${new Date(ano, mes, 0).getDate()}` : `${ano}-12-31`;
+      q = q.or(`and(status.eq.pago,data_pagamento.gte.${ini},data_pagamento.lte.${fim}),and(status.eq.pendente,data_vencimento.gte.${ini},data_vencimento.lte.${fim})`);
+    }
+    return q;
+  });
+}
+
+async function carregarAnosDisponiveis() {
+  const data = await buscarTudo(() => supabase.from('lancamentos_loja').select('data_pagamento, data_vencimento, status'));
+  const anos = new Set();
+  data.forEach(l => {
+    const ref = l.status === 'pago' ? l.data_pagamento : l.data_vencimento;
+    if (ref) anos.add(parseInt(ref.substring(0, 4), 10));
+  });
+  return [...anos].sort((x, y) => y - x);
 }
 
 async function carregarSaldoAnterior(mes, ano) {
-  const limite = `${ano}-${String(mes).padStart(2, '0')}-01`;
+  if (!(ano > 0)) return 0;
+  const limite = mes > 0 ? `${ano}-${String(mes).padStart(2, '0')}-01` : `${ano}-01-01`;
   const data = await buscarTudo(() => supabase
     .from('lancamentos_loja')
     .select('valor, tipo_pagamento, eh_transferencia_interna, categorias_financeiras(tipo, nome)')
@@ -176,6 +192,8 @@ export default function FinancasMobile() {
   const [mostrar, setMostrar] = useState(false);
   const [mes, setMes] = useState(hoje.getMonth() + 1);
   const [ano, setAno] = useState(hoje.getFullYear());
+  const [modo, setModo] = useState('mes'); // 'todos' | 'ano' | 'mes'
+  const [anosGeral, setAnosGeral] = useState([]);
 
   const [resumo, setResumo] = useState(null);
   const [saldoAnterior, setSaldoAnterior] = useState(0);
@@ -193,18 +211,21 @@ export default function FinancasMobile() {
     Promise.all([carregarCaixaFisico(), carregarTronco()])
       .then(([c, t]) => { if (vivo) { setCaixa(c); setTronco(t); } })
       .catch(() => { /* resumo mostra o erro se for o caso */ });
+    carregarAnosDisponiveis().then(a => { if (vivo) setAnosGeral(a); }).catch(() => {});
     return () => { vivo = false; };
   }, []);
 
   useEffect(() => {
     let vivo = true;
     setCarregando(true); setErro('');
-    Promise.all([carregarLancamentosPeriodo(mes, ano), carregarSaldoAnterior(mes, ano)])
+    const mesEf = modo === 'mes' ? mes : 0;
+    const anoEf = modo === 'todos' ? 0 : ano;
+    Promise.all([carregarLancamentosPeriodo(mesEf, anoEf), carregarSaldoAnterior(mesEf, anoEf)])
       .then(([lanc, ant]) => { if (vivo) { setSaldoAnterior(ant); setResumo({ lanc }); } })
       .catch((e) => { if (vivo) setErro('Não foi possível carregar o financeiro. ' + (e?.message || '')); })
       .finally(() => { if (vivo) setCarregando(false); });
     return () => { vivo = false; };
-  }, [mes, ano]);
+  }, [modo, mes, ano]);
 
   const r = useMemo(() => (resumo ? calcularResumo(resumo.lanc, saldoAnterior, caixa) : null), [resumo, saldoAnterior, caixa]);
 
@@ -248,7 +269,7 @@ export default function FinancasMobile() {
 
   const mesesDisp = useMemo(() => (irmaosLanc && anoI !== 'todos'
     ? [...new Set(irmaosLanc
-      .filter(l => l.status !== 'pendente' && l.data_vencimento?.startsWith(anoI))
+      .filter(l => l.data_vencimento?.startsWith(anoI))
       .map(l => l.data_vencimento.substring(5, 7)))].sort()
     : []), [irmaosLanc, anoI]);
 
@@ -256,12 +277,10 @@ export default function FinancasMobile() {
     if (!irmaosLanc) return [];
     const porIrmao = {};
     irmaosLanc.forEach(l => {
-      // Pendentes: sempre todos (dívida real). Pagos: pelo período escolhido.
-      if (l.status !== 'pendente') {
-        const ref = l.data_vencimento;
-        if (anoI !== 'todos' && !ref?.startsWith(anoI)) return;
-        if (mesI !== 'todos' && ref?.substring(5, 7) !== mesI) return;
-      }
+      // O filtro vale para todos os lançamentos (pagos e pendentes), pelo vencimento.
+      const ref = l.data_vencimento;
+      if (anoI !== 'todos' && !ref?.startsWith(anoI)) return;
+      if (mesI !== 'todos' && ref?.substring(5, 7) !== mesI) return;
       const id = l.origem_irmao_id;
       const ir = irmaosMap[id];
       if (!porIrmao[id]) porIrmao[id] = { id, nome: ir?.nome || `Irmão #${id}`, situacao: (ir?.situacao || '').toLowerCase(), totD: 0, totR: 0, pendD: 0, pendR: 0 };
@@ -326,13 +345,27 @@ export default function FinancasMobile() {
 
       {aba === 'geral' && (
         <>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.3rem' }}>
-            <button onClick={() => mudarMes(-1)} style={{ ...chip(false), borderRadius: 'var(--radius-lg)', minWidth: '2.8rem', fontSize: '1rem' }} aria-label="Mês anterior">‹</button>
-            <div style={{ ...card, flex: 1, textAlign: 'center', padding: '0.5rem' }}>
-              <span style={{ fontSize: '0.95rem', fontWeight: 800 }}>{MESES[mes - 1]} / {ano}</span>
-            </div>
-            <button onClick={() => mudarMes(1)} style={{ ...chip(false), borderRadius: 'var(--radius-lg)', minWidth: '2.8rem', fontSize: '1rem' }} aria-label="Próximo mês">›</button>
+          <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.5rem' }}>
+            {[['todos', 'Tudo'], ['ano', 'Por ano'], ['mes', 'Mês / ano']].map(([k, t]) => (
+              <button key={k} onClick={() => setModo(k)} style={{ ...chip(modo === k), flex: 1, borderRadius: 'var(--radius-lg)' }}>{t}</button>
+            ))}
           </div>
+
+          {modo === 'ano' && (
+            <select value={ano} onChange={e => setAno(parseInt(e.target.value, 10))} style={{ ...selecao, marginBottom: '0.3rem' }}>
+              {[...new Set([...anosGeral, ano])].sort((x, y) => y - x).map(a => <option key={a} value={a}>{a}</option>)}
+            </select>
+          )}
+
+          {modo === 'mes' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.3rem' }}>
+              <button onClick={() => mudarMes(-1)} style={{ ...chip(false), borderRadius: 'var(--radius-lg)', minWidth: '2.8rem', fontSize: '1rem' }} aria-label="Mês anterior">‹</button>
+              <div style={{ ...card, flex: 1, textAlign: 'center', padding: '0.5rem' }}>
+                <span style={{ fontSize: '0.95rem', fontWeight: 800 }}>{MESES[mes - 1]} / {ano}</span>
+              </div>
+              <button onClick={() => mudarMes(1)} style={{ ...chip(false), borderRadius: 'var(--radius-lg)', minWidth: '2.8rem', fontSize: '1rem' }} aria-label="Próximo mês">›</button>
+            </div>
+          )}
 
           {erro && <p style={{ color: '#ef4444', fontSize: '0.85rem', textAlign: 'center' }}>{erro}</p>}
           {carregando && !r && <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: '2rem 0' }}>Carregando…</p>}
@@ -344,7 +377,7 @@ export default function FinancasMobile() {
                 <div style={card}><p style={{ ...rotulo, color: '#10b981' }}>📈 Receitas pagas</p><p style={valorEst('#10b981')}>{brl(r.receitas)}</p><p style={nota}>Total recebido</p></div>
                 <div style={card}><p style={{ ...rotulo, color: '#ef4444' }}>📉 Despesas pagas</p><p style={valorEst('#ef4444')}>{brl(r.despesas)}</p><p style={nota}>Total pago</p></div>
                 <div style={card}><p style={{ ...rotulo, color: '#06b6d4' }}>📊 Saldo do período</p><p style={valorEst(r.saldoPeriodo >= 0 ? '#06b6d4' : '#ef4444')}>{brl(r.saldoPeriodo)}</p><p style={nota}>Receitas − despesas</p></div>
-                <div style={card}><p style={{ ...rotulo, color: '#8b5cf6' }}>💰 Saldo anterior</p><p style={valorEst(saldoAnterior >= 0 ? '#8b5cf6' : '#ef4444')}>{brl(saldoAnterior)}</p><p style={nota}>Antes de {MESES_CURTO[mes - 1]}/{ano}</p></div>
+                <div style={card}><p style={{ ...rotulo, color: '#8b5cf6' }}>💰 Saldo anterior</p><p style={valorEst(saldoAnterior >= 0 ? '#8b5cf6' : '#ef4444')}>{brl(saldoAnterior)}</p><p style={nota}>{modo === 'mes' ? `Antes de ${MESES_CURTO[mes - 1]}/${ano}` : modo === 'ano' ? `Antes de ${ano}` : 'Período base'}</p></div>
               </div>
 
               <p style={secao}>Saldos atuais</p>
@@ -404,7 +437,7 @@ export default function FinancasMobile() {
                 </div>
               </div>
 
-              <p style={{ ...nota, margin: '0.2rem 0.15rem 0.5rem' }}>{periodoTxt} · pendências sempre completas</p>
+              <p style={{ ...nota, margin: '0.2rem 0.15rem 0.5rem' }}>{periodoTxt}</p>
 
               <div style={grade2}>
                 <div style={card}><p style={{ ...rotulo, color: '#f59e0b' }}>Total devido à Loja</p><p style={valorEst('#f59e0b')}>{brl(totalDevido)}</p></div>
