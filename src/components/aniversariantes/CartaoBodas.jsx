@@ -51,10 +51,11 @@ function Medalhao({ foto, nome }) {
   );
 }
 
-export default function CartaoBodas({ nomeIrmao, nomeEsposa, fotoIrmao, anos, dataBodas, onFechar }) {
+export default function CartaoBodas({ nomeIrmao, nomeEsposa, fotoIrmao, fotoEsposa, anos, dataBodas, onFechar }) {
   const cartaoRef = useRef(null);
   const [pronto, setPronto] = useState(false);
   const [foto, setFoto] = useState(null);
+  const [fotoEsp, setFotoEsp] = useState(null);
   const [logo, setLogo] = useState(null);
   const [fotoFalhou, setFotoFalhou] = useState(false);
   const [processando, setProcessando] = useState(false);
@@ -64,19 +65,27 @@ export default function CartaoBodas({ nomeIrmao, nomeEsposa, fotoIrmao, anos, da
     let vivo = true;
     (async () => {
       const { data: loja } = await supabase.from('dados_loja').select('logo_url').maybeSingle();
-      const [f, l] = await Promise.all([paraDataUrl(fotoIrmao), paraDataUrl(loja?.logo_url)]);
+      const [f, fe, l] = await Promise.all([paraDataUrl(fotoIrmao), paraDataUrl(fotoEsposa), paraDataUrl(loja?.logo_url)]);
       if (!vivo) return;
-      setFoto(f); setLogo(l); setFotoFalhou(!!fotoIrmao && !f);
+      setFoto(f); setFotoEsp(fe); setLogo(l);
+      setFotoFalhou((!!fotoIrmao && !f) || (!!fotoEsposa && !fe));
       setPronto(true);
     })();
     return () => { vivo = false; };
-  }, [fotoIrmao]);
+  }, [fotoIrmao, fotoEsposa]);
 
   const nomeTradicional = NOMES_BODAS[anos];
   const dataTxt = dataBodas instanceof Date && !isNaN(dataBodas)
     ? dataBodas.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' }) : '';
   const nomeArquivo = `bodas-${String(nomeIrmao || 'irmao').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-')}.png`;
-  const gerarBlob = () => toBlob(cartaoRef.current, { pixelRatio: 2, cacheBust: true });
+  // Garante que as fotos estão decodificadas e faz uma captura de aquecimento:
+  // sem isso a primeira imagem gerada pode sair sem as fotos.
+  const gerarBlob = async () => {
+    const no = cartaoRef.current;
+    await Promise.all([...no.querySelectorAll('img')].map(i => (i.decode ? i.decode().catch(() => {}) : Promise.resolve())));
+    await toBlob(no, { pixelRatio: 2 }).catch(() => {});
+    return toBlob(no, { pixelRatio: 2 });
+  };
 
   const copiar = async () => {
     setProcessando(true); setStatus({ tipo: '', texto: '' });
@@ -129,7 +138,7 @@ export default function CartaoBodas({ nomeIrmao, nomeEsposa, fotoIrmao, anos, da
                 <div style={{ width: '34px', height: '34px', borderRadius: '50%', background: OURO, margin: '0 -10px', zIndex: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', border: `3px solid ${FUNDO}`, flexShrink: 0 }}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill={FUNDO}><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.3 3 5 6.3 5c2 0 3.5 1.1 4.2 2.4h3C14.2 6.1 15.700 5 17.700 5 21 5 23.100 8.300 21.600 11.800 19.500 16.400 12 21 12 21z" /></svg>
                 </div>
-                <Medalhao foto={null} nome={nomeEsposa} />
+                <Medalhao foto={fotoEsp} nome={nomeEsposa} />
               </div>
 
               <div style={{ marginTop: '16px', fontSize: '12px', letterSpacing: '1px', color: OURO, textTransform: 'uppercase', fontWeight: 600 }}>Parabéns pelas Bodas</div>
@@ -164,7 +173,7 @@ export default function CartaoBodas({ nomeIrmao, nomeEsposa, fotoIrmao, anos, da
             <button onClick={copiar} disabled={processando || !pronto} style={{ flex: 1, padding: '0.7rem', background: 'var(--color-accent)', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: 700, fontSize: '0.85rem', cursor: processando ? 'wait' : 'pointer', opacity: (processando || !pronto) ? 0.7 : 1 }}>📋 Copiar imagem</button>
             <button onClick={baixar} disabled={processando || !pronto} style={{ flex: 1, padding: '0.7rem', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', fontWeight: 700, fontSize: '0.85rem', cursor: processando ? 'wait' : 'pointer', opacity: (processando || !pronto) ? 0.7 : 1 }}>⬇️ Baixar PNG</button>
           </div>
-          {fotoFalhou && <div style={{ fontSize: '0.75rem', textAlign: 'center', color: '#f59e0b' }}>Não foi possível carregar a foto; o cartão sai com as iniciais.</div>}
+          {fotoFalhou && <div style={{ fontSize: '0.75rem', textAlign: 'center', color: '#f59e0b' }}>Não foi possível carregar alguma foto; o cartão sai com as iniciais.</div>}
           {status.texto && <div style={{ fontSize: '0.78rem', textAlign: 'center', color: status.tipo === 'ok' ? 'var(--color-success)' : 'var(--color-danger)' }}>{status.texto}</div>}
         </div>
       </div>
