@@ -358,6 +358,17 @@ export default function ListaSessoes({ onEditarPresenca, onVisualizarPresenca, o
     };
 
     try {
+      // não duplica: mesmo irmão, mesma data e mesma Loja
+      let dupQ = supabase.from('visitas_outras_lojas').select('id')
+        .eq('irmao_id', payload.irmao_id).eq('data_visita', payload.data_visita).eq('loja_id', payload.loja_id);
+      if (visitaEditando) dupQ = dupQ.neq('id', visitaEditando.id);
+      const { data: dup, error: errDup } = await dupQ;
+      if (errDup) throw errDup;
+      if (dup && dup.length > 0) {
+        setMensagem({ tipo: 'erro', texto: '⚠️ Esta visita já está registrada: mesmo irmão, mesma data e mesma Loja.' });
+        return;
+      }
+
       if (visitaEditando) {
         const { data, error } = await supabase
           .from('visitas_outras_lojas')
