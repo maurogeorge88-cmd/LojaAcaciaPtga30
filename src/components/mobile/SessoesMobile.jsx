@@ -76,14 +76,13 @@ export default function SessoesMobile() {
         .order('data_sessao', { ascending: false });
       setSessoes(data || []);
       const ids = (data || []).map(s => s.id);
+      // Mesma fonte do PC (vw_resumo_sessoes), para os números baterem
       const mapa = {};
       if (ids.length) {
-        const regs = await paginar(() => supabase.from('registros_presenca').select('sessao_id, presente').in('sessao_id', ids));
-        regs.forEach(r => {
-          if (!mapa[r.sessao_id]) mapa[r.sessao_id] = { total: 0, presentes: 0 };
-          mapa[r.sessao_id].total++;
-          if (r.presente) mapa[r.sessao_id].presentes++;
-        });
+        const { data: resumoView } = await supabase.from('vw_resumo_sessoes')
+          .select('id, total_registros, total_presentes')
+          .gte('data_sessao', `${ano}-01-01`).lte('data_sessao', `${ano}-12-31`);
+        (resumoView || []).forEach(r => { mapa[r.id] = { total: r.total_registros || 0, presentes: r.total_presentes || 0 }; });
       }
       setPres(mapa);
       const pc = {};
@@ -120,16 +119,16 @@ export default function SessoesMobile() {
 
   const duplicada = !!form && existentes.some(e => e.grau_sessao_id === form.grauSessao && e.id !== editando);
 
+  // Mesmo cálculo do PC: média dos % de cada sessão que tem registro de presença
   const resumo = useMemo(() => {
+    const comReg = sessoes.filter(s => pres[s.id]?.total > 0);
+    const pcts = comReg.map(s => (pres[s.id].presentes / pres[s.id].total) * 100);
     const passadas = sessoes.filter(s => s.data_sessao <= hoje);
-    const comPres = passadas.filter(s => pres[s.id]?.total > 0);
-    let p = 0; let t = 0;
-    comPres.forEach(s => { p += pres[s.id].presentes; t += pres[s.id].total; });
     return {
       total: sessoes.length,
-      pct: t ? Math.round((p / t) * 100) : null,
-      media: comPres.length ? Math.round(p / comPres.length) : null,
-      pendentes: passadas.length - comPres.length,
+      pct: pcts.length ? Math.round(pcts.reduce((a, x) => a + x, 0) / pcts.length) : null,
+      media: comReg.length ? Math.round(comReg.reduce((a, s) => a + pres[s.id].presentes, 0) / comReg.length) : null,
+      pendentes: passadas.filter(s => !(pres[s.id]?.total > 0)).length,
     };
   }, [sessoes, pres, hoje]);
 
