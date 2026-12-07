@@ -46,6 +46,8 @@ export default function SessoesMobile() {
   const [linksId, setLinksId] = useState(null);
   const [confirmarId, setConfirmarId] = useState(null);
   const [pendConf, setPendConf] = useState({});          // sessão → nº de pendências (visitantes + QR)
+  const [autoridades, setAutoridades] = useState(0);
+  const [visitantesTot, setVisitantesTot] = useState(0);
   const [visitas, setVisitas] = useState([]);       // visitas dos irmãos a outras Lojas (ano)
   const [lojasCad, setLojasCad] = useState([]);
   const [excVisita, setExcVisita] = useState(null);
@@ -80,10 +82,13 @@ export default function SessoesMobile() {
       const mapa = {};
       if (ids.length) {
         const { data: resumoView } = await supabase.from('vw_resumo_sessoes')
-          .select('id, total_registros, total_presentes')
+          .select('id, total_registros, total_presentes, total_visitantes')
           .gte('data_sessao', `${ano}-01-01`).lte('data_sessao', `${ano}-12-31`);
         (resumoView || []).forEach(r => { mapa[r.id] = { total: r.total_registros || 0, presentes: r.total_presentes || 0 }; });
-      }
+        setVisitantesTot((resumoView || []).reduce((a, r) => a + (r.total_visitantes || 0), 0));
+        const { data: aut } = await supabase.from('visitantes_sessao').select('sessao_id').eq('eh_autoridade', true).in('sessao_id', ids);
+        setAutoridades((aut || []).length);
+      } else { setVisitantesTot(0); setAutoridades(0); }
       setPres(mapa);
       const pc = {};
       if (ids.length) {
@@ -254,6 +259,11 @@ export default function SessoesMobile() {
         {kpi(resumo.pct == null ? null : `${resumo.pct}%`, 'Presença', '#10b981')}
         {kpi(resumo.media, 'Média/sessão', '#8b5cf6')}
         {kpi(resumo.pendentes, 'Sem lista', '#f59e0b')}
+      </div>
+      <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem', marginBottom: '0.7rem' }}>
+        {kpi(autoridades, 'Autoridades', '#c9a84c')}
+        {kpi(visitantesTot, 'Visitas recebidas', '#14b8a6')}
+        {kpi(visitas.length, 'Visitas feitas', '#ec4899')}
       </div>
 
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.7rem' }}>
