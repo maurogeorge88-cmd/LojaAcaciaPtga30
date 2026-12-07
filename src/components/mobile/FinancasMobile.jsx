@@ -347,40 +347,58 @@ export default function FinancasMobile() {
   }, [aba, irmaosLanc]);
 
   // ── Aba Irmãos ──
-  const [anoI, setAnoI] = useState('todos');
-  const [mesI, setMesI] = useState('todos');
+  const [anoI, setAnoI] = useState(String(hoje.getFullYear()));
+  const [mesI, setMesI] = useState(String(hoje.getMonth() + 1).padStart(2, '0'));
   const [filtroI, setFiltroI] = useState('todos');
   const [aberto, setAberto] = useState(null);
 
+  const anoAtualStr = String(hoje.getFullYear());
+  const mesAtualStr = String(hoje.getMonth() + 1).padStart(2, '0');
   const anosDisp = useMemo(() => (irmaosLanc
-    ? [...new Set(irmaosLanc.map(l => l.data_vencimento?.substring(0, 4)).filter(Boolean))].sort((a, b) => b - a)
-    : []), [irmaosLanc]);
+    ? [...new Set([anoAtualStr, ...irmaosLanc.map(l => l.data_vencimento?.substring(0, 4)).filter(Boolean)])].sort((a, b) => b - a)
+    : []), [irmaosLanc, anoAtualStr]);
 
   const mesesDisp = useMemo(() => (irmaosLanc && anoI !== 'todos'
-    ? [...new Set(irmaosLanc
-      .filter(l => l.data_vencimento?.startsWith(anoI))
-      .map(l => l.data_vencimento.substring(5, 7)))].sort()
-    : []), [irmaosLanc, anoI]);
+    ? [...new Set([
+      ...(anoI === anoAtualStr ? [mesAtualStr] : []),
+      ...irmaosLanc.filter(l => l.data_vencimento?.startsWith(anoI)).map(l => l.data_vencimento.substring(5, 7)),
+    ])].sort()
+    : []), [irmaosLanc, anoI, anoAtualStr, mesAtualStr]);
 
   const linhas = useMemo(() => {
     if (!irmaosLanc) return [];
     const porIrmao = {};
+    const fora = {}; // pendências (irmão deve) fora do período escolhido: { id: { ant, fut } }
     irmaosLanc.forEach(l => {
-      // O filtro vale para todos os lançamentos (pagos e pendentes), pelo vencimento.
-      const ref = l.data_vencimento;
-      if (anoI !== 'todos' && !ref?.startsWith(anoI)) return;
-      if (mesI !== 'todos' && ref?.substring(5, 7) !== mesI) return;
+      const ref = l.data_vencimento || '';
       const id = l.origem_irmao_id;
+      const tipo = l.categorias_financeiras?.tipo || l.tipo;
+
+      // pendência do irmão fora do período → "anteriores" / "futuras"
+      if (l.status === 'pendente' && tipo === 'receita' && anoI !== 'todos' && ref) {
+        let antes = false, depois = false;
+        if (mesI === 'todos') { antes = ref.substring(0, 4) < anoI; depois = ref.substring(0, 4) > anoI; }
+        else { const ym = `${anoI}-${mesI}`; antes = ref.substring(0, 7) < ym; depois = ref.substring(0, 7) > ym; }
+        if (antes || depois) {
+          if (!fora[id]) fora[id] = { ant: false, fut: false };
+          if (antes) fora[id].ant = true;
+          if (depois) fora[id].fut = true;
+        }
+      }
+
+      // O filtro vale para todos os lançamentos (pagos e pendentes), pelo vencimento.
+      if (anoI !== 'todos' && !ref.startsWith(anoI)) return;
+      if (mesI !== 'todos' && ref.substring(5, 7) !== mesI) return;
       const ir = irmaosMap[id];
       if (!porIrmao[id]) porIrmao[id] = { id, nome: ir?.nome || `Irmão #${id}`, situacao: (ir?.situacao || '').toLowerCase(), totD: 0, totR: 0, pendD: 0, pendR: 0, regs: [] };
       porIrmao[id].regs.push(l);
       const v = num(l.valor);
-      const tipo = l.categorias_financeiras?.tipo || l.tipo;
       if (tipo === 'despesa') { porIrmao[id].totD += v; if (l.status === 'pendente') porIrmao[id].pendD += v; }
       else if (tipo === 'receita') { porIrmao[id].totR += v; if (l.status === 'pendente') porIrmao[id].pendR += v; }
     });
     return Object.values(porIrmao)
       .filter(i => SITUACOES_ATIVAS.includes(i.situacao) && (i.totD > 0 || i.totR > 0))
+      .map(i => ({ ...i, fora: fora[i.id] || null }))
       .sort((a, b) => a.nome.localeCompare(b.nome));
   }, [irmaosLanc, irmaosMap, anoI, mesI]);
 
@@ -414,7 +432,6 @@ export default function FinancasMobile() {
     return Object.values(mapa);
   }, [irmaosLanc, irmaosMap, hojeStr]);
   const valorD = (i) => (filtroD === 'mes' ? i.mes : filtroD === 'mes_venc' ? i.venc + i.mes : i.venc + i.mes + i.fut);
-  const regsD = (i) => i.regs.filter(l => l._faixa === 'loja' || (filtroD === 'mes' ? l._faixa === 'mes' : filtroD === 'mes_venc' ? l._faixa !== 'fut' : true));
   const listaD = devedores.filter(i => valorD(i) > 0).sort((a, b) => valorD(b) - valorD(a));
   const totalD = listaD.reduce((s, i) => s + valorD(i), 0);
   const rotuloD = filtroD === 'mes' ? 'Devido no mês' : filtroD === 'mes_venc' ? 'Devido (mês + vencidos)' : 'Total devido';
@@ -649,6 +666,11 @@ export default function FinancasMobile() {
                       </span>
                       <span style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>{aberta ? '▾' : '▸'}</span>
                     </div>
+                    {i.fora && (
+                      <p style={{ margin: 0, padding: '0 0.8rem 0.55rem', fontSize: '0.72rem', fontWeight: 700, color: '#f59e0b' }}>
+                        ⚠️ {i.fora.ant && i.fora.fut ? 'Contém Outras Pendências' : i.fora.ant ? 'Contém Pendências Anteriores' : 'Contém Pendências Futuras'}
+                      </p>
+                    )}
                     {aberta && (
                       <div style={{ borderTop: '1px solid var(--color-border)', padding: '0.5rem 0.8rem 0.65rem', fontSize: '0.8rem' }}>
                         {[
@@ -716,7 +738,6 @@ export default function FinancasMobile() {
                             <span style={{ fontWeight: 700, color: c }}>{brl(v)}</span>
                           </div>
                         ))}
-                        <RegistrosIrmao regs={regsD(i)} brl={brl} hojeStr={hojeStr} />
                       </div>
                     )}
                   </div>
