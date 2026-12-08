@@ -95,9 +95,12 @@ export default function AppMobile({
         const c = await caches.open('arls-abrir');
         const r = await c.match('/__abrir');
         if (!r) return;
-        const t = await r.text();
+        const txt = await r.text();
         await c.delete('/__abrir');
-        if (t === 'comunicados') { setViaPush(true); setTela('comunicados'); }
+        let rec = {};
+        try { rec = JSON.parse(txt); } catch (e) { rec = { tela: txt, t: Date.now() }; }
+        // recado vale 15 minutos (evita abrir comunicados numa abertura qualquer, dias depois)
+        if (rec.tela === 'comunicados' && Date.now() - (rec.t || 0) < 15 * 60 * 1000) { setViaPush(true); setTela('comunicados'); }
       } catch (e) { /* ignora */ }
     };
     lerRecado();
