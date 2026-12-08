@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../../supabaseClient';
+import NotificacoesAvisos from '../administracao/NotificacoesAvisos';
 import PermissoesModulos from '../administracao/PermissoesModulos';
 import PermissoesArcoReal from '../administracao/PermissoesArcoReal';
 import { derivarDoLegado, limparMapa, colunasLegadoDoMapa, montarPermissoesLegado, MODULOS } from '../../config/permissoes';
@@ -100,17 +101,17 @@ const resumoAcesso = (u) => {
 };
 
 export default function GerenciarAcessoMobile({ usuarios = [], onUpdate = () => {}, showSuccess = () => {}, showError = () => {} }) {
-  const [aba, setAba] = useState('usuarios'); // usuarios | acessos
+  const [aba, setAba] = useState('usuarios'); // usuarios | acessos | avisos
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 4 }}>
       <div style={{ display: 'flex', gap: 8 }}>
-        {[['usuarios', '👤 Usuários'], ['acessos', '🔐 Acessos']].map(([k, t]) => (
+        {[['usuarios', '👤 Usuários'], ['acessos', '🔐 Acessos'], ['avisos', '🔔 Avisos']].map(([k, t]) => (
           <button key={k} type="button" onClick={() => setAba(k)} style={{ flex: 1, minHeight: '2.5rem', borderRadius: 8, fontWeight: 700, fontSize: '0.85rem', border: `1px solid ${aba === k ? ACC : BRD2}`, background: aba === k ? ACC : 'transparent', color: aba === k ? '#fff' : TXT }}>{t}</button>
         ))}
       </div>
-      {aba === 'usuarios'
-        ? <AbaUsuarios usuarios={usuarios} onUpdate={onUpdate} showSuccess={showSuccess} showError={showError} />
-        : <AbaAcessos usuarios={usuarios} showError={showError} />}
+      {aba === 'usuarios' && <AbaUsuarios usuarios={usuarios} onUpdate={onUpdate} showSuccess={showSuccess} showError={showError} />}
+      {aba === 'acessos' && <AbaAcessos usuarios={usuarios} showError={showError} />}
+      {aba === 'avisos' && <NotificacoesAvisos usuarios={usuarios} showSuccess={showSuccess} showError={showError} mobile />}
     </div>
   );
 }
