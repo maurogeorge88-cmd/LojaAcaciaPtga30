@@ -6,6 +6,7 @@ import { supabase } from '../../supabaseClient';
 import { calcularElegiveis } from '../../utils/elegiveisSessao';
 import ConviteGlemt from '../ConviteGlemt';
 import ConviteAutoridades from '../ConviteAutoridades';
+import ConviteVisitantes from '../ConviteVisitantes';
 import ConviteSessao from '../ConviteSessao';
 
 const TXT = 'var(--color-text)';
@@ -117,6 +118,7 @@ export function LinksSessao({ sessaoId, onFechar }) {
   const [det, setDet] = useState(null); // irmaos | qr | visitantes | glemt
   const [qrImg, setQrImg] = useState({ pres: '', vis: '', irm: '' });
   const [conviteGlemt, setConviteGlemt] = useState(false);
+  const [conviteVis, setConviteVis] = useState(false);
   const [conviteAut, setConviteAut] = useState(false);
   const [conviteSessao, setConviteSessao] = useState(false);
   const { sessao, elegiveis, linkIrm, linkPres, linkVis } = R;
@@ -221,7 +223,8 @@ export function LinksSessao({ sessaoId, onFechar }) {
             descricao="O irmão da Loja escaneia e a presença é registrada na hora. Vale até o fim do dia da sessão. Irmãos de outras Lojas usam o link de Visitantes." />
         ) : det === 'visitantes' ? (
           <Painel titulo="link de visitantes" url={urlVis} img={qrImg.vis} arq="visitantes" link={linkVis} expira={linkVis?.expira_em} onGerar={gerarVis} onDesativar={desativarVis}
-            descricao="Visitantes de outras Lojas se cadastram pelo link. Depois você confirma ou exclui em “Confirmar”." />
+            descricao="Visitantes de outras Lojas se cadastram pelo link. Depois você confirma ou exclui em “Confirmar”."
+            extra={<button style={st.sec} onClick={() => setConviteVis(true)}>🖼️ Imagem do convite</button>} />
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {!urlVis && <div style={{ ...st.card, color: '#f59e0b', fontSize: '0.82rem' }}>Gere antes o link de visitantes: os convites da GLEMT usam esse link.</div>}
@@ -250,6 +253,7 @@ export function LinksSessao({ sessaoId, onFechar }) {
       {/* os convites têm z-index 80; este invólucro os coloca acima da folha (3000) */}
       <div style={{ position: 'relative', zIndex: 3200 }}>
         {conviteSessao && <ConviteSessao sessao={sessao} url={urlIrm} onGerarLink={gerarIrm} onFechar={() => setConviteSessao(false)} />}
+        {conviteVis && <ConviteVisitantes sessao={sessao} url={urlVis} onFechar={() => setConviteVis(false)} />}
         {conviteAut && <ConviteAutoridades sessao={sessao} url={urlAut} onFechar={() => setConviteAut(false)} />}
         {conviteGlemt && <ConviteGlemt sessao={sessao} url={urlVis} onFechar={() => setConviteGlemt(false)} />}
       </div>
