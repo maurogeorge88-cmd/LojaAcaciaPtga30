@@ -4,6 +4,7 @@ import { supabase } from '../supabaseClient';
 import { calcularElegiveis } from '../utils/elegiveisSessao';
 import ConviteGlemt from './ConviteGlemt';
 import ConviteAutoridades from './ConviteAutoridades';
+import ConviteVisitantes from './ConviteVisitantes';
 import ConviteSessao from './ConviteSessao';
 
 // ════════════════════════════════════════════════════════════════════════
@@ -55,6 +56,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
   const [podeGerir, setPodeGerir] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [conviteGlemt, setConviteGlemt] = useState(false);
+  const [conviteVis, setConviteVis] = useState(false);
   const [conviteAut, setConviteAut] = useState(false);
   const [conviteSessao, setConviteSessao] = useState(false);   // convite da sessão para os irmãos (imagem + texto)
   const [modalAut, setModalAut] = useState(false);               // convite das demais autoridades (link único)
@@ -444,6 +446,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
       )}
 
       {conviteSessao && <ConviteSessao sessao={sessao} url={urlIrm} onGerarLink={gerarLinkIrmaos} onFechar={() => setConviteSessao(false)} />}
+      {conviteVis && <ConviteVisitantes sessao={sessao} url={urlVis} onFechar={() => setConviteVis(false)} />}
       {conviteAut && <ConviteAutoridades sessao={sessao} url={urlAut} onFechar={() => setConviteAut(false)} />}
       {conviteGlemt && <ConviteGlemt sessao={sessao} url={urlVis} onFechar={() => setConviteGlemt(false)} />}
 
@@ -460,6 +463,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
                   <div style={{ fontSize: '0.78em', wordBreak: 'break-all', padding: '0.45em 0.7em', background: 'var(--color-surface-2)', borderRadius: '0.6em', border: '1px solid var(--color-border)' }}>{urlVis}</div>
                   {linkVis?.expira_em && <div style={{ fontSize: '0.74em', color: 'var(--color-text-muted)', margin: '0.3em 0 0.6em' }}>Válido até {new Date(linkVis.expira_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>}
                   <div style={{ display: 'flex', gap: '0.4em', flexWrap: 'wrap' }}>
+                    <button type="button" onClick={() => setConviteVis(true)} style={btn('#c9a84c', { color: '#0f1e3d', padding: '0.5em 0.9em', minHeight: '2.4em', fontSize: '0.9em' })}>🖼️ Imagem do convite</button>
                     <button type="button" onClick={() => compartilhar(urlVis, 'link de visitantes')} style={btn('var(--color-accent)', { padding: '0.5em 0.9em', minHeight: '2.4em', fontSize: '0.9em' })}>📤 Compartilhar</button>
                     <button type="button" onClick={() => copiar(urlVis)} style={suave()}>📋 Copiar link</button>
                     {qrImg.vis && <button type="button" onClick={() => baixarQr(qrImg.vis, `qr-visitantes-${String(sessao?.data_sessao || '').substring(0, 10)}.png`)} style={suave()}>🖼️ Salvar imagem</button>}
