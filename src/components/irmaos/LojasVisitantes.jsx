@@ -424,8 +424,6 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes, mo
                     <div style={{ fontSize: '0.72rem', color: (i.cim && i.grau) ? 'var(--color-text-muted)' : '#f59e0b' }}>{(i.cim && i.grau) ? `CIM ${i.cim} • ${i.grau}` : '⚠️ CIM/Grau pendente'}</div>
                     {maisIrm === i.id && (
           <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.35rem', flexWrap: 'wrap' }}>
-            <button type="button" onClick={() => { setMaisIrm(null); abrirTransferir(i); }}
-              style={{ height: '1.7rem', minHeight: 0, lineHeight: 1, padding: '0 0.7rem', fontSize: '0.74rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-accent)', background: 'transparent', color: 'var(--color-accent)', cursor: 'pointer' }}>🔀 Transferir</button>
             <button type="button" onClick={() => { setMaisIrm(null); alternarAtivoIrmao(i); }}
               style={{ height: '1.7rem', minHeight: 0, lineHeight: 1, padding: '0 0.7rem', fontSize: '0.74rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-muted)', cursor: 'pointer' }}>{i.ativo ? '🚫 Desativar' : '↩️ Reativar'}</button>
             <button type="button" onClick={() => { setMaisIrm(null); excluirIrmao(i); }}
@@ -436,6 +434,8 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes, mo
                   {mobile ? (<>
                     <button type="button" onClick={() => editarIrmao(i)} title="Editar"
                       style={{ flex: '0 0 auto', width: 'auto', height: '1.7rem', minHeight: 0, lineHeight: 1, padding: '0 0.55rem', fontSize: '0.8rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-accent)', background: 'transparent', color: 'var(--color-accent)', cursor: 'pointer' }}>✏️</button>
+                    <button type="button" onClick={() => abrirTransferir(i)} title="Transferir para outra Loja"
+                      style={{ flex: '0 0 auto', width: 'auto', height: '1.7rem', minHeight: 0, lineHeight: 1, padding: '0 0.55rem', fontSize: '0.8rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-accent)', cursor: 'pointer' }}>🔀</button>
                     <button type="button" onClick={() => setMaisIrm(maisIrm === i.id ? null : i.id)} title="Mais"
                       style={{ flex: '0 0 auto', width: 'auto', height: '1.7rem', minHeight: 0, lineHeight: 1, padding: '0 0.55rem', fontSize: '0.8rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', background: maisIrm === i.id ? 'var(--color-surface-2)' : 'transparent', color: 'var(--color-text-muted)', cursor: 'pointer' }}>⋯</button>
                   </>) : (<>
