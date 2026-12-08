@@ -30,7 +30,15 @@ self.addEventListener('notificationclick', (event) => {
   const url = (event.notification.data && event.notification.data.url) || '/';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((lista) => {
-      for (const c of lista) { if ('focus' in c) return c.focus(); }
+      // app já aberto: traz para a frente e manda abrir a tela do aviso (ex.: ?tela=comunicados)
+      const tela = (url.match(/[?&]tela=([^&]+)/) || [])[1];
+      for (const c of lista) {
+        if ('focus' in c) {
+          if (tela) c.postMessage({ tipo: 'abrir', tela });
+          return c.focus();
+        }
+      }
+      // app fechado: abre direto na tela do aviso
       return self.clients.openWindow(url);
     })
   );
