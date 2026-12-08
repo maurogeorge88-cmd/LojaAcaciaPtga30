@@ -150,9 +150,9 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes, mo
   };
 
   // ── Transferir irmão de uma Loja para outra ──
-  const [transf, setTransf] = useState(null); // { irmao, destino, cargo, busca }
+  const [transf, setTransf] = useState(null); // { irmao, destino, cargo, busca, pot }
   const [transferindo, setTransferindo] = useState(false);
-  const abrirTransferir = (i) => setTransf({ irmao: i, destino: '', cargo: 'Irmão', busca: '' });
+  const abrirTransferir = (i) => setTransf({ irmao: i, destino: '', cargo: 'Irmão', busca: '', pot: 'todas' });
   const confirmarTransferencia = async () => {
     const { irmao, destino, cargo } = transf;
     if (!destino) { showError?.('Escolha a Loja de destino.'); return; }
@@ -466,9 +466,26 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes, mo
               De: {nomeCompletoLoja(lojas.find(x => String(x.id) === String(transf.irmao.loja_id)))}
             </p>
             <label style={lab}>Loja de destino</label>
+            {(() => {
+              const base = lojas.filter(x => !x.eh_potencia && x.ativa && String(x.id) !== String(transf.irmao.loja_id));
+              return (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: '0.5rem' }}>
+                  {['todas', ...POTENCIAS].map(p => {
+                    const ativo = transf.pot === p;
+                    const n = p === 'todas' ? base.length : base.filter(x => x.potencia === p).length;
+                    const cor = POT_COR[p] || '#14284f';
+                    return <button key={p} type="button" onClick={() => setTransf({ ...transf, pot: p })}
+                      style={{ padding: '0.35rem 0.8rem', minHeight: mobile ? 36 : 30, borderRadius: 999, fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', border: '1px solid ' + (ativo ? cor : 'var(--color-border)'), background: ativo ? cor : 'var(--color-surface-2)', color: ativo ? '#fff' : 'var(--color-text)' }}>
+                      {p === 'todas' ? `Todas (${n})` : `${p} (${n})`}
+                    </button>;
+                  })}
+                </div>
+              );
+            })()}
             <input style={{ ...inp, marginBottom: '0.4rem' }} placeholder="🔍 Buscar Loja ou oriente" value={transf.busca} onChange={e => setTransf({ ...transf, busca: e.target.value })} />
             <div style={{ overflowY: 'auto', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', maxHeight: mobile ? '34dvh' : '260px', marginBottom: '0.7rem' }}>
               {lojas.filter(x => !x.eh_potencia && x.ativa && String(x.id) !== String(transf.irmao.loja_id)
+                && (transf.pot === 'todas' || x.potencia === transf.pot)
                 && (!transf.busca.trim() || `${x.nome} ${x.oriente} ${x.potencia || ''}`.toLowerCase().includes(transf.busca.trim().toLowerCase()))).map((x, idx) => {
                 const sel = String(transf.destino) === String(x.id);
                 return (
