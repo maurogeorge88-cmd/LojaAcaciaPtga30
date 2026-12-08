@@ -5,6 +5,7 @@ import QRCode from 'qrcode';
 import { supabase } from '../../supabaseClient';
 import { calcularElegiveis } from '../../utils/elegiveisSessao';
 import ConviteGlemt from '../ConviteGlemt';
+import ConviteAutoridades from '../ConviteAutoridades';
 import ConviteSessao from '../ConviteSessao';
 
 const TXT = 'var(--color-text)';
@@ -116,6 +117,7 @@ export function LinksSessao({ sessaoId, onFechar }) {
   const [det, setDet] = useState(null); // irmaos | qr | visitantes | glemt
   const [qrImg, setQrImg] = useState({ pres: '', vis: '', irm: '' });
   const [conviteGlemt, setConviteGlemt] = useState(false);
+  const [conviteAut, setConviteAut] = useState(false);
   const [conviteSessao, setConviteSessao] = useState(false);
   const { sessao, elegiveis, linkIrm, linkPres, linkVis } = R;
 
@@ -233,7 +235,8 @@ export function LinksSessao({ sessaoId, onFechar }) {
               <div style={{ ...st.mut, margin: '2px 0 8px' }}>Link único: cada autoridade escolhe o próprio cargo e ele some da lista.</div>
               {urlAut && <div style={{ fontSize: '0.72rem', wordBreak: 'break-all', textAlign: 'center', padding: '0.4rem 0.6rem', background: 'var(--color-bg)', border: `1px solid ${BRD}`, borderRadius: 8, marginBottom: 8 }}>{urlAut}</div>}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, opacity: urlAut ? 1 : 0.5 }}>
-                <button style={st.btn} disabled={!urlAut} onClick={() => compartilhar(urlAut, 'Autoridades da GLEMT')}>📤 Compartilhar</button>
+                <button style={st.btn} disabled={!urlAut} onClick={() => setConviteAut(true)}>🖼️ Imagem do convite</button>
+                <button style={st.sec} disabled={!urlAut} onClick={() => compartilhar(urlAut, 'Autoridades da GLEMT')}>📤 Compartilhar link</button>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button style={st.sec} disabled={!urlAut} onClick={() => copiar(urlAut)}>📋 Copiar link</button>
                   <button style={st.sec} disabled={!urlAut} onClick={() => copiar(mensagemAut())}>💬 Copiar mensagem</button>
@@ -247,6 +250,7 @@ export function LinksSessao({ sessaoId, onFechar }) {
       {/* os convites têm z-index 80; este invólucro os coloca acima da folha (3000) */}
       <div style={{ position: 'relative', zIndex: 3200 }}>
         {conviteSessao && <ConviteSessao sessao={sessao} url={urlIrm} onGerarLink={gerarIrm} onFechar={() => setConviteSessao(false)} />}
+        {conviteAut && <ConviteAutoridades sessao={sessao} url={urlAut} onFechar={() => setConviteAut(false)} />}
         {conviteGlemt && <ConviteGlemt sessao={sessao} url={urlVis} onFechar={() => setConviteGlemt(false)} />}
       </div>
     </>
