@@ -72,8 +72,14 @@ export default function ModalComposicaoLoja({ sessao, onFechar }) {
     { sigla: 'M.I', nome: 'Mestres Instalados', val: graus.mestres_instalados || 0, cor: '#a78bfa' },
   ];
 
-  const gerarBlob = () =>
-    toBlob(cartaoRef.current, { pixelRatio: 2, cacheBust: true });
+  // Mesmo método do cartão de Festividades: captura de aquecimento e fundo sólido.
+  // O fundo sólido evita cantos transparentes (o WhatsApp trata PNG com transparência como "figurinha").
+  const gerarBlob = async () => {
+    const no = cartaoRef.current;
+    const opcoes = { pixelRatio: 2, backgroundColor: '#0f1e3d' };
+    await toBlob(no, opcoes).catch(() => {});
+    return toBlob(no, opcoes);
+  };
 
   const copiar = async () => {
     setProcessando(true);
@@ -156,12 +162,12 @@ export default function ModalComposicaoLoja({ sessao, onFechar }) {
         </div>
 
         {/* Área de pré-visualização */}
-        <div style={{ padding: '0.6rem', background: 'var(--color-surface-2)', display: 'flex', justifyContent: 'center', zoom: window.innerWidth < 640 ? 0.82 : 1 }}>
+        <div style={{ padding: compacto ? '0.6rem' : '1rem', background: 'var(--color-surface-2)', display: 'flex', justifyContent: 'center', alignItems: 'center', overflowX: 'auto' }}>
           {/* ====== CARTÃO (é isto que vira imagem) ====== */}
           <div
             ref={cartaoRef}
             style={{
-              width: '340px', boxSizing: 'border-box', padding: '20px 18px 16px', fontFamily: F,
+              width: '340px', flexShrink: 0, boxSizing: 'border-box', padding: '20px 18px 16px', fontFamily: F, textAlign: 'center',
               background: 'linear-gradient(160deg, #0f1e3d 0%, #162a52 55%, #1b2f5c 100%)',
               border: `1px solid ${OURO}`, borderRadius: '16px', color: '#fff',
             }}
