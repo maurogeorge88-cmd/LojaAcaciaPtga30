@@ -17,6 +17,11 @@ export const Dashboard = ({ irmaos, balaustres, cronograma = [], mobile = false 
   const [modalSituacao, setModalSituacao] = useState({ aberto: false, titulo: '', irmaos: [] });
   const [historicoCargos, setHistoricoCargos] = useState([]);
   const [filtroComCargo, setFiltroComCargo] = useState(false);
+  const [marcaLoja, setMarcaLoja] = useState({ logo: null, estandarte: null });
+  useEffect(() => {
+    supabase.from('dados_loja').select('*').limit(1).maybeSingle()
+      .then(({ data }) => { if (data) setMarcaLoja({ logo: data.logo_url || null, estandarte: data.estandarte_url || null }); });
+  }, []);
   const [direcaoLoja, setDirecaoLoja] = useState({ veneravel: null, vig1: null, vig2: null, ano: null });
   
   // Estados para visitas
@@ -558,6 +563,13 @@ export const Dashboard = ({ irmaos, balaustres, cronograma = [], mobile = false 
     };
   }, [irmaos]);
 
+  const marcaImgs = (alt) => ({
+    logo: marcaLoja.logo && <img src={marcaLoja.logo} alt="Logo" style={{height:alt, width:'auto', maxWidth:'100%', objectFit:'contain', flexShrink:0}} />,
+    estandarte: marcaLoja.estandarte && <img src={marcaLoja.estandarte} alt="Estandarte" style={{height:alt, width:'auto', maxWidth:'100%', objectFit:'contain', flexShrink:0}} />,
+  });
+  const marcaPC = marcaImgs('150px');
+  const marcaMobile = marcaImgs('96px');
+
   return (
     <div style={{padding:mobile?'0.25rem 0 1rem':'1.5rem 2rem',minHeight:mobile?'auto':'100vh',background:'var(--color-bg)',overflowX:'hidden'}}>
 
@@ -567,17 +579,19 @@ export const Dashboard = ({ irmaos, balaustres, cronograma = [], mobile = false 
           <span style={{position:'absolute', top:'-0.7rem', left:'50%', transform:'translateX(-50%)', background:'var(--color-bg)', padding:'0.1rem 1rem', fontSize:'0.78rem', fontWeight:'700', letterSpacing:'0.05em', color:'var(--color-text-muted)', whiteSpace:'nowrap'}}>
             Exercício - {direcaoLoja.ano}
           </span>
-          <div className="m-keep" style={{display:'grid', gridTemplateColumns:mobile?'1fr':'repeat(3,1fr)', gap:mobile?'0.6rem':'1rem', alignItems:'stretch'}}>
+          <div style={{display:'flex', alignItems:'center', gap:'1rem'}}>
+          {!mobile && marcaPC.logo}
+          <div className="m-keep" style={{display:'grid', gridTemplateColumns:mobile?'1fr':'repeat(3,1fr)', gap:mobile?'0.6rem':'0.75rem', alignItems:'stretch', flex:1, minWidth:0}}>
             {[
               { cargo: 'Venerável Mestre', irmao: direcaoLoja.veneravel, gradiente: 'linear-gradient(135deg, #c9a84c 0%, #a3792f 100%)' },
               { cargo: '1º Vigilante',     irmao: direcaoLoja.vig1,      gradiente: 'linear-gradient(135deg, var(--color-accent) 0%, #4338ca 100%)' },
               { cargo: '2º Vigilante',     irmao: direcaoLoja.vig2,      gradiente: 'linear-gradient(135deg, #0891b2 0%, #0e7490 100%)' },
             ].map(d => (
-              <div key={d.cargo} style={{background: d.gradiente, borderRadius:'var(--radius-xl)', padding:mobile?'0.6rem 0.9rem':'0.13rem 1.25rem', color:'#fff', display:'flex', alignItems:'center', gap:'0.9rem'}}>
+              <div key={d.cargo} style={{background: d.gradiente, borderRadius:'var(--radius-xl)', padding:mobile?'0.6rem 0.9rem':'0.13rem 0.9rem', color:'#fff', display:'flex', alignItems:'center', gap:mobile?'0.9rem':'0.7rem'}}>
                 {d.irmao?.foto_url ? (
-                  <img src={d.irmao.foto_url} alt={d.irmao.nome} style={{width:mobile?'76px':'130px', height:mobile?'76px':'130px', borderRadius:'50%', objectFit:'cover', border:'2px solid rgba(255,255,255,0.6)', flexShrink:0}} />
+                  <img src={d.irmao.foto_url} alt={d.irmao.nome} style={{width:mobile?'76px':'96px', height:mobile?'76px':'96px', borderRadius:'50%', objectFit:'cover', border:'2px solid rgba(255,255,255,0.6)', flexShrink:0}} />
                 ) : (
-                  <div style={{width:mobile?'76px':'130px', height:mobile?'76px':'130px', borderRadius:'50%', background:'rgba(255,255,255,0.18)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'2.2rem', flexShrink:0}}>
+                  <div style={{width:mobile?'76px':'96px', height:mobile?'76px':'96px', borderRadius:'50%', background:'rgba(255,255,255,0.18)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'2.2rem', flexShrink:0}}>
                     {d.irmao ? '👤' : '❔'}
                   </div>
                 )}
@@ -593,6 +607,16 @@ export const Dashboard = ({ irmaos, balaustres, cronograma = [], mobile = false 
               </div>
             ))}
           </div>
+          {!mobile && marcaPC.estandarte}
+          </div>
+        </div>
+      )}
+
+      {/* Mobile: logo à esquerda e estandarte à direita, acima dos quadros dos graus */}
+      {mobile && (marcaLoja.logo || marcaLoja.estandarte) && (
+        <div style={{display:'flex', alignItems:'center', justifyContent:'space-around', gap:'1rem', marginBottom:'1rem', padding:'0.2rem 0.5rem'}}>
+          {marcaMobile.logo || <span />}
+          {marcaMobile.estandarte || <span />}
         </div>
       )}
 
