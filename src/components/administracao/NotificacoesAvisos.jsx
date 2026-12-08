@@ -73,7 +73,9 @@ export default function NotificacoesAvisos({ usuarios = [], showSuccess = () => 
     const sit = (cfg.situacoes || []).map(norm)
     if (sit.length) irmaos.filter((i) => sit.includes(norm(i.situacao))).forEach((i) => add(i.email, i.nome, cap(norm(i.situacao))))
     if (cfg.solicitante && solicitanteEmail) add(solicitanteEmail, solicitanteEmail, 'Quem lançou')
-    return [...mapa.values()].sort((a, b) => a.nome.localeCompare(b.nome))
+    // só irmãos regulares (ativos) e licenciados recebem
+    const ok = new Set(irmaos.filter((i) => ['regular', 'licenciado'].includes(norm(i.situacao)) && i.email).map((i) => String(i.email).toLowerCase()))
+    return [...mapa.values()].filter((p) => ok.has(p.email)).sort((a, b) => a.nome.localeCompare(b.nome))
   }, [usuarios, irmaos, resumo])
 
   const porPessoa = useMemo(() => {
