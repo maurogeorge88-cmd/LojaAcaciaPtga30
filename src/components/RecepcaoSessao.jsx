@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { supabase } from '../supabaseClient';
 import { calcularElegiveis } from '../utils/elegiveisSessao';
 import ConviteGlemt from './ConviteGlemt';
+import ConviteAutoridades from './ConviteAutoridades';
 import ConviteSessao from './ConviteSessao';
 
 // ════════════════════════════════════════════════════════════════════════
@@ -54,6 +55,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
   const [podeGerir, setPodeGerir] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [conviteGlemt, setConviteGlemt] = useState(false);
+  const [conviteAut, setConviteAut] = useState(false);
   const [conviteSessao, setConviteSessao] = useState(false);   // convite da sessão para os irmãos (imagem + texto)
   const [modalAut, setModalAut] = useState(false);               // convite das demais autoridades (link único)
   const [janela, setJanela] = useState(janelaInicial);                 // 'qr' | 'visitantes' | 'distancia'
@@ -442,6 +444,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
       )}
 
       {conviteSessao && <ConviteSessao sessao={sessao} url={urlIrm} onGerarLink={gerarLinkIrmaos} onFechar={() => setConviteSessao(false)} />}
+      {conviteAut && <ConviteAutoridades sessao={sessao} url={urlAut} onFechar={() => setConviteAut(false)} />}
       {conviteGlemt && <ConviteGlemt sessao={sessao} url={urlVis} onFechar={() => setConviteGlemt(false)} />}
 
       {/* ── Janela: visitantes ── */}
@@ -550,6 +553,7 @@ export default function RecepcaoSessao({ sessaoId, onVoltar, janelaInicial = nul
             <button type="button" onClick={() => compartilhar(urlAut, 'Autoridades da GLEMT')} style={btn('var(--color-accent)')}>📤 Compartilhar</button>
             <button type="button" onClick={() => copiar(urlAut)} style={suave()}>📋 Copiar link</button>
             <button type="button" onClick={() => copiar(mensagemAut())} style={suave()}>💬 Copiar mensagem</button>
+            <button type="button" onClick={() => setConviteAut(true)} style={btn('#c9a84c', { color: '#0f1e3d' })}>🖼️ Imagem do convite</button>
           </div>
         </Janela>
       )}
