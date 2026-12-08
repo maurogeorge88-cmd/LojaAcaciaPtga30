@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toBlob } from 'html-to-image';
 import { supabase } from '../supabaseClient';
+import { dadosConvite } from '../utils/convitesSessao';
 
 /**
  * Convite da sessão para as demais autoridades da GLEMT (imagem + texto com o link único).
@@ -48,13 +49,14 @@ export default function ConviteAutoridades({ sessao, url, onFechar }) {
   const dataLonga = valida ? dt.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' }) : '';
   const hora = sessao?.horario ? String(sessao.horario).substring(0, 5).replace(':', 'h') : '';
   const grauNome = sessao?.graus_sessao?.nome || '';
+  const { nomeEsp, titulo, grauLinha } = dadosConvite(sessao);
   const grauTxt = grauNome ? (/^sess/i.test(grauNome) ? grauNome : `Sessão de ${grauNome}`) : 'Sessão';
   const classNome = (Array.isArray(sessao?.classificacoes_sessao) ? sessao.classificacoes_sessao[0] : sessao?.classificacoes_sessao)?.nome || '';
   const classTxt = classNome.replace(/^sess[aã]o\s+/i, '');
   const obs = String(sessao?.observacoes || '').trim();
 
   const dataTxt = valida ? dt.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }) : '';
-  const mensagem = () => `Prezadas Autoridades da GLEMT,\n\nTemos a honra de convidá-las para abrilhantar a sessão em nossa Oficina, ${NOME_LOJA}${dataTxt ? `, em ${dataTxt}` : ''}${hora ? `, às ${hora}` : ''}.\n\nEscolha o seu cargo e confirme sua visita: ${url}\n\nTríplice e Fraternal Abraço de seus Irmãos!`;
+  const mensagem = () => `Prezadas Autoridades da GLEMT,\n\n${titulo}${grauLinha ? ` — ${grauLinha}` : ''}\n\nTemos a honra de convidá-las para abrilhantar a sessão em nossa Oficina, ${NOME_LOJA}${dataTxt ? `, em ${dataTxt}` : ''}${hora ? `, às ${hora}` : ''}.\n\nEscolha o seu cargo e confirme sua visita: ${url}\n\nTríplice e Fraternal Abraço de seus Irmãos!`;
 
   const gerarBlob = async () => {
     const no = cartaoRef.current;
@@ -125,9 +127,10 @@ export default function ConviteAutoridades({ sessao, url, onFechar }) {
             <div style={{ fontSize: '10.5px', fontWeight: 700, letterSpacing: '1.2px', color: OURO, textTransform: 'uppercase' }}>{NOME_LOJA}</div>
             <div style={{ width: '40px', height: '2px', background: OURO, margin: '8px auto 12px', opacity: 0.7 }} />
             <div style={{ fontSize: '11px', letterSpacing: '2px', color: OURO, fontWeight: 600 }}>CONVITE</div>
-            <div style={{ fontSize: '21px', fontWeight: 800, marginTop: '10px', lineHeight: 1.2 }}>{grauTxt}</div>
+            <div style={{ fontSize: '21px', fontWeight: 800, marginTop: '10px', lineHeight: 1.2, textTransform: 'uppercase' }}>{titulo}</div>
+            {grauLinha && <div style={{ fontSize: '13px', color: OURO, marginTop: '4px', fontWeight: 600 }}>{grauLinha}</div>}
             <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.8)', marginTop: '4px' }}>Autoridades da GLEMT</div>
-            {classTxt && <div style={{ fontSize: '13px', color: OURO, marginTop: '3px', fontWeight: 600 }}>Sessão {classTxt}</div>}
+            {classTxt && !nomeEsp && <div style={{ fontSize: '13px', color: OURO, marginTop: '3px', fontWeight: 600 }}>Sessão {classTxt}</div>}
 
             <div style={{ fontSize: '13px', lineHeight: 1.5, margin: '14px 4px 10px', color: 'rgba(255,255,255,0.9)' }}>Temos a honra de convidar as Autoridades da GLEMT para abrilhantar a nossa sessão. Sua presença será uma honra para nós!</div>
 
