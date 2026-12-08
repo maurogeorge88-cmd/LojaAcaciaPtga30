@@ -8,6 +8,7 @@ export default function DadosLoja({ showSuccess, showError }) {
   const [editando, setEditando] = useState(false);
   const [logoPreview, setLogoPreview] = useState(null);
   const [simboloPreview, setSimboloPreview] = useState(null);
+  const [estandartePreview, setEstandartePreview] = useState(null);
   
   const [dadosLoja, setDadosLoja] = useState({
     nome_loja: '',
@@ -25,6 +26,7 @@ export default function DadosLoja({ showSuccess, showError }) {
     vale: '',
     logo_url: '',
     simbolo_masonico_url: '',
+    estandarte_url: '',
     // Novos campos
     cnpj: '',
     nome_cartorio: 'ILMª. SRª. TABELIÃ DO CARTÓRIO DE NOTAS, PROTESTO DE TÍTULOS, REGISTRO CIVIL DAS PESSOAS NATURAIS E JURÍDICAS DE PARANATINGA - MT – 2º SERVIÇO NOTORIAL E REGISTRAL',
@@ -65,6 +67,7 @@ export default function DadosLoja({ showSuccess, showError }) {
         setDadosLoja(prev => ({ ...prev, ...data }));
         if (data.logo_url) setLogoPreview(data.logo_url);
         if (data.simbolo_masonico_url) setSimboloPreview(data.simbolo_masonico_url);
+        setEstandartePreview(data.estandarte_url || null);
       }
     } catch (error) {
       console.error('Erro ao carregar dados:', error);
@@ -100,6 +103,19 @@ export default function DadosLoja({ showSuccess, showError }) {
     reader.onloadend = () => {
       setSimboloPreview(reader.result);
       setDadosLoja(prev => ({ ...prev, simbolo_masonico_url: reader.result }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleEstandarteUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { showError('Selecione uma imagem válida'); return; }
+    if (file.size > 2 * 1024 * 1024) { showError('A imagem deve ter no máximo 2MB'); return; }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setEstandartePreview(reader.result);
+      setDadosLoja(prev => ({ ...prev, estandarte_url: reader.result }));
     };
     reader.readAsDataURL(file);
   };
@@ -230,7 +246,28 @@ export default function DadosLoja({ showSuccess, showError }) {
             </div>
           </div>
 
-          <div /> {/* espaço */}
+          {/* Estandarte */}
+          <div>
+            <label className="form-label">🚩 Estandarte da Loja</label>
+            <div className="flex items-center gap-4">
+              {estandartePreview && (
+                <div className="w-32 h-32 border-2 rounded-lg overflow-hidden flex items-center justify-center"
+                  style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface-2)' }}>
+                  <img src={estandartePreview} alt="Estandarte" className="max-w-full max-h-full object-contain" />
+                </div>
+              )}
+              {editando && (
+                <div>
+                  <input type="file" accept="image/*" onChange={handleEstandarteUpload} className="file-input" />
+                  <p className="form-hint">PNG com fundo transparente (máx. 2MB)</p>
+                  {estandartePreview && (
+                    <button type="button" onClick={() => { setEstandartePreview(null); setDadosLoja(prev => ({ ...prev, estandarte_url: '' })); }}
+                      style={{ marginTop: '0.4rem', fontSize: '0.78rem', background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: 0 }}>Remover estandarte</button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
 
           {secaoTitulo('🏛️', 'Identificação da Loja')}
 
