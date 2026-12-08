@@ -21,6 +21,7 @@ import SessoesMobile from './SessoesMobile';
 import ComodatosMobile from './ComodatosMobile';
 import VisitasOutrasLojasMobile from './VisitasOutrasLojasMobile';
 import Comunicados from '../Comunicados';
+import { supabase } from '../../supabaseClient';
 import AlertasMobile, { useAlertasMobile } from './AlertasMobile';
 import PushMobile from './PushMobile';
 import QuadroIrmaos from '../irmaos/QuadroIrmaos';
@@ -103,8 +104,25 @@ export default function AppMobile({
         if (rec.tela === 'comunicados' && Date.now() - (rec.t || 0) < 15 * 60 * 1000) { setViaPush(true); setTela('comunicados'); }
       } catch (e) { /* ignora */ }
     };
+    // Plano B, sem depender do celular: ao abrir (ou voltar ao app), se chegou um comunicado para mim
+    // nos últimos 15 min e ainda não abri, vai direto para Comunicados → Recebidos.
+    const conferirNovos = async () => {
+      try {
+        const meu = String(userData?.email || '').toLowerCase();
+        if (!meu) return;
+        const visto = localStorage.getItem('comunicados_aberto') || '';
+        const desde = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+        const { data, error } = await supabase.from('comunicados').select('enviar_em').contains('destinatarios', [meu])
+          .eq('cancelado', false).lte('enviar_em', new Date().toISOString()).gte('enviar_em', desde).order('enviar_em', { ascending: false }).limit(1);
+        if (error || !data?.length) return;
+        if (visto && data[0].enviar_em <= visto) return;
+        localStorage.setItem('comunicados_aberto', new Date().toISOString());
+        setViaPush(true); setTela('comunicados');
+      } catch (e) { /* ignora */ }
+    };
     lerRecado();
-    const aoVoltar = () => { if (document.visibilityState === 'visible') lerRecado(); };
+    conferirNovos();
+    const aoVoltar = () => { if (document.visibilityState === 'visible') { lerRecado(); conferirNovos(); } };
     document.addEventListener('visibilitychange', aoVoltar);
     window.addEventListener('focus', lerRecado);
     return () => {
