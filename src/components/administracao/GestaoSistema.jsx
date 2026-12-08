@@ -9,6 +9,7 @@
 
 import React, { useState } from 'react';
 import Usuarios from './Usuarios';
+import NotificacoesAvisos from './NotificacoesAvisos';
 import ControleAcesso from './ControleAcesso';
 
 export default function GestaoSistema({ usuarios, userData, onUpdate, showSuccess, showError, abaInicial = 'usuarios' }) {
@@ -93,6 +94,38 @@ export default function GestaoSistema({ usuarios, userData, onUpdate, showSucces
             <span className="text-xl">🔐</span>
             <span>Controle de Acesso</span>
           </button>
+          <button
+            onClick={() => setAbaSelecionada('avisos')}
+            style={{
+              flex: 1,
+              padding: '1rem 1.5rem',
+              fontWeight: '600',
+              transition: 'all 0.2s ease',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.5rem',
+              background: abaSelecionada === 'avisos' ? 'var(--color-accent)' : 'transparent',
+              color: abaSelecionada === 'avisos' ? 'white' : 'var(--color-text)',
+              borderBottom: abaSelecionada === 'avisos' ? '4px solid var(--color-accent-hover)' : 'none',
+              border: 'none',
+              cursor: 'pointer',
+              borderTopRightRadius: 'var(--radius-xl)'
+            }}
+            onMouseEnter={(e) => {
+              if (abaSelecionada !== 'avisos') {
+                e.target.style.background = 'var(--color-surface-2)';
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (abaSelecionada !== 'avisos') {
+                e.target.style.background = 'transparent';
+              }
+            }}
+          >
+            <span className="text-xl">🔔</span>
+            <span>Avisos</span>
+          </button>
         </div>
       </div>
 
@@ -107,6 +140,10 @@ export default function GestaoSistema({ usuarios, userData, onUpdate, showSucces
             showError={showError}
             embedded={true}
           />
+        )}
+
+        {abaSelecionada === 'avisos' && (
+          <NotificacoesAvisos usuarios={usuarios} showSuccess={showSuccess} showError={showError} />
         )}
 
         {abaSelecionada === 'logs' && (
