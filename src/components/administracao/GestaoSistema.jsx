@@ -176,7 +176,7 @@ export default function GestaoSistema({ usuarios, userData, onUpdate, showSucces
         )}
 
         {abaSelecionada === 'comunicados' && (
-          <Comunicados showSuccess={showSuccess} showError={showError} />
+          <Comunicados showSuccess={showSuccess} showError={showError} podeEnviar />
         )}
 
         {abaSelecionada === 'avisos' && (
