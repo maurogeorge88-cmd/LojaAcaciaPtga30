@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { toBlob } from 'html-to-image';
 import { supabase } from '../supabaseClient';
+import { dadosConvite } from '../utils/convitesSessao';
 
 /**
  * Convite da sessão da Loja para enviar aos irmãos (imagem + texto com o link de presença).
@@ -47,6 +48,7 @@ export default function ConviteSessao({ sessao, url, onGerarLink, onFechar }) {
   const dataLonga = valida ? dt.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' }) : '';
   const hora = sessao?.horario ? String(sessao.horario).substring(0, 5).replace(':', 'h') : '';
   const grauNome = sessao?.graus_sessao?.nome || '';
+  const { nomeEsp, titulo, grauLinha } = dadosConvite(sessao);
   const grauTxt = grauNome ? (/^sess/i.test(grauNome) ? grauNome : `Sessão de ${grauNome}`) : 'Sessão';
   const classNome = (Array.isArray(sessao?.classificacoes_sessao) ? sessao.classificacoes_sessao[0] : sessao?.classificacoes_sessao)?.nome || '';
   const classTxt = classNome.replace(/^sess[aã]o\s+/i, '');
@@ -56,7 +58,7 @@ export default function ConviteSessao({ sessao, url, onGerarLink, onFechar }) {
   const quando = valida ? `${ehHoje ? 'hoje,' : 'em'} ${diaSemana}, ${dataNum}` : '';
   const mensagem = () => [
     'Prezados Irmãos,',
-    `Convocamos para a ${grauTxt}${classTxt ? ` (${classTxt})` : ''} da nossa Oficina${quando ? `, ${quando}` : ''}${hora ? `, às ${hora}` : ''}.`,
+    `Convocamos para a ${nomeEsp ? `${nomeEsp}${grauLinha ? ` (${grauLinha})` : ''}` : `${grauTxt}${classTxt ? ` (${classTxt})` : ''}`} da nossa Oficina${quando ? `, ${quando}` : ''}${hora ? `, às ${hora}` : ''}.`,
     obs,
     url ? `Link Presença: ${url}` : '',
     'Tríplice e Fraternal Abraço!',
@@ -126,8 +128,9 @@ export default function ConviteSessao({ sessao, url, onGerarLink, onFechar }) {
             <div style={{ fontSize: '10.5px', fontWeight: 700, letterSpacing: '1.2px', color: OURO, textTransform: 'uppercase' }}>{NOME_LOJA}</div>
             <div style={{ width: '40px', height: '2px', background: OURO, margin: '8px auto 12px', opacity: 0.7 }} />
             <div style={{ fontSize: '11px', letterSpacing: '2px', color: OURO, fontWeight: 600 }}>CONVOCAÇÃO</div>
-            <div style={{ fontSize: '21px', fontWeight: 800, marginTop: '10px', lineHeight: 1.2 }}>{grauTxt}</div>
-            {classTxt && <div style={{ fontSize: '13px', color: OURO, marginTop: '3px', fontWeight: 600 }}>Sessão {classTxt}</div>}
+            <div style={{ fontSize: '21px', fontWeight: 800, marginTop: '10px', lineHeight: 1.2, textTransform: 'uppercase' }}>{titulo}</div>
+            {grauLinha && <div style={{ fontSize: '13px', color: OURO, marginTop: '4px', fontWeight: 600 }}>{grauLinha}</div>}
+            {classTxt && !nomeEsp && <div style={{ fontSize: '13px', color: OURO, marginTop: '3px', fontWeight: 600 }}>Sessão {classTxt}</div>}
 
             <div style={{ fontSize: '13px', lineHeight: 1.5, margin: '14px 4px 10px', color: 'rgba(255,255,255,0.9)' }}>Convidamos os Irmãos para a nossa sessão. Sua presença é muito importante!</div>
 
