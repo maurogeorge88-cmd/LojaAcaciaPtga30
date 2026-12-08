@@ -129,7 +129,7 @@ export default function ConviteVisitantes({ sessao, url, onFechar }) {
             <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.8)', marginTop: '4px' }}>Irmãos visitantes</div>
             {classTxt && <div style={{ fontSize: '13px', color: OURO, marginTop: '3px', fontWeight: 600 }}>Sessão {classTxt}</div>}
 
-            <div style={{ fontSize: '13px', lineHeight: 1.5, margin: '14px 4px 10px', color: 'rgba(255,255,255,0.9)' }}>Temos a honra de convidar os Irmãos desta Oficina para abrilhantar a nossa sessão. Sua presença será uma alegria para nós!</div>
+            <div style={{ fontSize: '13px', lineHeight: 1.5, margin: '14px 4px 10px', color: 'rgba(255,255,255,0.9)' }}>Temos a honra de convidar os Irmãos dessa Oficina para abrilhantar a nossa sessão. Sua presença será uma alegria para nós!</div>
 
             <div style={{ background: 'rgba(201,168,76,0.14)', border: '1px solid rgba(201,168,76,0.5)', borderRadius: '10px', padding: '9px 10px', fontSize: '13px', lineHeight: 1.5 }}>
               {valida && <div style={{ fontWeight: 700 }}>{cap(diaSemana)}, {dataLonga}</div>}
