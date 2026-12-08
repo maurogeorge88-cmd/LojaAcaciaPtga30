@@ -81,7 +81,16 @@ export default function AppMobile({
   corpoAdmin, usuarios, onUpdateUsuarios,
   showSuccess, showError, successMessage, errorMessage,
 }) {
-  const [tela, setTela] = useState(null);
+  // Aberto pelo toque numa notificação: ?tela=comunicados na URL (app fechado) ou mensagem do service worker (app aberto)
+  const telaDaUrl = (() => { try { return new URLSearchParams(window.location.search).get('tela'); } catch (e) { return null; } })();
+  const [tela, setTela] = useState(telaDaUrl === 'comunicados' ? 'comunicados' : null);
+  const [viaPush, setViaPush] = useState(telaDaUrl === 'comunicados');
+  useEffect(() => {
+    try { if (telaDaUrl) window.history.replaceState(null, '', window.location.pathname); } catch (e) { /* ignora */ }
+    const aoMensagem = (ev) => { if (ev?.data?.tipo === 'abrir' && ev.data.tela === 'comunicados') { setViaPush(true); setTela('comunicados'); } };
+    try { navigator.serviceWorker?.addEventListener('message', aoMensagem); } catch (e) { /* ignora */ }
+    return () => { try { navigator.serviceWorker?.removeEventListener('message', aoMensagem); } catch (e) { /* ignora */ } };
+  }, []);
   const [irmaoAberto, setIrmaoAberto] = useState(null); // ficha completa aberta a partir da lista de irmãos
   const somenteLeitura = { ...(permissoes || {}), canEdit: false, pode_editar_irmaos: false, pode_editar_projetos: false, pode_editar_comissoes: false, pode_gerenciar_usuarios: false };
 
@@ -147,7 +156,7 @@ export default function AppMobile({
       case 'visitas':
         return <VisitasOutrasLojasMobile userData={userData} irmaoLogadoId={irmaoLogadoId} podeConfirmar={!!podeConfirmarVisitas} showSuccess={showSuccess} showError={showError} />;
       case 'comunicados':
-        return <Comunicados showSuccess={showSuccess} showError={showError} mobile />;
+        return <Comunicados key={viaPush ? 'push' : 'menu'} showSuccess={showSuccess} showError={showError} mobile podeEnviar={!!podeConfirmarVisitas} abaInicial={viaPush ? 'recebidos' : undefined} />;
       case 'comodatos':
         return <ComodatosMobile podeEditar={!!permissoes?.pode_editar_comodatos} showSuccess={showSuccess} showError={showError} />;
       case 'administracao':
@@ -162,8 +171,7 @@ export default function AppMobile({
   };
 
   // Só aparecem as telas que o menu do PC também mostraria para este usuário
-  // Comunicados: Admin, Venerável e Secretário (mesma regra de confirmar visitas)
-  const liberada = (id) => (id === 'comunicados' ? !!podeConfirmarVisitas : (!telasPermitidas || telasPermitidas[id] !== false));
+  const liberada = (id) => !telasPermitidas || telasPermitidas[id] !== false;
   const telasVisiveis = TELAS.filter(t => liberada(t.id));
   const atual = TELAS.find(t => t.id === tela);
   const msg = successMessage || errorMessage;
