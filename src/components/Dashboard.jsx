@@ -573,6 +573,14 @@ export const Dashboard = ({ irmaos, balaustres, cronograma = [], mobile = false 
   return (
     <div style={{padding:mobile?'0.25rem 0 1rem':'1.5rem 2rem',minHeight:mobile?'auto':'100vh',background:'var(--color-bg)',overflowX:'hidden'}}>
 
+      {/* Mobile: logo à esquerda e estandarte à direita, no topo, acima das luzes da Loja */}
+      {mobile && (marcaLoja.logo || marcaLoja.estandarte) && (
+        <div style={{display:'flex', alignItems:'center', justifyContent:'space-around', gap:'1rem', marginBottom:'1rem', padding:'0.2rem 0.5rem'}}>
+          {marcaMobile.logo || <span />}
+          {marcaMobile.estandarte || <span />}
+        </div>
+      )}
+
       {/* Direção da Loja — Venerável Mestre, 1º e 2º Vigilante em destaque */}
       {(direcaoLoja.veneravel || direcaoLoja.vig1 || direcaoLoja.vig2) && (
         <div style={{position:'relative', border:'2px solid #f59e0b', borderRadius:'var(--radius-xl)', padding:mobile?'1.4rem 0.6rem 0.6rem':'1.75rem 1.25rem 1.25rem', marginBottom:mobile?'1rem':'1.5rem'}}>
@@ -609,14 +617,6 @@ export const Dashboard = ({ irmaos, balaustres, cronograma = [], mobile = false 
           </div>
           {!mobile && marcaPC.estandarte}
           </div>
-        </div>
-      )}
-
-      {/* Mobile: logo à esquerda e estandarte à direita, acima dos quadros dos graus */}
-      {mobile && (marcaLoja.logo || marcaLoja.estandarte) && (
-        <div style={{display:'flex', alignItems:'center', justifyContent:'space-around', gap:'1rem', marginBottom:'1rem', padding:'0.2rem 0.5rem'}}>
-          {marcaMobile.logo || <span />}
-          {marcaMobile.estandarte || <span />}
         </div>
       )}
 
