@@ -79,7 +79,7 @@ const CadastroSessao = ({ onSuccess }) => {
   const [existentesNaData, setExistentesNaData] = useState([]);
   const [confirmarDuplicada, setConfirmarDuplicada] = useState(false);
   const [excluindo, setExcluindo] = useState(null); // sessão aguardando confirmação de exclusão
-  const [form, setForm] = useState({ dataSessao: '', grauSessao: '', classificacaoId: '', horario: '20:00', observacoes: '' });
+  const [form, setForm] = useState({ dataSessao: '', grauSessao: '', classificacaoId: '', horario: '20:00', observacoes: '', nomeConvite: '' });
 
   const hoje = hojeLocal();
 
@@ -254,6 +254,7 @@ const CadastroSessao = ({ onSuccess }) => {
       classificacaoId: preenchido.classificacaoId || '',
       horario: preenchido.horario ?? '20:00',
       observacoes: preenchido.observacoes || '',
+      nomeConvite: preenchido.nomeConvite || '',
     });
     setEditando(null);
     setConfirmarDuplicada(false);
@@ -284,6 +285,7 @@ const CadastroSessao = ({ onSuccess }) => {
       classificacaoId: sessao.classificacao_id || '',
       horario: sessao.horario ? String(sessao.horario).substring(0, 5) : '',
       observacoes: sessao.observacoes || '',
+      nomeConvite: sessao.nome_convite || '',
     });
     setEditando(sessao.id);
     setConfirmarDuplicada(false);
@@ -312,6 +314,7 @@ const CadastroSessao = ({ onSuccess }) => {
         classificacao_id: form.classificacaoId || null,
         horario: form.horario || null,
         observacoes: form.observacoes || null,
+        nome_convite: (form.nomeConvite || '').trim() || null,
       };
       if (editando) {
         const { error } = await supabase.from('sessoes_presenca').update(payload).eq('id', editando);
@@ -695,6 +698,13 @@ const CadastroSessao = ({ onSuccess }) => {
               <div>
                 <label style={lbl}>Horário da sessão</label>
                 <input type="time" value={form.horario} onChange={e => setForm(f => ({ ...f, horario: e.target.value }))} style={{ ...inp, maxWidth: '10rem' }} />
+              </div>
+
+              {/* Nome especial (aparece no convite) */}
+              <div>
+                <label style={lbl}>Nome especial da sessão (opcional)</label>
+                <input type="text" placeholder="Ex.: Sessão Banquete Maçônico" value={form.nomeConvite} onChange={e => setForm(f => ({ ...f, nomeConvite: e.target.value }))} style={inp} />
+                <p style={{ margin: '0.3rem 0 0', fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>Aparece no convite no lugar do tipo da sessão; o grau vai logo abaixo. Deixe vazio para sessões comuns.</p>
               </div>
 
               {/* Observações */}
