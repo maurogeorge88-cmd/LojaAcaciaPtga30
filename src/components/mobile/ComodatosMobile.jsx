@@ -1,6 +1,7 @@
 // Comodatos — versão celular (Filantropia): painel, equipamentos e beneficiários (consulta),
 // empréstimos com cadastro em passos, devolução e termo em PDF.
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { supabase } from '../../supabaseClient';
 import { gerarTermoComodato } from '../../utils/gerarTermoComodatoPDF';
 
@@ -23,10 +24,11 @@ const BEN_VAZIO = { nome: '', cpf: '', rg: '', sexo: '', data_nascimento: '', te
 const css = {
   card: { background: 'var(--color-surface)', border: `1px solid ${BRD}`, borderRadius: 10, padding: '0.6rem 0.75rem', color: TXT },
   kpi: { background: 'var(--color-surface)', border: `1px solid ${BRD}`, borderRadius: 10, padding: '0.6rem 0.75rem' },
-  btnNavy: { background: ACC, color: '#fff', border: 'none', borderRadius: 8, height: '2.6rem', fontWeight: 700, fontSize: '0.9rem', width: '100%' },
-  btnCinza: { background: 'transparent', color: MUT, border: `1px solid ${BRD2}`, borderRadius: 8, height: '2.6rem', fontWeight: 600, fontSize: '0.9rem', width: '100%' },
-  btnGold: { background: 'var(--color-surface)', color: TXT, border: `1px solid ${BRD}`, borderRadius: 10, padding: '0.8rem', fontWeight: 700, fontSize: '0.95rem', width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
+  btnNavy: { background: ACC, color: '#fff', border: 'none', borderRadius: 8, height: '2.75rem', fontWeight: 700, fontSize: '0.9rem', width: '100%' },
+  btnCinza: { background: 'transparent', color: MUT, border: `1px solid ${BRD2}`, borderRadius: 8, height: '2.75rem', fontWeight: 600, fontSize: '0.9rem', width: '100%' },
+  btnGold: { background: 'var(--color-surface)', color: TXT, border: `1px solid ${BRD}`, borderRadius: 10, padding: '0.8rem', minHeight: '2.9rem', fontWeight: 700, fontSize: '0.95rem', width: '100%', boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
   input: { width: '100%', height: '2.5rem', padding: '0 0.7rem', borderRadius: 8, background: 'var(--color-bg)', color: TXT, border: `1px solid ${BRD2}`, fontSize: '0.9rem', boxSizing: 'border-box' },
+  btnPeq: { background: 'transparent', border: `1px solid ${BRD2}`, color: 'var(--color-accent)', borderRadius: 8, minHeight: '2.25rem', padding: '0 0.8rem', fontSize: '0.8rem', fontWeight: 700, whiteSpace: 'nowrap' },
   label: { fontSize: '0.68rem', fontWeight: 700, color: MUT, textTransform: 'uppercase', margin: '0 0 0.25rem', display: 'block' },
 };
 
@@ -36,19 +38,26 @@ const Chip = ({ on, children, onClick }) => (
 );
 const Campo = ({ label, children }) => <div style={{ marginBottom: 10 }}><span style={css.label}>{label}</span>{children}</div>;
 
-// Folha que sobe de baixo
+// Folha que sobe de baixo — renderizada no body (fora do shell, que força padding em position:fixed)
 function Folha({ titulo, onFechar, children, rodape, alta }) {
-  return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 3000, display: 'flex', alignItems: 'flex-end' }} onClick={onFechar}>
-      <div onClick={(e) => e.stopPropagation()} style={{ background: 'var(--color-surface)', color: TXT, width: '100%', maxHeight: alta ? '96vh' : '90vh', height: alta ? '96vh' : 'auto', borderRadius: '16px 16px 0 0', display: 'flex', flexDirection: 'column' }}>
-        <div style={{ padding: '0.8rem 1rem', borderBottom: `1px solid ${BRD}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h3 style={{ margin: 0, fontSize: '1rem', color: TXT }}>{titulo}</h3>
-          <button onClick={onFechar} aria-label="Fechar" style={{ background: 'none', border: 'none', fontSize: '1.5rem', color: MUT, lineHeight: 1 }}>×</button>
+  const n = rodape ? (Array.isArray(rodape.props?.children) ? rodape.props.children.filter(Boolean).length : 1) : 0;
+  const alt = alta ? '94dvh' : '88dvh';
+  return createPortal(
+    <div style={{ position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, background: 'rgba(0,0,0,0.6)', zIndex: 3000, display: 'flex', alignItems: 'flex-end', boxSizing: 'border-box' }} onClick={onFechar}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: 'var(--color-surface)', color: TXT, width: '100%', maxHeight: alt, height: alta ? alt : 'auto', borderRadius: '16px 16px 0 0', display: 'flex', flexDirection: 'column', boxSizing: 'border-box', overflow: 'hidden' }}>
+        <div style={{ padding: '0.7rem 1rem', borderBottom: `1px solid ${BRD}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0, gap: 8 }}>
+          <h3 style={{ margin: 0, fontSize: '1rem', color: TXT, minWidth: 0 }}>{titulo}</h3>
+          <button onClick={onFechar} aria-label="Fechar" style={{ background: 'none', border: 'none', fontSize: '1.6rem', color: MUT, lineHeight: 1, width: 40, height: 40, flexShrink: 0 }}>×</button>
         </div>
-        <div style={{ padding: '0.9rem 1rem', overflowY: 'auto', flex: 1 }}>{children}</div>
-        {rodape && <div style={{ padding: '0.7rem 1rem', borderTop: `1px solid ${BRD}`, display: 'flex', gap: 8 }}>{rodape}</div>}
+        <div style={{ padding: '0.9rem 1rem', overflowY: 'auto', WebkitOverflowScrolling: 'touch', flex: 1, minHeight: 0 }}>{children}</div>
+        {rodape && (
+          <div style={{ padding: '0.7rem 1rem', paddingBottom: 'calc(0.7rem + env(safe-area-inset-bottom, 0px))', borderTop: `1px solid ${BRD}`, display: 'grid', gridTemplateColumns: n === 2 ? '1fr 2fr' : '1fr', gap: 8, flexShrink: 0, background: 'var(--color-surface)' }}>
+            {rodape}
+          </div>
+        )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -91,7 +100,7 @@ export default function ComodatosMobile({ podeEditar = false, showSuccess = () =
 
   const Topo = ({ titulo }) => (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-      <button onClick={() => setView('painel')} style={{ background: 'var(--color-surface-2)', color: 'var(--color-text)', border: `1px solid ${BRD}`, borderRadius: 8, padding: '0.3rem 0.7rem', fontSize: '1rem' }}>‹</button>
+      <button onClick={() => setView('painel')} style={{ background: 'var(--color-surface-2)', color: 'var(--color-text)', border: `1px solid ${BRD}`, borderRadius: 8, minWidth: 40, height: 40, fontSize: '1.2rem' }}>‹</button>
       <b style={{ fontSize: '1.05rem', color: TXT }}>{titulo}</b>
     </div>
   );
@@ -112,9 +121,10 @@ export default function ComodatosMobile({ podeEditar = false, showSuccess = () =
         <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: TXT }}>{kp.ativos}</div><div style={{ fontSize: '0.75rem', color: MUT }}>Empréstimos ativos</div></div>
         <div style={css.kpi}><div style={{ fontSize: 24, fontWeight: 700, color: kp.venc ? '#ef4444' : '#10b981' }}>{kp.venc}</div><div style={{ fontSize: '0.75rem', color: MUT }}>Vencidos</div></div>
       </div>
-      <button style={css.btnGold} onClick={() => setView('equip')}><span>♿ Equipamentos</span><span>›</span></button>
+      {kp.venc > 0 && <button onClick={() => setView('emp')} style={{ background: 'rgba(239,68,68,0.14)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.35)', borderRadius: 10, minHeight: '2.75rem', padding: '0 0.8rem', fontWeight: 700, fontSize: '0.9rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span>{kp.venc} empréstimo(s) vencido(s)</span><span>Ver ›</span></button>}
+      <button style={css.btnGold} onClick={() => setView('equip')}><span>♿ Equipamentos ({kp.total})</span><span>›</span></button>
       <button style={css.btnGold} onClick={() => setView('benef')}><span>👥 Beneficiários ({kp.bens})</span><span>›</span></button>
-      <button style={css.btnGold} onClick={() => setView('emp')}><span>🤝 Empréstimos</span><span>›</span></button>
+      <button style={css.btnGold} onClick={() => setView('emp')}><span>🤝 Empréstimos ({kp.ativos} ativos)</span><span>›</span></button>
     </div>
   );
 }
@@ -279,7 +289,7 @@ function TelaEmp({ emps, bens, equips, irmaos, podeEditar, vencido, recarregar, 
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {podeEditar && <button style={css.btnNavy} onClick={() => setNovo(true)}>+ Novo empréstimo</button>}
       <input style={css.input} placeholder="Buscar beneficiário" value={busca} onChange={(e) => setBusca(e.target.value)} />
-      <div style={{ display: 'flex', gap: 6 }}>
+      <div style={{ display: 'flex', gap: 6, overflowX: 'auto' }}>
         {[['ativo', 'Ativos'], ['devolvido', 'Devolvidos'], ['todos', 'Todos']].map(([k, t]) => <Chip key={k} on={filtro === k} onClick={() => setFiltro(k)}>{t}</Chip>)}
       </div>
       <div style={{ fontSize: '0.75rem', color: MUT }}>{lista.length} empréstimo(s)</div>
@@ -292,13 +302,13 @@ function TelaEmp({ emps, bens, equips, irmaos, podeEditar, vencido, recarregar, 
           </div>
           <div style={{ fontSize: '0.75rem', color: MUT, margin: '2px 0 6px' }}>Desde {fmtData(e.data_emprestimo)}{e.data_devolucao_prevista ? ` · prevista ${fmtData(e.data_devolucao_prevista)}` : ''}</div>
           {(e.itens || []).map(i => (
-            <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '4px 0', borderTop: `1px solid ${BRD}` }}>
-              <span style={{ fontSize: 14 }}>{i.equipamentos?.numero_patrimonio} · {i.equipamentos?.tipos_equipamentos?.nome}</span>
+            <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '6px 0', borderTop: `1px solid ${BRD}` }}>
+              <span style={{ fontSize: 14, minWidth: 0, overflowWrap: 'anywhere' }}>{i.equipamentos?.numero_patrimonio} · {i.equipamentos?.tipos_equipamentos?.nome}</span>
               {i.status === 'emprestado'
-                ? (podeEditar ? <button onClick={() => setDevolver({ emp: e, item: i })} style={{ background: 'transparent', border: `1px solid ${BRD2}`, color: 'var(--color-accent)', borderRadius: 8, padding: '0.3rem 0.7rem', fontSize: '0.8rem', fontWeight: 700 }}>Devolver</button> : <Pill s="emprestado" />)
+                ? (podeEditar ? <button onClick={() => setDevolver({ emp: e, item: i })} style={css.btnPeq}>Devolver</button> : <Pill s="emprestado" />)
                 : <span style={{ fontSize: '0.75rem', color: MUT }}>devolvido {i.data_devolucao_real ? fmtData(i.data_devolucao_real) : ''}</span>}
             </div>))}
-          <button onClick={() => gerarTermoComodato(e, { showSuccess, showError })} style={{ marginTop: 6, background: 'transparent', border: `1px solid ${BRD2}`, borderRadius: 8, padding: '0.4rem 0.7rem', fontSize: '0.8rem', color: 'var(--color-accent)', fontWeight: 700 }}>📄 Termo de comodato</button>
+          <button onClick={() => gerarTermoComodato(e, { showSuccess, showError })} style={{ ...css.btnPeq, width: '100%', marginTop: 8 }}>📄 Termo de comodato (PDF)</button>
         </div>))}
       {devolver && (
         <Folha titulo="Confirmar devolução" onFechar={() => setDevolver(null)}
@@ -359,7 +369,7 @@ function NovoEmprestimo({ bens, equips, irmaos, showSuccess, showError, onFechar
     <>
       <Folha titulo={`Novo empréstimo · passo ${passo} de 3`} onFechar={onFechar} alta
         rodape={<>
-          {passo > 1 && <button style={{ ...css.btnCinza, width: '40%' }} onClick={() => setPasso(passo - 1)}>Voltar</button>}
+          {passo > 1 && <button style={css.btnCinza} onClick={() => setPasso(passo - 1)}>Voltar</button>}
           {passo < 3
             ? <button style={css.btnNavy} onClick={avancar}>Continuar{passo === 2 && selEq.length ? ` (${selEq.length})` : ''}</button>
             : <button style={css.btnNavy} disabled={salvando} onClick={registrar}>{salvando ? 'Salvando…' : 'Registrar empréstimo'}</button>}
