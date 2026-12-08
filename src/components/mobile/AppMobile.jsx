@@ -6,6 +6,8 @@
  */
 import { useState, useEffect } from 'react';
 import MinhasFinancas from '../MinhasFinancas';
+import AdministracaoMobile from './AdministracaoMobile';
+import GerenciarAcessoMobile from './GerenciarAcessoMobile';
 import FinancasMobile from './FinancasMobile';
 import MinhaPresenca from '../MinhaPresenca';
 import MeuCadastroWrapper from '../MeuCadastroWrapper';
@@ -66,12 +68,15 @@ const TELAS = [
   { id: 'sessoes',       icone: '📝', titulo: 'Sessões e presença' },
   { id: 'visitas',       icone: '🧳', titulo: 'Visitas a outras Lojas' },
   { id: 'comodatos',     icone: '♿', titulo: 'Comodatos' },
+  { id: 'administracao', icone: '👔', titulo: 'Administração' },
+  { id: 'gerenciar-acesso', icone: '🔐', titulo: 'Gerenciar Acesso' },
 ];
 
 export default function AppMobile({
   userData, irmaoLogadoId, permissoes, permissoesCronograma, telasPermitidas,
   irmaos, comissoes, onUpdateIrmaos, onUpdateComissoes, podeConfirmarVisitas,
   balaustresNode, painelNode, onAbrirTela, onSair,
+  corpoAdmin, usuarios, onUpdateUsuarios,
   showSuccess, showError, successMessage, errorMessage,
 }) {
   const [tela, setTela] = useState(null);
@@ -141,6 +146,10 @@ export default function AppMobile({
         return <VisitasOutrasLojasMobile userData={userData} irmaoLogadoId={irmaoLogadoId} podeConfirmar={!!podeConfirmarVisitas} showSuccess={showSuccess} showError={showError} />;
       case 'comodatos':
         return <ComodatosMobile podeEditar={!!permissoes?.pode_editar_comodatos} showSuccess={showSuccess} showError={showError} />;
+      case 'administracao':
+        return <AdministracaoMobile corpoAdmin={corpoAdmin || []} irmaos={irmaos || []} showError={showError} />;
+      case 'gerenciar-acesso':
+        return <GerenciarAcessoMobile usuarios={usuarios || []} onUpdate={onUpdateUsuarios} showSuccess={showSuccess} showError={showError} />;
       case 'painel':
         return painelNode;
       default:
