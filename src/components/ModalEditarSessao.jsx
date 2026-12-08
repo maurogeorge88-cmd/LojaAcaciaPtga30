@@ -13,7 +13,8 @@ export default function ModalEditarSessao({ sessaoId, onFechar, onSalvo }) {
     grau_sessao_id: '',
     classificacao_id: '',
     horario: '',
-    observacoes: ''
+    observacoes: '',
+    nome_convite: ''
   });
 
   useEffect(() => {
@@ -40,7 +41,8 @@ export default function ModalEditarSessao({ sessaoId, onFechar, onSalvo }) {
         grau_sessao_id: sessao.grau_sessao_id,
         classificacao_id: sessao.classificacao_id || '',
         horario: sessao.horario ? String(sessao.horario).substring(0, 5) : '',
-        observacoes: sessao.observacoes || ''
+        observacoes: sessao.observacoes || '',
+        nome_convite: sessao.nome_convite || ''
       });
 
       // Buscar graus de sessão
@@ -104,7 +106,8 @@ export default function ModalEditarSessao({ sessaoId, onFechar, onSalvo }) {
           grau_sessao_id: parseInt(formData.grau_sessao_id),
           classificacao_id: formData.classificacao_id ? parseInt(formData.classificacao_id) : null,
           horario: formData.horario || null,
-          observacoes: formData.observacoes || null
+          observacoes: formData.observacoes || null,
+          nome_convite: (formData.nome_convite || '').trim() || null
         })
         .eq('id', sessaoId);
 
@@ -244,6 +247,22 @@ export default function ModalEditarSessao({ sessaoId, onFechar, onSalvo }) {
                     onChange={handleChange}
                     className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
+                </div>
+
+                {/* Nome especial (aparece no convite) */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Nome especial da sessão (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    name="nome_convite"
+                    value={formData.nome_convite}
+                    onChange={handleChange}
+                    placeholder="Ex.: Sessão Banquete Maçônico"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">Aparece no convite no lugar do tipo da sessão; o grau vai logo abaixo.</p>
                 </div>
 
                 {/* Observações */}
