@@ -170,8 +170,21 @@ export default function Comunicados({ showSuccess = () => {}, showError = () => 
           {f.grupo !== 'todos' && (
             <>
               {f.grupo === 'escolhidos' && <input style={{ ...campo, marginTop: 8 }} placeholder="Buscar irmão" value={busca} onChange={(e) => setBusca(e.target.value)} />}
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, maxHeight: 220, overflowY: 'auto' }}>
-                {visiveis.map((p) => <button key={p.email} type="button" onClick={() => marcar(p.email)} style={chip(selecionados.has(p.email), !selecionados.has(p.email))}>{primeiroNome(p.nome)}{p.aparelhos ? '' : ' ⚠'}</button>)}
+              <div style={{ marginTop: 8, border: `1px solid ${BRD}`, borderRadius: 10, padding: 6, maxHeight: 260, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                  {visiveis.map((p) => {
+                    const on = selecionados.has(p.email)
+                    return (
+                      <button key={p.email} type="button" onClick={() => marcar(p.email)} style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, textAlign: 'left', minHeight: '2.9rem', padding: '0.35rem 0.5rem', borderRadius: 9, cursor: 'pointer', color: 'inherit', border: `1px solid ${on ? OURO : BRD}`, background: on ? 'rgba(201,162,39,0.14)' : 'transparent' }}>
+                        <span style={{ width: 18, height: 18, borderRadius: 5, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800, color: '#fff', border: `2px solid ${on ? OURO : BRD}`, background: on ? OURO : 'transparent' }}>{on ? '✓' : ''}</span>
+                        <span style={{ minWidth: 0, flex: 1 }}>
+                          <span style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{primeiroNome(p.nome)}{p.aparelhos ? '' : ' ⚠'}</span>
+                          {p.cargo && <span style={{ display: 'block', fontSize: '0.66rem', opacity: 0.65, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{String(p.cargo).replace(/_/g, ' ')}</span>}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
                 {!visiveis.length && <span style={{ opacity: 0.7, fontSize: '0.8rem' }}>Ninguém encontrado.</span>}
               </div>
             </>
