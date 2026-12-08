@@ -3,7 +3,7 @@
  * Sistema A∴R∴L∴S∴ Acácia de Paranatinga nº 30
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import { Alert } from './shared/Alert';
 import TrocarSenha from './TrocarSenha';
@@ -20,6 +20,14 @@ export const Login = ({ onLogin, modalAcessoNegado = false, onFecharModalAcessoN
   const [mostrarRecuperacao, setMostrarRecuperacao] = useState(false);
   const [mostrarTrocarSenha, setMostrarTrocarSenha] = useState(false);
   const [portalSelecionado, setPortalSelecionado] = useState(null); // null, 'irmaos', 'cunhadas'
+  const [estandarte, setEstandarte] = useState(null);
+
+  // Estandarte da Loja (Dados da Loja). A função é pública pois o login ainda não tem sessão.
+  useEffect(() => {
+    let vivo = true;
+    supabase.rpc('loja_estandarte_publico').then(({ data, error }) => { if (vivo && !error && data) setEstandarte(data); });
+    return () => { vivo = false; };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -248,18 +256,22 @@ export const Login = ({ onLogin, modalAcessoNegado = false, onFecharModalAcessoN
         }}>
           {/* Logo e Cabeçalho */}
           <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
+            {estandarte && (
+              <img src={estandarte} alt="Estandarte" style={{ height: '120px', maxWidth: '90px', objectFit: 'contain', marginRight: '1.25rem', verticalAlign: 'top', display: 'inline-block', marginBottom: '1.5rem' }} />
+            )}
             <img 
               src={LOGO_URL} 
               alt="Logo Acácia" 
               style={{
                 width: '120px',
                 height: '120px',
-                margin: '0 auto 1.5rem',
+                margin: estandarte ? '0 0 1.5rem' : '0 auto 1.5rem',
                 borderRadius: '50%',
                 border: '4px solid rgba(212, 175, 55, 0.5)',
                 objectFit: 'cover',
                 boxShadow: '0 8px 24px rgba(212, 175, 55, 0.3)',
-                display: 'block'
+                display: estandarte ? 'inline-block' : 'block',
+                verticalAlign: 'top'
               }}
             />
             <h1 style={{
