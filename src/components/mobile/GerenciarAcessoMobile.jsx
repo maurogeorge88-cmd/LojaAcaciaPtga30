@@ -244,20 +244,22 @@ function RedefinirSenha({ usuario, onFechar, onSalvo, showError, showSuccess }) 
   const [ver, setVer] = useState(true);
   const [salvando, setSalvando] = useState(false);
   const [feito, setFeito] = useState(false);
+  const [erro, setErro] = useState('');
   const gerar = () => { const c = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%'; let s = ''; for (let i = 0; i < 12; i++) s += c.charAt(Math.floor(Math.random() * c.length)); setSenha(s); setVer(true); };
   const salvar = async () => {
-    if (senha.length < 6) { showError('❌ Senha deve ter no mínimo 6 caracteres!'); return; }
+    setErro(''); if (senha.length < 6) { setErro('❌ Senha deve ter no mínimo 6 caracteres!'); return; }
     setSalvando(true);
     try {
       const { error } = await supabase.from('usuarios').update({ senha_temporaria: senha }).eq('id', usuario.id);
       if (error) throw error;
       showSuccess('💡 Senha temporária salva!'); setFeito(true);
-    } catch (e) { console.error(e); showError('❌ Erro ao salvar: ' + e.message); }
+    } catch (e) { console.error(e); setErro('❌ Erro ao salvar: ' + e.message); showError('❌ Erro ao salvar: ' + e.message); }
     setSalvando(false);
   };
   return (
     <Folha titulo="Redefinir senha" onFechar={feito ? onSalvo : onFechar}
       rodape={feito ? <button style={css.btnNavy} onClick={onSalvo}>Concluir</button> : <><button style={css.btnCinza} onClick={onFechar}>Cancelar</button><button style={css.btnNavy} disabled={salvando} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar senha'}</button></>}>
+      {erro && <div style={{ background: 'rgba(239,68,68,0.14)', border: '1px solid rgba(239,68,68,0.45)', color: '#ef4444', borderRadius: 8, padding: '0.6rem 0.75rem', fontSize: 13, marginBottom: 10 }}>{erro}</div>}
       <div style={{ fontSize: 14, marginBottom: 10 }}>Nova senha para <b>{usuario.nome}</b></div>
       {!feito ? (
         <>
@@ -285,6 +287,7 @@ function FormUsuario({ modo, usuario, membrosArco, origensEnte, onFechar, onSalv
   const edicao = modo === 'editar';
   const [aba, setAba] = useState('dados');
   const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState('');
   const [verSenha, setVerSenha] = useState(false);
   const [f, setF] = useState(() => {
     if (!edicao) return FORM_VAZIO();
@@ -297,6 +300,7 @@ function FormUsuario({ modo, usuario, membrosArco, origensEnte, onFechar, onSalv
       permissoes_arco_real: u.permissoes_arco_real && typeof u.permissoes_arco_real === 'object' ? u.permissoes_arco_real : null,
     };
   });
+  const falha = (m) => { setErro(m); showError(m); };
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
   const externo = f.cargo === 'arco_real_externo';
   const ente = f.cargo === 'ente_publico';
@@ -326,13 +330,16 @@ function FormUsuario({ modo, usuario, membrosArco, origensEnte, onFechar, onSalv
     if (String(f.cargo || '').includes('tesoureiro')) mapa.financeiro = 'editar';
     return montarPermissoesLegado(mapa, { cargo: f.cargo, nivel_acesso: nivelDoCargo(f.cargo) });
   };
-  const flagsLegado = () => { const o = {}; Object.keys(SUG_BASE).forEach(k => { o[k] = !!f[k]; }); return o; };
+  // só as colunas que existem na tabela usuarios (pode_editar_projetos não é coluna)
+  const COLUNAS_FLAGS = Object.keys(SUG_BASE).filter(k => k !== 'pode_editar_projetos');
+  const flagsLegado = () => { const o = {}; COLUNAS_FLAGS.forEach(k => { o[k] = !!f[k]; }); return o; };
 
   const salvar = async () => {
-    if (!f.nome.trim()) { showError('❌ Informe o nome.'); setAba('dados'); return; }
-    if (!f.email.trim()) { showError('❌ Informe o e-mail.'); setAba('dados'); return; }
-    if (ente && !f.ente_origem_id) { showError('❌ Selecione a entidade do ente público.'); setAba('dados'); return; }
-    if (!edicao && (!f.senha || f.senha.length < 6)) { showError('❌ Senha deve ter no mínimo 6 caracteres!'); setAba('dados'); return; }
+    if (!f.nome.trim()) { falha('❌ Informe o nome.'); setAba('dados'); return; }
+    if (!f.email.trim()) { falha('❌ Informe o e-mail.'); setAba('dados'); return; }
+    if (ente && !f.ente_origem_id) { falha('❌ Selecione a entidade do ente público.'); setAba('dados'); return; }
+    if (!edicao && (!f.senha || f.senha.length < 6)) { falha('❌ Senha deve ter no mínimo 6 caracteres!'); setAba('dados'); return; }
+    setErro('');
     setSalvando(true);
     try {
       if (edicao) {
@@ -341,7 +348,7 @@ function FormUsuario({ modo, usuario, membrosArco, origensEnte, onFechar, onSalv
           arco_real_membro_id: f.arco_real_membro_id || null, ...camposEnte(), ...camposPermissao(), ...camposArco(),
         }).eq('id', usuario.id).select();
         if (error) throw error;
-        if (!data || data.length === 0) { showError('❌ Nada foi salvo: nenhuma linha foi alterada (provável falta de permissão/RLS na tabela usuarios).'); setSalvando(false); return; }
+        if (!data || data.length === 0) { falha('❌ Nada foi salvo: nenhuma linha foi alterada (provável falta de permissão/RLS na tabela usuarios).'); setSalvando(false); return; }
         onSalvo(null);
       } else {
         const { data: sessaoAdmin } = await supabase.auth.getSession();
@@ -363,7 +370,7 @@ function FormUsuario({ modo, usuario, membrosArco, origensEnte, onFechar, onSalv
         const link = window.location.origin + '/primeiro-acesso';
         onSalvo({ nome: f.nome, texto: `📧 E-mail: ${f.email}\n🔑 Senha temporária: ${f.senha}\n🔗 Link: ${link}` });
       }
-    } catch (e) { console.error(e); showError((edicao ? '❌ Erro: ' : '❌ Erro ao criar usuário: ') + e.message); }
+    } catch (e) { console.error(e); falha((edicao ? '❌ Erro: ' : '❌ Erro ao criar usuário: ') + e.message); }
     setSalvando(false);
   };
 
@@ -377,6 +384,7 @@ function FormUsuario({ modo, usuario, membrosArco, origensEnte, onFechar, onSalv
   return (
     <Folha titulo={edicao ? 'Editar usuário' : 'Novo usuário'} onFechar={onFechar} alta
       rodape={<><button style={css.btnCinza} onClick={onFechar}>Cancelar</button><button style={css.btnNavy} disabled={salvando} onClick={salvar}>{salvando ? 'Salvando…' : edicao ? 'Salvar' : 'Criar usuário'}</button></>}>
+      {erro && <div style={{ background: 'rgba(239,68,68,0.14)', border: '1px solid rgba(239,68,68,0.45)', color: '#ef4444', borderRadius: 8, padding: '0.6rem 0.75rem', fontSize: 13, marginBottom: 10, overflowWrap: 'anywhere' }}>{erro}</div>}
       <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>{abaBtn('dados', '👤 Dados')}{abaBtn('perm', '🔐 Permissões')}</div>
 
       {aba === 'dados' && (
