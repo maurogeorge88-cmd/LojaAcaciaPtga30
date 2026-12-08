@@ -1720,6 +1720,8 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
       'comissoes': verM('comissoes'),
       'sessoes': pode(mapaPermissoes, 'presenca', 'editar'),
       'comodatos': verM('comodatos'),
+      'administracao': verM('corpo_admin'),
+      'gerenciar-acesso': pode(mapaPermissoes, 'usuarios', 'editar'),
       'visitas': ehIrmaoM,
       'painel': true,
       'aniversariantes': true,
@@ -1738,6 +1740,9 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
         comissoes={comissoes}
         onUpdateIrmaos={loadIrmaos}
         onUpdateComissoes={loadComissoes}
+        corpoAdmin={corpoAdmin}
+        usuarios={usuarios}
+        onUpdateUsuarios={loadUsuarios}
         podeConfirmarVisitas={podeConfirmarVisitaExterna(userData)}
         onAbrirTela={(id) => { if (id === 'balaustres') setCurrentPage('balaustres'); if (id === 'painel') setCurrentPage('dashboard'); }}
         painelNode={<Dashboard irmaos={irmaos} balaustres={balaustres} cronograma={cronograma} mobile />}
