@@ -14,8 +14,9 @@ const iso = (data, hora) => new Date(`${data}T${hora || '00:00'}:00-04:00`).toIS
 const LEMBRETES = [[1440, '1 dia antes'], [120, '2 h antes'], [30, '30 min antes']]
 const GRUPOS = [['administracao', 'Administração'], ['todos', 'Todos os irmãos'], ['escolhidos', 'Escolher']]
 
-export default function Comunicados({ showSuccess = () => {}, showError = () => {}, mobile = false }) {
-  const [aba, setAba] = useState('novo')
+export default function Comunicados({ showSuccess = () => {}, showError = () => {}, mobile = false, podeEnviar = false, abaInicial }) {
+  const [aba, setAba] = useState(abaInicial || (podeEnviar ? 'novo' : 'recebidos'))
+  const [recebidos, setRecebidos] = useState([])
   const [pessoas, setPessoas] = useState([])
   const [erro, setErro] = useState('')
   const [carregando, setCarregando] = useState(true)
@@ -31,15 +32,31 @@ export default function Comunicados({ showSuccess = () => {}, showError = () => 
 
   const carregar = useCallback(async () => {
     setCarregando(true)
-    const [p, c, e] = await Promise.all([
-      supabase.rpc('comunicados_pessoas'),
-      supabase.from('comunicados').select('*').order('criado_em', { ascending: false }).limit(300),
-      supabase.from('comunicados_envios').select('*').order('enviar_em'),
-    ])
-    if (p.error || c.error) { setErro('Execute comunicados.sql no Supabase para ativar os comunicados (ou você não tem permissão).'); setCarregando(false); return }
-    setErro(''); setPessoas(p.data || []); setLista(c.data || []); setEnvios(e.data || []); setCarregando(false)
+    const { data: au } = await supabase.auth.getUser()
+    const meu = String(au?.user?.email || '').toLowerCase()
+    // Recebidos: comunicados em que meu e-mail está entre os destinatários (já enviados)
+    const r = await supabase.from('comunicados').select('*').contains('destinatarios', [meu]).eq('cancelado', false)
+      .lte('enviar_em', new Date().toISOString()).order('criado_em', { ascending: false }).limit(200)
+    if (r.error) { setErro('Execute comunicados.sql e comunicados_destinatarios.sql no Supabase para ativar os comunicados.'); setCarregando(false); return }
+    setRecebidos(r.data || [])
+    if (podeEnviar) {
+      const [p, c, e] = await Promise.all([
+        supabase.rpc('comunicados_pessoas'),
+        supabase.from('comunicados').select('*').order('criado_em', { ascending: false }).limit(300),
+        supabase.from('comunicados_envios').select('*').order('enviar_em'),
+      ])
+      if (p.error || c.error) { setErro('Execute comunicados.sql no Supabase para ativar os comunicados (ou você não tem permissão).'); setCarregando(false); return }
+      setPessoas(p.data || []); setLista(c.data || []); setEnvios(e.data || [])
+    }
+    setErro(''); setCarregando(false)
   }, [])
   useEffect(() => { carregar() }, [carregar])
+  // app aberto: atualiza quando chega uma notificação
+  useEffect(() => {
+    const aoMsg = (ev) => { if (ev?.data?.tipo === 'push') carregar() }
+    try { navigator.serviceWorker?.addEventListener('message', aoMsg) } catch (e) { /* ignora */ }
+    return () => { try { navigator.serviceWorker?.removeEventListener('message', aoMsg) } catch (e) { /* ignora */ } }
+  }, [carregar])
 
   const porEmail = useMemo(() => Object.fromEntries(pessoas.map((p) => [p.email, p])), [pessoas])
   const diretoria = useMemo(() => pessoas.filter(ehDiretoria), [pessoas])
@@ -118,8 +135,31 @@ export default function Comunicados({ showSuccess = () => {}, showError = () => 
   return (
     <div style={{ maxWidth: mobile ? undefined : 720 }}>
       <div style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
-        {[['novo', 'Novo'], ['enviados', 'Enviados']].map(([k, t]) => <button key={k} type="button" onClick={() => setAba(k)} style={{ ...chip(aba === k), flex: 1 }}>{t}</button>)}
+        {[['recebidos', 'Recebidos'], ...(podeEnviar ? [['novo', 'Novo'], ['enviados', 'Enviados']] : [])].map(([k, t]) => <button key={k} type="button" onClick={() => setAba(k)} style={{ ...chip(aba === k), flex: 1 }}>{t}</button>)}
       </div>
+
+      {aba === 'recebidos' && (
+        <div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
+            <select style={{ ...campo, width: 'auto', flex: 1 }} value={mes} onChange={(e) => setMes(e.target.value)}>
+              <option value="atual">Mês atual</option>
+              <option value="anterior">Mês anterior</option>
+            </select>
+            <button type="button" style={btn} onClick={carregar}>↻</button>
+          </div>
+          {!recebidos.filter((c) => mesDe(c.criado_em) === alvo).length && <div style={{ ...card, opacity: 0.7, textAlign: 'center' }}>Nenhum comunicado recebido neste mês.</div>}
+          {recebidos.filter((c) => mesDe(c.criado_em) === alvo).map((c) => (
+            <div key={c.id} style={card}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <b style={{ minWidth: 0 }}>{c.titulo}</b>
+                <span style={{ opacity: 0.6, fontSize: '0.72rem', flexShrink: 0 }}>{fmtCurto(c.enviar_em)}</span>
+              </div>
+              {c.reuniao_em && <div style={{ marginTop: 4, fontSize: '0.85rem', color: OURO, fontWeight: 600 }}>📅 {fmtQuando(c.reuniao_em)}</div>}
+              {c.mensagem && <div style={{ marginTop: 4, fontSize: '0.88rem', whiteSpace: 'pre-wrap' }}>{c.mensagem}</div>}
+            </div>
+          ))}
+        </div>
+      )}
 
       {aba === 'novo' && (
         <div>
