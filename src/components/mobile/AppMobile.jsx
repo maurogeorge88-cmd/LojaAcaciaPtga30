@@ -89,7 +89,26 @@ export default function AppMobile({
     try { if (telaDaUrl) window.history.replaceState(null, '', window.location.pathname); } catch (e) { /* ignora */ }
     const aoMensagem = (ev) => { if (ev?.data?.tipo === 'abrir' && ev.data.tela === 'comunicados') { setViaPush(true); setTela('comunicados'); } };
     try { navigator.serviceWorker?.addEventListener('message', aoMensagem); } catch (e) { /* ignora */ }
-    return () => { try { navigator.serviceWorker?.removeEventListener('message', aoMensagem); } catch (e) { /* ignora */ } };
+    // Recado deixado pelo service worker ao tocar na notificação (garante abrir a tela certa no iPhone)
+    const lerRecado = async () => {
+      try {
+        const c = await caches.open('arls-abrir');
+        const r = await c.match('/__abrir');
+        if (!r) return;
+        const t = await r.text();
+        await c.delete('/__abrir');
+        if (t === 'comunicados') { setViaPush(true); setTela('comunicados'); }
+      } catch (e) { /* ignora */ }
+    };
+    lerRecado();
+    const aoVoltar = () => { if (document.visibilityState === 'visible') lerRecado(); };
+    document.addEventListener('visibilitychange', aoVoltar);
+    window.addEventListener('focus', lerRecado);
+    return () => {
+      try { navigator.serviceWorker?.removeEventListener('message', aoMensagem); } catch (e) { /* ignora */ }
+      document.removeEventListener('visibilitychange', aoVoltar);
+      window.removeEventListener('focus', lerRecado);
+    };
   }, []);
   const [irmaoAberto, setIrmaoAberto] = useState(null); // ficha completa aberta a partir da lista de irmãos
   const somenteLeitura = { ...(permissoes || {}), canEdit: false, pode_editar_irmaos: false, pode_editar_projetos: false, pode_editar_comissoes: false, pode_gerenciar_usuarios: false };
