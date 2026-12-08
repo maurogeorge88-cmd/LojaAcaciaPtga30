@@ -20,6 +20,7 @@ import Comissoes from '../comissoes/Comissoes';
 import SessoesMobile from './SessoesMobile';
 import ComodatosMobile from './ComodatosMobile';
 import VisitasOutrasLojasMobile from './VisitasOutrasLojasMobile';
+import Comunicados from '../Comunicados';
 import AlertasMobile, { useAlertasMobile } from './AlertasMobile';
 import PushMobile from './PushMobile';
 import QuadroIrmaos from '../irmaos/QuadroIrmaos';
@@ -68,6 +69,7 @@ const TELAS = [
   { id: 'sessoes',       icone: '📝', titulo: 'Sessões e presença' },
   { id: 'visitas',       icone: '🧳', titulo: 'Visitas a outras Lojas' },
   { id: 'comodatos',     icone: '♿', titulo: 'Comodatos' },
+  { id: 'comunicados',   icone: '📣', titulo: 'Comunicados' },
   { id: 'administracao', icone: '👔', titulo: 'Administração' },
   { id: 'gerenciar-acesso', icone: '🔐', titulo: 'Gerenciar Acesso' },
 ];
@@ -144,6 +146,8 @@ export default function AppMobile({
         return <SessoesMobile />;
       case 'visitas':
         return <VisitasOutrasLojasMobile userData={userData} irmaoLogadoId={irmaoLogadoId} podeConfirmar={!!podeConfirmarVisitas} showSuccess={showSuccess} showError={showError} />;
+      case 'comunicados':
+        return <Comunicados showSuccess={showSuccess} showError={showError} mobile />;
       case 'comodatos':
         return <ComodatosMobile podeEditar={!!permissoes?.pode_editar_comodatos} showSuccess={showSuccess} showError={showError} />;
       case 'administracao':
@@ -158,7 +162,8 @@ export default function AppMobile({
   };
 
   // Só aparecem as telas que o menu do PC também mostraria para este usuário
-  const liberada = (id) => !telasPermitidas || telasPermitidas[id] !== false;
+  // Comunicados: Admin, Venerável e Secretário (mesma regra de confirmar visitas)
+  const liberada = (id) => (id === 'comunicados' ? !!podeConfirmarVisitas : (!telasPermitidas || telasPermitidas[id] !== false));
   const telasVisiveis = TELAS.filter(t => liberada(t.id));
   const atual = TELAS.find(t => t.id === tela);
   const msg = successMessage || errorMessage;
