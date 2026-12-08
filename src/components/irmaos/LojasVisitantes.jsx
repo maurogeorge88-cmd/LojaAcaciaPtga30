@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { supabase } from '../../supabaseClient';
 import { AUTORIDADES_GLEMT, FotoAutoridade } from '../sistema/GestaoGlemt';
 
@@ -21,6 +22,9 @@ export const nomeCompletoLoja = (l) => {
 };
 
 export const CARGOS_LOJA = ['Irmão', 'Venerável Mestre', '1º Vigilante', '2º Vigilante', 'Orador', 'Secretário', 'Tesoureiro', 'Chanceler', 'Past Venerável Mestre'];
+
+const POT_COR = { GLEMT: '#378ADD', GOEMT: '#1D9E75', GOB: '#7F77DD' };
+const tituloLoja = (l) => `${l.eh_potencia ? '' : `${l.prefixo || 'ARLS'} `}${l.nome}`;
 
 const VAZIO = { prefixo: 'ARLS', nome: '', oriente: '', potencia: 'GLEMT', eh_potencia: false, ativa: true };
 const lab = { fontSize: '0.7rem', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', display: 'block', marginBottom: '0.25rem' };
@@ -145,6 +149,29 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes, mo
     carregarIrmaos();
   };
 
+  // ── Transferir irmão de uma Loja para outra ──
+  const [transf, setTransf] = useState(null); // { irmao, destino, cargo, busca }
+  const [transferindo, setTransferindo] = useState(false);
+  const abrirTransferir = (i) => setTransf({ irmao: i, destino: '', cargo: 'Irmão', busca: '' });
+  const confirmarTransferencia = async () => {
+    const { irmao, destino, cargo } = transf;
+    if (!destino) { showError?.('Escolha a Loja de destino.'); return; }
+    if (String(destino) === String(irmao.loja_id)) { showError?.('O irmão já está nessa Loja.'); return; }
+    setTransferindo(true);
+    const { data, error } = await supabase.from('irmaos_lojas').update({ loja_id: destino, cargo: cargo || 'Irmão' }).eq('id', irmao.id).select();
+    setTransferindo(false);
+    if (error) {
+      const dup = error.code === '23505' || /duplicate|unique/i.test(error.message || '');
+      showError?.(dup ? 'Este irmão já está cadastrado na Loja de destino.' : 'Erro ao transferir: ' + error.message);
+      return;
+    }
+    if (!data?.length) { showError?.('O banco não permitiu a transferência (sem permissão).'); return; }
+    const dest = lojas.find(x => String(x.id) === String(destino));
+    showSuccess?.(`${irmao.nome} transferido para ${dest ? tituloLoja(dest) : 'a nova Loja'}.`);
+    setTransf(null);
+    carregarIrmaos();
+  };
+
   const abrirNova = () => { setForm(VAZIO); setEditando(null); setModal(true); };
   const abrirEdicao = (l) => { setForm({ prefixo: l.prefixo || 'ARLS', nome: l.nome, oriente: l.oriente, potencia: l.potencia || 'GLEMT', eh_potencia: !!l.eh_potencia, ativa: l.ativa }); setEditando(l); setModal(true); };
 
@@ -206,7 +233,7 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes, mo
   };
 
   const t = busca.trim().toLowerCase();
-  const filtradas = lojas.filter(l => (!t || `${l.nome} ${l.oriente} ${l.potencia || ''}`.toLowerCase().includes(t)) && (!mobile || filtroPot === 'todas' || l.potencia === filtroPot));
+  const filtradas = lojas.filter(l => (!t || `${l.nome} ${l.oriente} ${l.potencia || ''}`.toLowerCase().includes(t)) && (filtroPot === 'todas' || l.potencia === filtroPot));
 
   return (
     <div style={{ padding: mobile ? 0 : '0.5rem', maxWidth: '1000px', margin: '0 auto' }}>
@@ -221,17 +248,17 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes, mo
           </button>
         )}
       </div>
-      {mobile && (
-        <div style={{ display: 'flex', gap: 6, justifyContent: 'center', marginBottom: '0.6rem' }}>
-          {['todas', ...POTENCIAS].map(p => {
-            const ativo = filtroPot === p;
-            return <button key={p} type="button" onClick={() => setFiltroPot(p)}
-              style={{ padding: '0.35rem 0.9rem', borderRadius: 999, fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer', border: '1px solid ' + (ativo ? '#14284f' : 'var(--color-border)'), background: ativo ? '#14284f' : 'var(--color-surface-2)', color: ativo ? '#fff' : 'var(--color-text-muted)' }}>
-              {p === 'todas' ? `Todas (${lojas.length})` : p}
-            </button>;
-          })}
-        </div>
-      )}
+      <div style={{ display: 'flex', gap: 6, justifyContent: mobile ? 'center' : 'flex-start', flexWrap: 'wrap', marginBottom: mobile ? '0.6rem' : '0.9rem' }}>
+        {['todas', ...POTENCIAS].map(p => {
+          const ativo = filtroPot === p;
+          const n = p === 'todas' ? lojas.length : lojas.filter(l => l.potencia === p).length;
+          const cor = POT_COR[p] || '#14284f';
+          return <button key={p} type="button" onClick={() => setFiltroPot(p)}
+            style={{ padding: '0.4rem 1rem', borderRadius: 999, fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', border: '1px solid ' + (ativo ? cor : 'var(--color-border)'), background: ativo ? cor : 'var(--color-surface-2)', color: ativo ? '#fff' : 'var(--color-text-muted)' }}>
+            {p === 'todas' ? `Todas (${n})` : `${p} (${n})`}
+          </button>;
+        })}
+      </div>
 
       <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', overflow: 'hidden' }}>
         <div style={{ padding: '0.6rem 1rem', background: 'var(--color-surface-2)', borderBottom: '1px solid var(--color-border)', fontSize: '0.8rem', fontWeight: 700, color: 'var(--color-text)' }}>
@@ -242,26 +269,36 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes, mo
             Nenhuma Loja encontrada.
           </p>
         )}
-        {mobile ? filtradas.map((l) => {
+        <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : 'repeat(auto-fill, minmax(320px, 1fr))', gap: mobile ? '0.5rem' : '0.75rem', padding: mobile ? '0.5rem' : '0.75rem' }}>
+        {filtradas.map((l) => {
           const nIrm = irmaosDa(l.id).filter(i => i.ativo).length;
           const vm = vmDa(l.id);
+          const cor = l.eh_potencia ? '#c9a84c' : (POT_COR[l.potencia] || '#378ADD');
           const btn = { textAlign: 'center', border: '1px solid var(--color-border)', background: 'var(--color-surface-2)', borderRadius: 8, padding: '0.5rem 0.2rem', fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-text)', cursor: 'pointer' };
+          const nBtn = l.eh_potencia ? ((l.potencia === 'GLEMT' ? 1 : 0) + (podeEditar ? 1 : 0)) : (podeEditar ? 3 : 0);
           return (
-            <div key={l.id} style={{ margin: '0.5rem', borderRadius: 10, overflow: 'hidden', border: l.eh_potencia ? '1px solid #c9a84c' : '1px solid var(--color-border)', borderLeft: l.eh_potencia ? '1px solid #c9a84c' : '4px solid #378ADD', background: l.eh_potencia ? '#14284f' : 'var(--color-surface)', color: l.eh_potencia ? '#fff' : 'var(--color-text)', opacity: l.ativa ? 1 : 0.6, padding: '0.65rem 0.75rem' }}>
-              {l.eh_potencia && <div style={{ fontSize: '0.62rem', letterSpacing: '0.1em', color: '#c9a84c', fontWeight: 700 }}>POTÊNCIA</div>}
-              <div style={{ fontSize: '0.9rem', fontWeight: 700, wordBreak: 'break-word' }}>{nomeCompletoLoja(l)}</div>
+            <div key={l.id} style={{ borderRadius: 10, overflow: 'hidden', border: l.eh_potencia ? '1px solid #c9a84c' : '1px solid var(--color-border)', borderLeft: l.eh_potencia ? '1px solid #c9a84c' : `4px solid ${cor}`, background: l.eh_potencia ? '#14284f' : 'var(--color-surface)', color: l.eh_potencia ? '#fff' : 'var(--color-text)', opacity: l.ativa ? 1 : 0.6, padding: '0.7rem 0.8rem', display: 'flex', flexDirection: 'column' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                <div style={{ fontSize: '0.92rem', fontWeight: 700, wordBreak: 'break-word', minWidth: 0 }}>{tituloLoja(l)}</div>
+                {l.eh_potencia
+                  ? <span style={{ fontSize: '0.6rem', letterSpacing: '0.1em', color: '#c9a84c', fontWeight: 700, whiteSpace: 'nowrap' }}>POTÊNCIA</span>
+                  : l.potencia && <span style={{ fontSize: '0.66rem', fontWeight: 700, padding: '2px 8px', borderRadius: 99, color: cor, border: `1px solid ${cor}`, whiteSpace: 'nowrap' }}>{l.potencia}</span>}
+              </div>
+              {!l.eh_potencia && l.oriente && <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: 2 }}>📍 Oriente de {l.oriente}</div>}
               {!l.ativa && <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>Inativa</div>}
               {!l.eh_potencia && (
                 <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: 2 }}>
                   👥 {nIrm} irmão(s){vm && <> · <span style={{ color: '#f59e0b', fontWeight: 700 }}>VM: {vm.nome}</span></>}
                 </div>
               )}
-              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.max(1, (l.eh_potencia ? ((l.potencia === 'GLEMT' ? 1 : 0) + (podeEditar ? 1 : 0)) : (podeEditar ? 3 : 0)))}, minmax(0, 1fr))`, gap: 6, marginTop: '0.55rem' }} className="m-keep">
-                {l.eh_potencia && l.potencia === 'GLEMT' && <button type="button" onClick={abrirGlemt} style={{ ...btn, background: 'rgba(201,168,76,0.2)', borderColor: '#c9a84c', color: '#c9a84c' }}>🎖️ Dados</button>}
-                {!l.eh_potencia && podeEditar && <button type="button" onClick={() => abrirIrmaos(l)} style={btn}>👥 Irmãos</button>}
-                {podeEditar && <button type="button" onClick={() => abrirEdicao(l)} style={btn}>✏️ Editar</button>}
-                {podeEditar && !l.eh_potencia && <button type="button" onClick={() => setMaisId(maisId === l.id ? null : l.id)} style={btn}>⋯ Mais</button>}
-              </div>
+              {nBtn > 0 && (
+                <div style={{ display: 'grid', gridTemplateColumns: `repeat(${nBtn}, minmax(0, 1fr))`, gap: 6, marginTop: 'auto', paddingTop: '0.55rem' }} className="m-keep">
+                  {l.eh_potencia && l.potencia === 'GLEMT' && <button type="button" onClick={abrirGlemt} style={{ ...btn, background: 'rgba(201,168,76,0.2)', borderColor: '#c9a84c', color: '#c9a84c' }}>🎖️ Dados</button>}
+                  {!l.eh_potencia && podeEditar && <button type="button" onClick={() => abrirIrmaos(l)} style={btn}>👥 Irmãos</button>}
+                  {podeEditar && <button type="button" onClick={() => abrirEdicao(l)} style={btn}>✏️ Editar</button>}
+                  {podeEditar && !l.eh_potencia && <button type="button" onClick={() => setMaisId(maisId === l.id ? null : l.id)} style={btn}>⋯ Mais</button>}
+                </div>
+              )}
               {podeEditar && maisId === l.id && (
                 <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
                   <button type="button" onClick={() => { setMaisId(null); alternarAtiva(l); }} style={{ ...btn, flex: 1 }}>{l.ativa ? '🚫 Desativar' : '↩️ Reativar'}</button>
@@ -270,44 +307,8 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes, mo
               )}
             </div>
           );
-        }) : filtradas.map((l, i) => (
-          <div key={l.id} style={{
-            display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.6rem 1rem',
-            borderTop: i ? (l.eh_potencia !== filtradas[i - 1].eh_potencia ? '2px solid var(--color-accent)' : '1px solid var(--color-border)') : 'none',
-            opacity: l.ativa ? 1 : 0.55,
-          }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <p style={{ margin: 0, fontSize: '0.9rem', fontWeight: 700, color: 'var(--color-text)' }}>{nomeCompletoLoja(l)}</p>
-              {!l.ativa && <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>Inativa</span>}
-              {!l.eh_potencia && (
-                <p style={{ margin: '2px 0 0', fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
-                  👥 {irmaosDa(l.id).filter(i => i.ativo).length} irmão(s)
-                  {vmDa(l.id) && <> • <span style={{ color: '#f59e0b', fontWeight: 700 }}>VM: {vmDa(l.id).nome}</span></>}
-                </p>
-              )}
-            </div>
-            {l.eh_potencia && l.potencia === 'GLEMT' && (
-              <button type="button" onClick={abrirGlemt} title="Dados da GLEMT (de Dados da Loja)"
-                style={{ padding: '0.3rem 0.65rem', borderRadius: 'var(--radius-md)', border: '1px solid #d4a017', background: 'rgba(212,160,23,0.12)', color: '#d4a017', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                🎖️ Dados da GLEMT
-              </button>
-            )}
-            {!l.eh_potencia && podeEditar && (
-              <button type="button" onClick={() => abrirIrmaos(l)} title="Irmãos desta Loja"
-                style={{ padding: '0.3rem 0.65rem', borderRadius: 'var(--radius-md)', border: '1px solid #d4a017', background: 'rgba(212,160,23,0.12)', color: '#d4a017', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer', whiteSpace: 'nowrap' }}>👥 Irmãos</button>
-            )}
-            {podeEditar && (<>
-              <button type="button" onClick={() => abrirEdicao(l)} title="Editar"
-                style={{ padding: '0.3rem 0.6rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-accent)', background: 'transparent', color: 'var(--color-accent)', cursor: 'pointer' }}>✏️</button>
-              <button type="button" onClick={() => alternarAtiva(l)} title={l.ativa ? 'Desativar' : 'Reativar'}
-                style={{ padding: '0.3rem 0.6rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-muted)', cursor: 'pointer' }}>
-                {l.ativa ? '🚫' : '↩️'}
-              </button>
-              <button type="button" onClick={() => excluir(l)} title="Excluir"
-                style={{ padding: '0.3rem 0.6rem', borderRadius: 'var(--radius-md)', border: '1px solid rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.12)', color: '#ef4444', cursor: 'pointer' }}>🗑️</button>
-            </>)}
-          </div>
-        ))}
+        })}
+        </div>
       </div>
 
       {glemt && (
@@ -373,10 +374,10 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes, mo
         </div>
       )}
 
-      {lojaIrmaos && (
+      {lojaIrmaos && createPortal(
         <div onClick={() => setLojaIrmaos(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 50, display: 'flex', alignItems: mobile ? 'flex-end' : 'center', justifyContent: 'center', padding: mobile ? 0 : '1rem' }}>
           <div onClick={e => e.stopPropagation()}
-            style={{ background: 'var(--color-surface)', borderRadius: 'var(--radius-xl)', border: '1px solid var(--color-border)', width: '100%', maxWidth: '620px', maxHeight: mobile ? '92vh' : '90vh', display: 'flex', flexDirection: 'column', padding: mobile ? '1rem' : '1.25rem', ...(mobile ? { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, boxSizing: 'border-box' } : {}) }}>
+            style={{ background: 'var(--color-surface)', boxSizing: 'border-box', borderRadius: 'var(--radius-xl)', border: '1px solid var(--color-border)', width: '100%', maxWidth: '620px', maxHeight: mobile ? '92dvh' : '90vh', display: 'flex', flexDirection: 'column', padding: mobile ? '1rem' : '1.25rem', ...(mobile ? { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, boxSizing: 'border-box' } : {}) }}>
             <h3 style={{ margin: '0 0 0.2rem', fontSize: '1rem', fontWeight: 800, color: 'var(--color-text)' }}>👥 Irmãos da Loja</h3>
             <p style={{ margin: '0 0 0.9rem', fontSize: '0.82rem', color: '#f59e0b', fontWeight: 700 }}>{nomeCompletoLoja(lojaIrmaos)}</p>
 
@@ -422,7 +423,9 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes, mo
                     <div style={{ fontSize: '0.72rem', fontWeight: 700, color: i.cargo === 'Venerável Mestre' ? '#f59e0b' : 'var(--color-text-muted)' }}>{i.cargo}{!i.ativo && ' • inativo'}</div>
                     <div style={{ fontSize: '0.72rem', color: (i.cim && i.grau) ? 'var(--color-text-muted)' : '#f59e0b' }}>{(i.cim && i.grau) ? `CIM ${i.cim} • ${i.grau}` : '⚠️ CIM/Grau pendente'}</div>
                     {maisIrm === i.id && (
-          <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.35rem' }}>
+          <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.35rem', flexWrap: 'wrap' }}>
+            <button type="button" onClick={() => { setMaisIrm(null); abrirTransferir(i); }}
+              style={{ height: '1.7rem', minHeight: 0, lineHeight: 1, padding: '0 0.7rem', fontSize: '0.74rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-accent)', background: 'transparent', color: 'var(--color-accent)', cursor: 'pointer' }}>🔀 Transferir</button>
             <button type="button" onClick={() => { setMaisIrm(null); alternarAtivoIrmao(i); }}
               style={{ height: '1.7rem', minHeight: 0, lineHeight: 1, padding: '0 0.7rem', fontSize: '0.74rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-muted)', cursor: 'pointer' }}>{i.ativo ? '🚫 Desativar' : '↩️ Reativar'}</button>
             <button type="button" onClick={() => { setMaisIrm(null); excluirIrmao(i); }}
@@ -438,6 +441,8 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes, mo
                   </>) : (<>
                   <button type="button" onClick={() => editarIrmao(i)} title="Editar"
                     style={{ padding: '0.25rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-accent)', background: 'transparent', color: 'var(--color-accent)', cursor: 'pointer' }}>✏️</button>
+                  <button type="button" onClick={() => abrirTransferir(i)} title="Transferir para outra Loja"
+                    style={{ padding: '0.25rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-accent)', cursor: 'pointer' }}>🔀</button>
                   <button type="button" onClick={() => alternarAtivoIrmao(i)} title={i.ativo ? 'Desativar' : 'Reativar'}
                     style={{ padding: '0.25rem 0.5rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-muted)', cursor: 'pointer' }}>{i.ativo ? '🚫' : '↩️'}</button>
                   <button type="button" onClick={() => excluirIrmao(i)} title="Remover"
@@ -450,8 +455,41 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes, mo
             <button type="button" onClick={() => setLojaIrmaos(null)}
               style={{ marginTop: '0.8rem', height: 36, borderRadius: 'var(--radius-lg)', border: '1px solid var(--color-border)', background: 'var(--color-surface-2)', color: 'var(--color-text)', fontWeight: 700, cursor: 'pointer' }}>Fechar</button>
           </div>
-        </div>
-      )}
+        </div>, document.body)}
+
+      {transf && createPortal(
+        <div onClick={() => setTransf(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 80, display: 'flex', alignItems: mobile ? 'flex-end' : 'center', justifyContent: 'center', padding: mobile ? 0 : '1rem' }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: 'var(--color-surface)', borderRadius: mobile ? '16px 16px 0 0' : 'var(--radius-xl)', border: '1px solid var(--color-border)', width: '100%', maxWidth: '520px', maxHeight: '90dvh', display: 'flex', flexDirection: 'column', padding: '1rem 1.1rem', paddingBottom: mobile ? 'calc(1rem + env(safe-area-inset-bottom, 0px))' : '1rem', boxSizing: 'border-box' }}>
+            <h3 style={{ margin: '0 0 0.2rem', fontSize: '1rem', fontWeight: 800, color: 'var(--color-text)' }}>🔀 Transferir irmão</h3>
+            <p style={{ margin: '0 0 0.2rem', fontSize: '0.9rem', fontWeight: 700, color: 'var(--color-text)' }}>{transf.irmao.nome}</p>
+            <p style={{ margin: '0 0 0.8rem', fontSize: '0.78rem', color: 'var(--color-text-muted)' }}>
+              De: {nomeCompletoLoja(lojas.find(x => String(x.id) === String(transf.irmao.loja_id)))}
+            </p>
+            <label style={lab}>Loja de destino</label>
+            <input style={{ ...inp, marginBottom: '0.4rem' }} placeholder="🔍 Buscar Loja ou oriente" value={transf.busca} onChange={e => setTransf({ ...transf, busca: e.target.value })} />
+            <div style={{ overflowY: 'auto', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', maxHeight: mobile ? '34dvh' : '260px', marginBottom: '0.7rem' }}>
+              {lojas.filter(x => !x.eh_potencia && x.ativa && String(x.id) !== String(transf.irmao.loja_id)
+                && (!transf.busca.trim() || `${x.nome} ${x.oriente} ${x.potencia || ''}`.toLowerCase().includes(transf.busca.trim().toLowerCase()))).map((x, idx) => {
+                const sel = String(transf.destino) === String(x.id);
+                return (
+                  <button key={x.id} type="button" onClick={() => setTransf({ ...transf, destino: x.id })}
+                    style={{ display: 'block', width: '100%', textAlign: 'left', padding: '0.55rem 0.8rem', border: 'none', borderTop: idx ? '1px solid var(--color-border)' : 'none', background: sel ? 'rgba(59,130,246,0.16)' : 'transparent', color: 'var(--color-text)', fontSize: '0.85rem', fontWeight: sel ? 700 : 500, cursor: 'pointer' }}>
+                    {sel ? '✅ ' : ''}{nomeCompletoLoja(x)}
+                  </button>
+                );
+              })}
+            </div>
+            <label style={lab}>Cargo na nova Loja</label>
+            <select style={{ ...inp, marginBottom: '0.5rem' }} value={transf.cargo} onChange={e => setTransf({ ...transf, cargo: e.target.value })}>
+              {CARGOS_LOJA.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <p style={{ margin: '0 0 0.8rem', fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>As visitas já lançadas nas sessões continuam na Loja em que foram feitas.</p>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '0.5rem' }}>
+              <button type="button" onClick={() => setTransf(null)} style={{ height: 40, borderRadius: 'var(--radius-lg)', border: '1px solid var(--color-border)', background: 'var(--color-surface-2)', color: 'var(--color-text)', fontWeight: 700, cursor: 'pointer' }}>Cancelar</button>
+              <button type="button" disabled={transferindo || !transf.destino} onClick={confirmarTransferencia} style={{ height: 40, borderRadius: 'var(--radius-lg)', border: 'none', background: 'var(--color-accent)', color: '#fff', fontWeight: 700, cursor: 'pointer', opacity: transf.destino ? 1 : 0.5 }}>{transferindo ? 'Transferindo…' : 'Transferir'}</button>
+            </div>
+          </div>
+        </div>, document.body)}
 
       {modal && (
         <div onClick={() => setModal(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 50, display: 'flex', alignItems: mobile ? 'flex-end' : 'center', justifyContent: 'center', padding: mobile ? 0 : '1rem' }}>
