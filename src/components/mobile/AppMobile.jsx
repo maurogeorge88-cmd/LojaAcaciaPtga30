@@ -224,9 +224,9 @@ export default function AppMobile({
   const liberada = (id) => !telasPermitidas || telasPermitidas[id] !== false;
   const telasVisiveis = TELAS.filter(t => liberada(t.id));
   const atual = TELAS.find(t => t.id === tela);
-  const grupoAtual = !tela ? GRUPOS.find(g => g.id === grupo) : null;
   // grupos com os botões que o usuário pode ver (grupo vazio some; com um só botão abre a tela direto)
   const gruposVisiveis = GRUPOS.map(g => ({ ...g, ehGrupo: true, telas: g.itens.map(id => telasVisiveis.find(t => t.id === id)).filter(Boolean) })).filter(g => g.telas.length);
+  const grupoAtual = !tela ? gruposVisiveis.find(g => g.id === grupo) : null;
   const soltas = telasVisiveis.filter(t => !IDS_AGRUPADOS.has(t.id));
   const listaHome = [...soltas.filter(t => t.destaque), ...gruposVisiveis, ...soltas.filter(t => !t.destaque)];
   const listaTela = grupoAtual ? grupoAtual.telas : listaHome;
