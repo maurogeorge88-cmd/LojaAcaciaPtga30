@@ -1,5 +1,64 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, createContext, useContext } from 'react';
 import { supabase } from '../supabaseClient';
+
+// Versão automática: gerada a cada build/deploy (ver vite.config.js)
+const VERSAO_APP = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '';
+const BUILD_APP = typeof __APP_BUILD__ !== 'undefined' ? __APP_BUILD__ : '';
+const COMMIT_APP = typeof __APP_COMMIT__ !== 'undefined' ? __APP_COMMIT__ : '';
+const fmtBuild = (iso) => {
+  try {
+    return new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Cuiaba', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  } catch (e) { return ''; }
+};
+
+// Datas ficam salvas como AAAA-MM-DD (aceita também o formato antigo DD/MM/AAAA)
+const paraISO = (v) => {
+  const t = String(v ?? '').trim();
+  const m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  return t.slice(0, 10);
+};
+const fmtData = (v) => {
+  const iso = paraISO(v);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return v ? String(v) : '—';
+  return new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR');
+};
+
+const CampoCtx = createContext(null);
+
+// Definido FORA do componente Sobre: assim o campo não é recriado a cada tecla digitada
+// (antes, o campo perdia o foco a cada letra e dificultava a edição).
+function CampoEditavel({ chave, valor, multiline = false, tipo = 'texto' }) {
+  const c = useContext(CampoCtx);
+  const eAdmin = c.eAdmin;
+  const estaEditando = c.editandoCampo === chave;
+  const exibir = tipo === 'data' ? fmtData(valor) : (valor === undefined || valor === null || valor === '' ? '—' : valor);
+
+  if (!eAdmin) return <span>{exibir}</span>;
+
+  if (estaEditando) {
+    return (
+      <div className="flex flex-col gap-2">
+        {multiline ? (
+          <textarea value={c.valorTemp} onChange={(e) => c.setValorTemp(e.target.value)} className="border rounded px-2 py-1 w-full" style={{ color: '#111', background: '#fff' }} rows={4} autoFocus />
+        ) : (
+          <input type={tipo === 'data' ? 'date' : 'text'} value={c.valorTemp} onChange={(e) => c.setValorTemp(e.target.value)} className="border rounded px-2 py-1 w-full" style={{ color: '#111', background: '#fff' }} autoFocus />
+        )}
+        <div className="flex gap-2">
+          <button onClick={() => c.salvarEdicao(chave, tipo)} className="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700">✅ Salvar</button>
+          <button onClick={c.cancelarEdicao} className="bg-gray-600 text-white px-3 py-1 rounded text-sm hover:bg-gray-700">❌ Cancelar</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="group relative inline-block">
+      <span>{exibir}</span>
+      <button onClick={() => c.iniciarEdicao(chave, tipo === 'data' ? paraISO(valor) : (valor ?? ''))} className="ml-2 text-blue-600 opacity-60 hover:opacity-100 transition-opacity" title="Editar">✏️</button>
+    </div>
+  );
+}
 
 export default function Sobre() {
   const [config, setConfig] = useState({});
@@ -58,83 +117,29 @@ export default function Sobre() {
     setValorTemp('');
   };
 
-  const salvarEdicao = async (chave) => {
+  const salvarEdicao = async (chave, tipo = 'texto') => {
     try {
-      const { error } = await supabase
+      const novo = tipo === 'data' ? paraISO(valorTemp) : valorTemp;
+      if (tipo === 'data' && !/^\d{4}-\d{2}-\d{2}$/.test(novo)) { alert('❌ Informe uma data válida.'); return; }
+      const { data, error } = await supabase
         .from('config_sistema')
-        .update({ valor: valorTemp })
-        .eq('chave', chave);
+        .update({ valor: novo })
+        .eq('chave', chave)
+        .select();
 
       if (error) throw error;
+      if (!data || data.length === 0) throw new Error('Nenhum registro atualizado (chave inexistente ou sem permissão)');
 
       // Atualizar estado local
-      setConfig(prev => ({ ...prev, [chave]: valorTemp }));
+      setConfig(prev => ({ ...prev, [chave]: novo }));
       setEditandoCampo(null);
       setValorTemp('');
 
       alert('✅ Salvo com sucesso!');
     } catch (error) {
       console.error('Erro ao salvar:', error);
-      alert('❌ Erro ao salvar!');
+      alert('❌ Erro ao salvar: ' + (error.message || 'tente novamente'));
     }
-  };
-
-  const CampoEditavel = ({ chave, valor, multiline = false }) => {
-    const eAdmin = usuarioLogado?.tipo === 'administrador';
-    const estaEditando = editandoCampo === chave;
-
-    if (!eAdmin) {
-      return <span>{valor}</span>;
-    }
-
-    if (estaEditando) {
-      return (
-        <div className="flex flex-col gap-2">
-          {multiline ? (
-            <textarea
-              value={valorTemp}
-              onChange={(e) => setValorTemp(e.target.value)}
-              className="border rounded px-2 py-1 w-full"
-              rows={4}
-            />
-          ) : (
-            <input
-              type="text"
-              value={valorTemp}
-              onChange={(e) => setValorTemp(e.target.value)}
-              className="border rounded px-2 py-1 w-full"
-            />
-          )}
-          <div className="flex gap-2">
-            <button
-              onClick={() => salvarEdicao(chave)}
-              className="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700"
-            >
-              ✅ Salvar
-            </button>
-            <button
-              onClick={cancelarEdicao}
-              className="bg-gray-600 text-white px-3 py-1 rounded text-sm hover:bg-gray-700"
-            >
-              ❌ Cancelar
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    return (
-      <div className="group relative inline-block">
-        <span>{valor}</span>
-        <button
-          onClick={() => iniciarEdicao(chave, valor)}
-          className="ml-2 text-blue-600 opacity-0 group-hover:opacity-100 transition-opacity"
-          title="Editar"
-        >
-          ✏️
-        </button>
-      </div>
-    );
   };
 
   if (loading) {
@@ -147,14 +152,16 @@ export default function Sobre() {
 
   const eAdmin = usuarioLogado?.tipo === 'administrador';
 
+  const ctx = { eAdmin, editandoCampo, valorTemp, setValorTemp, iniciarEdicao, cancelarEdicao, salvarEdicao };
+
   return (
+    <CampoCtx.Provider value={ctx}>
     <div className="max-w-5xl mx-auto p-6">
       {/* Aviso para Admin */}
       {eAdmin && (
         <div className="bg-blue-50 border-l-4 border-blue-600 p-4 mb-6 rounded">
           <p className="text-blue-800 font-medium">
-            ✏️ <strong>Modo Admin:</strong> Passe o mouse sobre os textos para editar. 
-            Clique no ✏️ para modificar.
+            ✏️ <strong>Modo Admin:</strong> Clique no ✏️ ao lado de cada texto para editar.
           </p>
         </div>
       )}
@@ -199,19 +206,19 @@ export default function Sobre() {
               <strong className="text-blue-600">Versão:</strong>{' '}
               <CampoEditavel chave="sistema_versao" valor={config.sistema_versao} />
             </p>
+            {BUILD_APP && (
+              <p>
+                <strong className="text-blue-600">Publicação em uso:</strong>{' '}
+                {fmtBuild(BUILD_APP)}{COMMIT_APP ? ` · código ${COMMIT_APP}` : ''}{VERSAO_APP ? ` · pacote ${VERSAO_APP}` : ''}
+              </p>
+            )}
             <p>
               <strong className="text-blue-600">Data de Criação:</strong>{' '}
-              <CampoEditavel 
-                chave="sistema_data_criacao" 
-                valor={new Date(config.sistema_data_criacao).toLocaleDateString('pt-BR')} 
-              />
+              <CampoEditavel chave="sistema_data_criacao" valor={config.sistema_data_criacao} tipo="data" />
             </p>
             <p>
               <strong className="text-blue-600">Última Atualização:</strong>{' '}
-              <CampoEditavel 
-                chave="sistema_ultima_atualizacao" 
-                valor={new Date(config.sistema_ultima_atualizacao).toLocaleDateString('pt-BR')} 
-              />
+              <CampoEditavel chave="sistema_ultima_atualizacao" valor={config.sistema_ultima_atualizacao} tipo="data" />
             </p>
           </div>
         </div>
@@ -354,7 +361,7 @@ export default function Sobre() {
             <span className="text-2xl">🔐</span>
             <div>
               <h3 className="font-semibold text-gray-800">Gestão de Acesso</h3>
-              <p className="text-sm text-gray-600">Controle de usuários e permissões do sistema</p>
+              <p className="text-sm text-gray-600">Controle de usuários e permissões por tela e por cargo</p>
             </div>
           </div>
 
@@ -363,6 +370,102 @@ export default function Sobre() {
             <div>
               <h3 className="font-semibold text-gray-800">Caridade</h3>
               <p className="text-sm text-gray-600">Registro de ações beneficentes e filantrópicas</p>
+            </div>
+          </div>
+
+          <div className="flex items-start space-x-3">
+            <span className="text-2xl">📣</span>
+            <div>
+              <h3 className="font-semibold text-gray-800">Comunicados e Avisos</h3>
+              <p className="text-sm text-gray-600">Comunicados internos e notificações push no celular (aniversários, sessão, visitas, licenças)</p>
+            </div>
+          </div>
+
+          <div className="flex items-start space-x-3">
+            <span className="text-2xl">📲</span>
+            <div>
+              <h3 className="font-semibold text-gray-800">Recepção da Sessão</h3>
+              <p className="text-sm text-gray-600">QR Code de presença, link para visitantes de outras Lojas e confirmação das visitas</p>
+            </div>
+          </div>
+
+          <div className="flex items-start space-x-3">
+            <span className="text-2xl">🧳</span>
+            <div>
+              <h3 className="font-semibold text-gray-800">Visitas e Lojas Maçônicas</h3>
+              <p className="text-sm text-gray-600">Visitas a outras Lojas e cadastro das Lojas visitantes</p>
+            </div>
+          </div>
+
+          <div className="flex items-start space-x-3">
+            <span className="text-2xl">🗓️</span>
+            <div>
+              <h3 className="font-semibold text-gray-800">Licenças e Situações</h3>
+              <p className="text-sm text-gray-600">Controle de licenças e situações com data final, com aviso de vencimento</p>
+            </div>
+          </div>
+
+          <div className="flex items-start space-x-3">
+            <span className="text-2xl">🎖️</span>
+            <div>
+              <h3 className="font-semibold text-gray-800">Comendas</h3>
+              <p className="text-sm text-gray-600">Registro e acompanhamento das comendas dos irmãos</p>
+            </div>
+          </div>
+
+          <div className="flex items-start space-x-3">
+            <span className="text-2xl">📢</span>
+            <div>
+              <h3 className="font-semibold text-gray-800">Editais</h3>
+              <p className="text-sm text-gray-600">Editais e convocações da Loja</p>
+            </div>
+          </div>
+
+          <div className="flex items-start space-x-3">
+            <span className="text-2xl">🍽️</span>
+            <div>
+              <h3 className="font-semibold text-gray-800">Ágape e Festas</h3>
+              <p className="text-sm text-gray-600">Custos, rateio de cotas e lançamento no financeiro da Loja</p>
+            </div>
+          </div>
+
+          <div className="flex items-start space-x-3">
+            <span className="text-2xl">💵</span>
+            <div>
+              <h3 className="font-semibold text-gray-800">Créditos e Débitos</h3>
+              <p className="text-sm text-gray-600">Empréstimos a receber e a pagar, com parcelas e quitação</p>
+            </div>
+          </div>
+
+          <div className="flex items-start space-x-3">
+            <span className="text-2xl">🧾</span>
+            <div>
+              <h3 className="font-semibold text-gray-800">Obrigações e Auditoria</h3>
+              <p className="text-sm text-gray-600">Despesas pendentes, auditoria e relatórios financeiros</p>
+            </div>
+          </div>
+
+          <div className="flex items-start space-x-3">
+            <span className="text-2xl">🏛️</span>
+            <div>
+              <h3 className="font-semibold text-gray-800">Recursos Públicos</h3>
+              <p className="text-sm text-gray-600">Recursos recebidos, prestação de contas e relatórios</p>
+            </div>
+          </div>
+
+          <div className="flex items-start space-x-3">
+            <span className="text-2xl">📱</span>
+            <div>
+              <h3 className="font-semibold text-gray-800">Versão para Celular</h3>
+              <p className="text-sm text-gray-600">Aplicativo instalável (PWA) com menu por grupos, para consulta e ações rápidas</p>
+            </div>
+          </div>
+
+          <div className="flex items-start space-x-3">
+            <span className="text-2xl">🛡️</span>
+            <div>
+              <h3 className="font-semibold text-gray-800">Controle de Acesso</h3>
+              <p className="text-sm text-gray-600">Registro de acessos e telas visitadas, por usuário, no PC e no celular</p>
             </div>
           </div>
         </div>
@@ -424,5 +527,6 @@ export default function Sobre() {
         </p>
       </div>
     </div>
+    </CampoCtx.Provider>
   );
 }
