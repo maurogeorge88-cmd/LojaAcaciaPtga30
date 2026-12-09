@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { Filtro } from '../mobile/FiltroMobile';
 import { supabase } from '../../supabaseClient';
 import { ordenarComendas, indiceComenda } from '../../utils/ordemComendas';
 import { gerarRelatorioComendasPDF } from '../../utils/gerarRelatorioComendasPDF';
@@ -90,7 +91,7 @@ const anosDesde = (data) => {
 
 const SEM_PERMISSAO = 'sem permissão para alterar (bloqueado pelo banco).';
 
-export default function Comendas({ permissoes, userData, showSuccess, showError }) { // eslint-disable-line no-unused-vars
+export default function Comendas({ permissoes, userData, showSuccess, showError, mobile = false }) { // eslint-disable-line no-unused-vars
   // Fase 2: edição definida pelo módulo 'comendas' (Admin/Venerável sempre; demais conforme Usuários)
   const podeEditar = !!permissoes?.canEdit;
   // Aba Inelegíveis: só Admin, Venerável, Secretário e Orador
@@ -668,15 +669,24 @@ export default function Comendas({ permissoes, userData, showSuccess, showError 
   if (loading) return <div className="p-10 text-center" style={{ color: 'var(--color-text-muted)' }}>Carregando comendas...</div>;
 
   return (
-    <div className="p-6" style={{ maxWidth: '1100px', margin: '0 auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '0 0 1.25rem', flexWrap: 'wrap', gap: '0.75rem' }}>
-        <h2 style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--color-text)', margin: 0 }}>🎖️ Comendas</h2>
+    <div className={mobile ? '' : 'p-6'} style={mobile ? { width: '100%' } : { maxWidth: '1100px', margin: '0 auto' }}>
+      <div style={{ display: 'flex', justifyContent: mobile ? 'flex-end' : 'space-between', alignItems: 'center', margin: mobile ? '0 0 0.6rem' : '0 0 1.25rem', flexWrap: 'wrap', gap: '0.75rem' }}>
+        {!mobile && <h2 style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--color-text)', margin: 0 }}>🎖️ Comendas</h2>}
         <button onClick={gerarPdf}
           style={{ padding: '0.5rem 1.2rem', background: '#1e3a5f', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer' }}>
           📄 Gerar PDF
         </button>
       </div>
 
+      {mobile ? (() => {
+        const abasM = [['elegiveis', '✅ Elegíveis'], ['comendados', '📜 Comendados'], ...(podeVerInelegiveis ? [['inelegiveis', `⛔ Inelegíveis${totalInelegiveisVis > 0 ? ` (${totalInelegiveisVis})` : ''}`]] : []), ...(podeEditar ? [['prancha', '📨 Prancha à GLEMT']] : []), ['cadastrar', '⚙️ Cadastrar Comenda']];
+        return (
+          <div style={{ display: 'flex', gap: 8, marginBottom: '0.9rem' }}>
+            <Filtro rotulo="Seção" valor={aba} onChange={setAba} opcoes={abasM} />
+            <Filtro rotulo="Origem" valor={filtroOrigem} onChange={setFiltroOrigem} opcoes={[['todas', 'Todas'], ['grande_loja', '🏛️ Grande Loja'], ['loja', '🔺 Loja']]} />
+          </div>
+        );
+      })() : (<>
       <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
         {[['todas', 'Todas'], ['grande_loja', '🏛️ Grande Loja'], ['loja', '🔺 Loja']].map(([v, l]) => (
           <button key={v} onClick={() => setFiltroOrigem(v)}
@@ -694,6 +704,7 @@ export default function Comendas({ permissoes, userData, showSuccess, showError 
           </button>
         ))}
       </div>
+      </>)}
 
       {/* ── ELEGÍVEIS ──────────────────────────────────────────────────── */}
       {aba === 'elegiveis' && (
