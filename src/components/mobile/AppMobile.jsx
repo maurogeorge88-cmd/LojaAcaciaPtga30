@@ -111,7 +111,7 @@ export default function AppMobile({
 }) {
   // Aberto pelo toque numa notificação: ?tela=comunicados na URL (app fechado) ou mensagem do service worker (app aberto)
   const telaDaUrl = (() => { try { return new URLSearchParams(window.location.search).get('tela'); } catch (e) { return null; } })();
-  const TELAS_PUSH = ['comunicados', 'sessoes'];   // telas que um toque em notificação pode abrir
+  const TELAS_PUSH = ['comunicados', 'sessoes', 'licencas-situacoes'];   // telas que um toque em notificação pode abrir
   const [tela, setTela] = useState(TELAS_PUSH.includes(telaDaUrl) ? telaDaUrl : null);
   const [viaPush, setViaPush] = useState(telaDaUrl === 'comunicados');
   useEffect(() => {
