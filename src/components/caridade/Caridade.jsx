@@ -5,8 +5,9 @@
 
 import { useState, useEffect } from 'react';
 import { supabase } from '../../supabaseClient';
+import { Filtro, ContagemFiltro } from '../mobile/FiltroMobile';
 
-export default function Caridade({ permissoes, showSuccess, showError }) {
+export default function Caridade({ permissoes, showSuccess, showError, mobile = false }) {
   const [familias, setFamilias] = useState([]);
   const [loading, setLoading] = useState(true);
   const [mostrarForm, setMostrarForm] = useState(false);
@@ -225,19 +226,20 @@ export default function Caridade({ permissoes, showSuccess, showError }) {
   return (
     <div className="space-y-6" style={{background:"var(--color-bg)",minHeight:"100vh",padding:"0.5rem",overflowX:"hidden"}}>
       {/* HEADER */}
-      <div className="card">
+      <div className={mobile ? '' : 'card'}>
         <div className="flex items-center justify-between">
-          <div>
+          {!mobile && <div>
             <h2 className="text-2xl font-bold" style={{ color: 'var(--color-text)' }}>❤️ Caridade</h2>
             <p className="text-sm mt-1" style={{ color: 'var(--color-text-muted)' }}>Controle de Famílias Carentes</p>
-          </div>
+          </div>}
           {permissoes?.pode_editar_caridade && (
             <button
               onClick={() => { limparFormulario(); setMostrarForm(!mostrarForm); }}
               style={{
                 background: 'var(--color-accent)', color: 'white',
                 border: 'none', borderRadius: '0.5rem',
-                padding: '0.625rem 1.25rem', fontWeight: '600', cursor: 'pointer'
+                padding: '0.625rem 1.25rem', fontWeight: '600', cursor: 'pointer',
+                ...(mobile ? { width: '100%', minHeight: '2.75rem' } : {})
               }}
             >
               {mostrarForm ? '✖️ Fechar' : '➕ Nova Família'}
@@ -247,6 +249,16 @@ export default function Caridade({ permissoes, showSuccess, showError }) {
       </div>
 
       {/* CARDS DE RESUMO */}
+      {mobile ? (
+        <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+          {[['Famílias', totalFamilias], ['Ativas', familiasAtivas], ['Pessoas', totalPessoas]].map(([l, v]) => (
+            <div key={l} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '0.45rem 0.6rem' }}>
+              <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--color-accent)', lineHeight: 1.1 }}>{v}</div>
+              <div style={{ fontSize: '0.68rem', color: 'var(--color-text-muted)' }}>{l}</div>
+            </div>
+          ))}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {[
           { emoji: '👨‍👩‍👧‍👦', label: 'Total de Famílias', value: totalFamilias },
@@ -264,6 +276,7 @@ export default function Caridade({ permissoes, showSuccess, showError }) {
           </div>
         ))}
       </div>
+      )}
 
       {/* FORMULÁRIO CADASTRO */}
       {(mostrarForm && permissoes?.pode_editar_caridade) && (
@@ -377,6 +390,11 @@ export default function Caridade({ permissoes, showSuccess, showError }) {
               <button type="submit" style={{ background: 'var(--color-accent)', color: 'white', border: 'none', borderRadius: '0.5rem', padding: '0.75rem 1.5rem', fontWeight: '600', cursor: 'pointer' }}>
                 {modoEdicao ? '💾 Atualizar' : '💾 Cadastrar'}
               </button>
+              {mobile && modoEdicao && familiaEditando && (
+                <button type="button" onClick={() => handleExcluir(familiaEditando.id)} style={{ background: 'transparent', color: '#dc2626', border: '1px solid #dc2626', borderRadius: '0.5rem', padding: '0.75rem 1rem', fontWeight: '600', cursor: 'pointer' }}>
+                  🗑️ Excluir
+                </button>
+              )}
               <button type="button" onClick={limparFormulario} style={{ background: 'var(--color-surface-3)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: '0.5rem', padding: '0.75rem 1.5rem', fontWeight: '600', cursor: 'pointer' }}>
                 ❌ Cancelar
               </button>
@@ -386,6 +404,16 @@ export default function Caridade({ permissoes, showSuccess, showError }) {
       )}
 
       {/* FILTROS */}
+      {mobile ? (
+        <div>
+          <input type="text" placeholder="🔍 Buscar por nome ou endereço" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
+            style={{ width: '100%', boxSizing: 'border-box', height: '2.6rem', padding: '0 0.8rem', borderRadius: 9, background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border-light)', fontSize: '0.9rem', marginBottom: 8 }} />
+          <div style={{ display: 'flex' }}>
+            <Filtro rotulo="Situação" valor={filtroStatus} onChange={setFiltroStatus} opcoes={[['ativas', 'Ativas', familiasAtivas], ['inativas', 'Inativas', totalFamilias - familiasAtivas], ['todas', 'Todas', totalFamilias]]} />
+          </div>
+          <ContagemFiltro total={familiasFiltradas.length} rotulo="família(s)" ativo={!!searchTerm || filtroStatus !== 'ativas'} onLimpar={() => { setSearchTerm(''); setFiltroStatus('ativas'); }} />
+        </div>
+      ) : (
       <div className="card p-4">
         <div className="flex flex-col md:flex-row gap-4">
           <input type="text" placeholder="🔍 Buscar por nome ou endereço..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="form-input flex-1" />
@@ -396,6 +424,7 @@ export default function Caridade({ permissoes, showSuccess, showError }) {
           </select>
         </div>
       </div>
+      )}
 
       {/* LISTA DE FAMÍLIAS */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -454,14 +483,14 @@ export default function Caridade({ permissoes, showSuccess, showError }) {
               </p>
 
               <div className="flex gap-2">
-                <button onClick={() => handleVisualizarFamilia(familia)} style={{ ...btnStyle('var(--color-accent)'), flex: 1 }}>
+                <button onClick={() => handleVisualizarFamilia(familia)} style={{ ...btnStyle('var(--color-accent)'), flex: 1, ...(mobile ? { minHeight: '2.5rem' } : {}) }}>
                   👁️ Ver Detalhes
                 </button>
                 {permissoes?.pode_editar_caridade && (
                   <>
-                    <button onClick={() => abrirModalAjuda(familia)} style={btnStyle('#16a34a')} title="Registrar Ajuda">➕</button>
-                    <button onClick={() => handleEditar(familia)} style={btnStyle('#ca8a04')} title="Editar">✏️</button>
-                    <button onClick={() => handleExcluir(familia.id)} style={btnStyle('#dc2626')} title="Excluir">🗑️</button>
+                    <button onClick={() => abrirModalAjuda(familia)} style={{ ...btnStyle('#16a34a'), ...(mobile ? { minHeight: '2.5rem' } : {}) }} title="Registrar Ajuda">{mobile ? '➕ Ajuda' : '➕'}</button>
+                    <button onClick={() => handleEditar(familia)} style={{ ...btnStyle('#ca8a04'), ...(mobile ? { minHeight: '2.5rem' } : {}) }} title="Editar">{mobile ? '✏️ Editar' : '✏️'}</button>
+                    {!mobile && <button onClick={() => handleExcluir(familia.id)} style={btnStyle('#dc2626')} title="Excluir">🗑️</button>}
                   </>
                 )}
               </div>
