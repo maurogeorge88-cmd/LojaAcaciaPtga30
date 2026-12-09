@@ -111,11 +111,12 @@ export default function AppMobile({
 }) {
   // Aberto pelo toque numa notificação: ?tela=comunicados na URL (app fechado) ou mensagem do service worker (app aberto)
   const telaDaUrl = (() => { try { return new URLSearchParams(window.location.search).get('tela'); } catch (e) { return null; } })();
-  const [tela, setTela] = useState(telaDaUrl === 'comunicados' ? 'comunicados' : null);
+  const TELAS_PUSH = ['comunicados', 'sessoes'];   // telas que um toque em notificação pode abrir
+  const [tela, setTela] = useState(TELAS_PUSH.includes(telaDaUrl) ? telaDaUrl : null);
   const [viaPush, setViaPush] = useState(telaDaUrl === 'comunicados');
   useEffect(() => {
     try { if (telaDaUrl) window.history.replaceState(null, '', window.location.pathname); } catch (e) { /* ignora */ }
-    const aoMensagem = (ev) => { if (ev?.data?.tipo === 'abrir' && ev.data.tela === 'comunicados') { setViaPush(true); setTela('comunicados'); } };
+    const aoMensagem = (ev) => { if (ev?.data?.tipo === 'abrir' && TELAS_PUSH.includes(ev.data.tela)) { setViaPush(ev.data.tela === 'comunicados'); setTela(ev.data.tela); } };
     try { navigator.serviceWorker?.addEventListener('message', aoMensagem); } catch (e) { /* ignora */ }
     // Recado deixado pelo service worker ao tocar na notificação (garante abrir a tela certa no iPhone)
     const lerRecado = async () => {
@@ -128,7 +129,7 @@ export default function AppMobile({
         let rec = {};
         try { rec = JSON.parse(txt); } catch (e) { rec = { tela: txt, t: Date.now() }; }
         // recado vale 15 minutos (evita abrir comunicados numa abertura qualquer, dias depois)
-        if (rec.tela === 'comunicados' && Date.now() - (rec.t || 0) < 15 * 60 * 1000) { setViaPush(true); setTela('comunicados'); }
+        if (TELAS_PUSH.includes(rec.tela) && Date.now() - (rec.t || 0) < 15 * 60 * 1000) { setViaPush(rec.tela === 'comunicados'); setTela(rec.tela); }
       } catch (e) { /* ignora */ }
     };
     // Plano B, sem depender do celular: ao abrir (ou voltar ao app), se chegou um comunicado para mim
