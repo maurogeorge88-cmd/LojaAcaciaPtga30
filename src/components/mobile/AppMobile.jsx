@@ -107,7 +107,7 @@ export default function AppMobile({
   balaustresNode, painelNode, onAbrirTela, onSair,
   pranchas, onUpdatePranchas, editais, onUpdateEditais, grauUsuario, podeEditarLicencas, podeEditarComendas, eventosPermissoes,
   corpoAdmin, usuarios, onUpdateUsuarios,
-  showSuccess, showError, successMessage, errorMessage,
+  showSuccess, showError, successMessage, errorMessage, onRegistrarTela,
 }) {
   // Aberto pelo toque numa notificação: ?tela=comunicados na URL (app fechado) ou mensagem do service worker (app aberto)
   const telaDaUrl = (() => { try { return new URLSearchParams(window.location.search).get('tela'); } catch (e) { return null; } })();
@@ -169,6 +169,13 @@ export default function AppMobile({
     raiz.style.fontSize = '14px';
     return () => { raiz.style.fontSize = antes; };
   }, []);
+
+  // Controle de acesso: registra cada tela aberta no celular (uma vez por sessão)
+  useEffect(() => {
+    if (!tela) return;
+    const t = TELAS.find((x) => x.id === tela);
+    onRegistrarTela?.(tela, t ? `${t.icone} ${t.titulo}` : null);
+  }, [tela]);
 
   const alertas = useAlertasMobile({ userData, irmaos, podeConfirmar: !!podeConfirmarVisitas });
   const abrir = (id) => { setTela(id); onAbrirTela?.(id); };
