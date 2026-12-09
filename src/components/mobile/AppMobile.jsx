@@ -75,6 +75,15 @@ const TELAS = [
   { id: 'gerenciar-acesso', icone: '🔐', titulo: 'Gerenciar Acesso' },
 ];
 
+// Grupos do menu inicial: botão que abre outros botões. Telas fora de grupo ficam soltas na tela inicial.
+const GRUPOS = [
+  { id: 'g-irmao',  icone: '🙋', titulo: 'Dados do Irmão',      itens: ['meu-cadastro', 'meus-dados', 'minhas-financas', 'minhas-presencas'] },
+  { id: 'g-loja',   icone: '🏦', titulo: 'Dados da Loja',       itens: ['balaustres', 'financas-loja', 'comissoes', 'projetos'] },
+  { id: 'g-pres',   icone: '🗓️', titulo: 'Presenças e Visitas', itens: ['sessoes', 'visitas', 'lojas'] },
+  { id: 'g-irmaos', icone: '👥', titulo: 'Irmãos',              itens: ['visualizar', 'quadro', 'aniversariantes'] },
+];
+const IDS_AGRUPADOS = new Set(GRUPOS.flatMap(g => g.itens));
+
 export default function AppMobile({
   userData, irmaoLogadoId, permissoes, permissoesCronograma, telasPermitidas,
   irmaos, comissoes, onUpdateIrmaos, onUpdateComissoes, podeConfirmarVisitas,
@@ -144,6 +153,7 @@ export default function AppMobile({
 
   const alertas = useAlertasMobile({ userData, irmaos, podeConfirmar: !!podeConfirmarVisitas });
   const abrir = (id) => { setTela(id); onAbrirTela?.(id); };
+  const [grupo, setGrupo] = useState(null);
   const voltar = () => setTela(null);
   const versaoCompleta = () => {
     try { localStorage.setItem(CHAVE_MOBILE, '0'); } catch (e) { /* ignora */ }
@@ -214,6 +224,13 @@ export default function AppMobile({
   const liberada = (id) => !telasPermitidas || telasPermitidas[id] !== false;
   const telasVisiveis = TELAS.filter(t => liberada(t.id));
   const atual = TELAS.find(t => t.id === tela);
+  const grupoAtual = !tela ? GRUPOS.find(g => g.id === grupo) : null;
+  // grupos com os botões que o usuário pode ver (grupo vazio some; com um só botão abre a tela direto)
+  const gruposVisiveis = GRUPOS.map(g => ({ ...g, ehGrupo: true, telas: g.itens.map(id => telasVisiveis.find(t => t.id === id)).filter(Boolean) })).filter(g => g.telas.length);
+  const soltas = telasVisiveis.filter(t => !IDS_AGRUPADOS.has(t.id));
+  const listaHome = [...soltas.filter(t => t.destaque), ...gruposVisiveis, ...soltas.filter(t => !t.destaque)];
+  const listaTela = grupoAtual ? grupoAtual.telas : listaHome;
+  const abrirGrupo = (g) => { if (g.telas.length === 1) abrir(g.telas[0].id); else setGrupo(g.id); };
   const msg = successMessage || errorMessage;
 
   return (
@@ -295,21 +312,23 @@ export default function AppMobile({
         .m-shell .bal-graus { display: flex !important; gap: 0.35rem !important; }
         .m-shell .bal-graus > button { flex: 1 1 0 !important; min-width: 0; padding: 0.55rem 0.15rem !important; font-size: 0.74rem !important; white-space: nowrap; text-align: center; }
         .m-btn { transition: transform .08s; }
+        .m-shell .m-grupo { position: relative; background: rgba(79,70,229,0.10) !important; border: 1px solid rgba(79,70,229,0.45) !important; font-weight: 600 !important; }
+        .m-shell .m-grupo-n { position: absolute; top: 5px; right: 6px; min-width: 1.15rem; padding: 0 0.3rem; border-radius: 999px; background: #4338ca; color: #fff; font-size: 0.65rem; line-height: 1.15rem; text-align: center; font-weight: 700; }
         .m-btn:active { transform: scale(0.97); }
       `}</style>
 
       {/* Barra superior */}
       <div style={{ position: 'sticky', top: 0, zIndex: 40, display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.7rem 0.9rem', paddingTop: 'calc(0.7rem + env(safe-area-inset-top, 0px))', background: '#1e3a8a', color: '#fff', boxShadow: '0 2px 6px rgba(0,0,0,0.2)' }}>
-        {tela && (
-          <button onClick={voltar} aria-label="Voltar ao menu" style={{ background: 'rgba(255,255,255,0.15)', border: 'none', color: '#fff', borderRadius: 8, padding: '0.35rem 0.7rem', fontSize: '1rem', cursor: 'pointer' }}>←</button>
+        {(tela || grupoAtual) && (
+          <button onClick={tela ? voltar : () => setGrupo(null)} aria-label="Voltar ao menu" style={{ background: 'rgba(255,255,255,0.15)', border: 'none', color: '#fff', borderRadius: 8, padding: '0.35rem 0.7rem', fontSize: '1rem', cursor: 'pointer' }}>←</button>
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 700, fontSize: '1rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {atual ? `${atual.icone} ${atual.titulo}` : 'SysMaçom-MG'}
+            {atual ? `${atual.icone} ${atual.titulo}` : grupoAtual ? `${grupoAtual.icone} ${grupoAtual.titulo}` : 'SysMaçom-MG'}
           </div>
-          {!atual && <div style={{ fontSize: '0.72rem', opacity: 0.85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{NOME_LOJA}</div>}
+          {!atual && !grupoAtual && <div style={{ fontSize: '0.72rem', opacity: 0.85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{NOME_LOJA}</div>}
         </div>
-        {!tela && (
+        {!tela && !grupoAtual && (
           <button onClick={onSair} style={{ background: 'rgba(255,255,255,0.15)', border: 'none', color: '#fff', borderRadius: 8, padding: '0.35rem 0.7rem', fontSize: '0.8rem', cursor: 'pointer' }}>Sair</button>
         )}
       </div>
@@ -322,29 +341,32 @@ export default function AppMobile({
 
       {!tela ? (
         <div className="m-conteudo">
-          <p style={{ margin: '0.2rem 0 0.8rem', fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
-            Olá, {String(userData?.nome || '').split(' ')[0] || 'Irmão'}! Escolha uma tela:
-          </p>
-          <PushMobile />
-          <AlertasMobile alertas={alertas} onAbrir={(id) => { if (liberada(id)) abrir(id); }} />
+          {!grupoAtual && (<>
+            <p style={{ margin: '0.2rem 0 0.8rem', fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
+              Olá, {String(userData?.nome || '').split(' ')[0] || 'Irmão'}! Escolha uma tela:
+            </p>
+            <PushMobile />
+            <AlertasMobile alertas={alertas} onAbrir={(id) => { if (liberada(id)) abrir(id); }} />
+          </>)}
           <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem' }}>
-            {telasVisiveis.map(t => t.destaque ? (
+            {listaTela.map(t => t.destaque ? (
               <button key={t.id} className="m-btn" onClick={() => abrir(t.id)}
                 style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.6rem', padding: '0.9rem', background: 'linear-gradient(135deg, #4f46e5 0%, #4338ca 100%)', color: '#fff', border: 'none', borderRadius: 14, boxShadow: '0 2px 8px rgba(67,56,202,0.35)', cursor: 'pointer', fontSize: '1rem', fontWeight: 700 }}>
                 <span style={{ fontSize: '1.5rem', lineHeight: 1 }}>{t.icone}</span>
                 {t.titulo}
               </button>
             ) : (
-              <button key={t.id} className="m-btn" onClick={() => abrir(t.id)}
+              <button key={t.id} className={`m-btn${t.ehGrupo ? ' m-grupo' : ''}`} onClick={() => (t.ehGrupo ? abrirGrupo(t) : abrir(t.id))}
                 style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.35rem', minHeight: 92, padding: '0.6rem 0.25rem', fontSize: '0.72rem', lineHeight: 1.2, textAlign: 'center', wordBreak: 'break-word', background: 'var(--color-surface, #fff)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 14, boxShadow: '0 1px 4px rgba(0,0,0,0.08)', cursor: 'pointer', fontWeight: 600 }}>
+                {t.ehGrupo && <span className="m-grupo-n">{t.telas.length}</span>}
                 <span style={{ fontSize: '1.7rem', lineHeight: 1 }}>{t.icone}</span>
                 {t.titulo}
               </button>
             ))}
           </div>
-          <button onClick={versaoCompleta} style={{ marginTop: '1.4rem', width: '100%', padding: '0.7rem', background: 'transparent', color: 'var(--color-text-muted)', border: '1px dashed var(--color-border)', borderRadius: 10, fontSize: '0.85rem', cursor: 'pointer' }}>
+          {!grupoAtual && <button onClick={versaoCompleta} style={{ marginTop: '1.4rem', width: '100%', padding: '0.7rem', background: 'transparent', color: 'var(--color-text-muted)', border: '1px dashed var(--color-border)', borderRadius: 10, fontSize: '0.85rem', cursor: 'pointer' }}>
             🖥️ Abrir versão completa
-          </button>
+          </button>}
         </div>
       ) : (
         <div className="m-conteudo">{liberada(tela) ? renderTela() : <p style={{ color: 'var(--color-text-muted)', textAlign: 'center', padding: '2rem 0' }}>🔒 Você não tem permissão para esta tela.</p>}</div>
