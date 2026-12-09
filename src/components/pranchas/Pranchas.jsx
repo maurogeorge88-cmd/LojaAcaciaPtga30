@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../supabaseClient';
 import { formatarData } from '../../utils/formatters';
-import { Filtro, ContagemFiltro } from '../mobile/FiltroMobile';
+import { Filtro, ContagemFiltro, chaveMes, CabecalhoMes, mesAberto } from '../mobile/FiltroMobile';
 import { dadosDaEleicao, gerarPranchaInstalacaoDocx, gerarPranchaInstalacaoPDF } from '../../utils/gerarPranchaInstalacao';
 
 const Pranchas = ({ pranchas, onUpdate, showSuccess, showError, permissoes, grauUsuario, mobile = false }) => {
@@ -18,6 +18,7 @@ const Pranchas = ({ pranchas, onUpdate, showSuccess, showError, permissoes, grau
   const [pranchaEditando, setPranchaEditando] = useState(null);
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [mesesOv, setMesesOv] = useState({});
   const [pranchaVisualizando, setPranchaVisualizando] = useState(null);
   const [modalVisualizar, setModalVisualizar] = useState(false);
   const [anoSelecionado, setAnoSelecionado] = useState(null);
@@ -447,7 +448,7 @@ const Pranchas = ({ pranchas, onUpdate, showSuccess, showError, permissoes, grau
           </div>}
             <div className="p-3 space-y-2" style={{width:"100%",boxSizing:"border-box",overflow:"hidden"}}>
               {(() => {
-                const getAnoPrancha = p => p.data_prancha ? new Date(p.data_prancha+'T00:00:00').getFullYear() : new Date().getFullYear();
+                const getAnoPrancha = p => mobile ? chaveMes(p.data_prancha) : (p.data_prancha ? new Date(p.data_prancha+'T00:00:00').getFullYear() : new Date().getFullYear());
                 // Ordena por data (mais recente primeiro) e, dentro do mesmo
                 // dia, pelo número da prancha (ordem natural: 001, 002, 010).
                 // Antes só ordenava por data — quando havia mais de uma
@@ -476,12 +477,16 @@ const Pranchas = ({ pranchas, onUpdate, showSuccess, showError, permissoes, grau
                 const anosGrupo = Object.keys(grupos).map(Number).sort((a,b) => b-a);
                 return anosGrupo.map(ano => (
                   <div key={ano}>
-                    {/* Cabeçalho do ano */}
+                    {mobile ? (
+                      <CabecalhoMes chave={ano} qtd={grupos[ano].length} rotuloQtd="prancha(s)" aberto={mesAberto(ano, anosGrupo, mesesOv, !!searchTerm)}
+                        onToggle={() => setMesesOv(o => ({ ...o, [ano]: !mesAberto(ano, anosGrupo, o, !!searchTerm) }))} />
+                    ) : (
                     <div style={{display:'flex',alignItems:'center',gap:'0.75rem',margin:'0.75rem 0 0.5rem',padding:'0.4rem 0.75rem',borderRadius:'var(--radius-lg)',background:'var(--color-surface-2)',borderLeft:'3px solid var(--color-accent)'}}>
                       <span style={{fontWeight:'700',fontSize:'0.9rem',color:'var(--color-accent)'}}>📅 {ano}</span>
                       <span style={{fontSize:'0.75rem',color:'var(--color-text-muted)'}}>{grupos[ano].length} prancha(s)</span>
                     </div>
-                    {grupos[ano].map((prancha, idx) => mobile ? (
+                    )}
+                    {(!mobile || mesAberto(ano, anosGrupo, mesesOv, !!searchTerm)) && grupos[ano].map((prancha, idx) => mobile ? (
                       <div key={prancha.id} className="m-keep" style={{border:'1px solid var(--color-border)',borderLeft:'4px solid var(--color-accent)',borderRadius:10,background:'var(--color-surface)',padding:'0.6rem 0.75rem',marginBottom:'0.45rem',display:'flex',flexDirection:'column',gap:4}}>
                         <div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'baseline'}}>
                           <b style={{color:'var(--color-accent)',fontSize:'0.95rem'}}>Nº {prancha.numero_prancha}</b>
