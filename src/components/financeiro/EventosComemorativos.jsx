@@ -1437,13 +1437,13 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
             </div>
             <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--color-text)' }}>Despesas ({despItens.length})</div>
             {lista(despItens, verDesp, setVerDesp, d => (
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{d.descricao}</span><strong style={{ whiteSpace: 'nowrap' }}>{fmtR(d.valor)}</strong></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span style={{ flex: 1, minWidth: 0, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere' }}>{d.descricao}</span><strong style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{fmtR(d.valor)}</strong></div>
             ))}
             <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--color-text)' }}>Cotas dos irmãos ({cotasItens.length})</div>
             {lista(cotasItens, verCotas, setVerCotas, c => (
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{c.nome} <span style={{ color: MUT }}>· {c.cotas} cota(s)</span></span>
-                <span style={{ whiteSpace: 'nowrap', textAlign: 'right' }}><strong>{fmtR(c.valor)}</strong><br /><span style={{ fontSize: '0.7rem', color: stTxt[c.st][1] }}>{stTxt[c.st][0]}</span></span>
+                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere' }}>{c.nome} <span style={{ color: MUT }}>· {c.cotas} cota(s)</span></span>
+                <span style={{ whiteSpace: 'nowrap', textAlign: 'right', flexShrink: 0 }}><strong>{fmtR(c.valor)}</strong><br /><span style={{ fontSize: '0.7rem', color: stTxt[c.st][1] }}>{stTxt[c.st][0]}</span></span>
               </div>
             ))}
             <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '0.6rem 0.7rem', display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem' }}>
@@ -2372,10 +2372,10 @@ export default function EventosComemorativos({ showSuccess, showError, podeEdita
     const MUT = 'var(--color-text-muted)';
     const rs = eventosFiltrados.map(e => resumos[e.id]).filter(Boolean);
     const soma = (k) => rs.reduce((a, r) => a + (r[k] || 0), 0);
-    const kpi = (rot, val, cor, sub) => (
-      <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '0.6rem 0.7rem', minWidth: 0 }}>
+    const kpi = (rot, val, cor, sub, compacto) => (
+      <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: compacto ? '0.5rem 0.45rem' : '0.6rem 0.7rem', minWidth: 0 }}>
         <div style={{ fontSize: '0.68rem', color: MUT }}>{rot}</div>
-        <div style={{ fontSize: '1.05rem', fontWeight: 800, color: cor || 'var(--color-text)', overflowWrap: 'anywhere' }}>{val}</div>
+        <div style={{ fontSize: compacto ? '0.82rem' : '1.05rem', fontWeight: 800, color: cor || 'var(--color-text)', overflowWrap: 'anywhere' }}>{val}</div>
         {sub && <div style={{ fontSize: '0.68rem', color: MUT }}>{sub}</div>}
       </div>
     );
@@ -2387,12 +2387,17 @@ export default function EventosComemorativos({ showSuccess, showError, podeEdita
           <Filtro rotulo="Situação" valor={filtroStatus} onChange={setFiltroStatus} opcoes={[['todos', 'Todos', eventos.length], ['aberto', 'Em aberto', eventos.filter(e => e.status !== 'encerrado').length], ['encerrado', 'Encerrado', eventos.filter(e => e.status === 'encerrado').length]]} />
         </div>
         {!carregando && rs.length > 0 && (
-          <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.5rem' }}>
-            {kpi('Eventos', eventosFiltrados.length)}
-            {kpi('Custo total', fmtR(soma('totalDespesas')), '#ef4444')}
-            {kpi('Recebido dos irmãos', fmtR(soma('recebido')), '#10b981', `pendente ${fmtR(soma('pendente'))}`)}
-            {kpi('A cargo da Loja', fmtR(soma('lojaTotal')), '#6366f1')}
-          </div>
+          <>
+            <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.5rem' }}>
+              {kpi('Eventos', eventosFiltrados.length)}
+              {kpi('Custo total', fmtR(soma('totalDespesas')), '#ef4444')}
+            </div>
+            <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.5rem' }}>
+              {kpi('Parte irmãos', fmtR(soma('cobradoIrmaos')), '#10b981', null, true)}
+              {kpi('Parte Loja', fmtR(soma('lojaTotal')), '#6366f1', null, true)}
+              {kpi('Recebido irmãos', fmtR(soma('recebido')), '#3b82f6', null, true)}
+            </div>
+          </>
         )}
         <ContagemFiltro total={eventosFiltrados.length} rotulo="evento(s)" ativo={filtroAno !== 'todos' || filtroStatus !== 'todos'} onLimpar={() => { setFiltroAno('todos'); setFiltroStatus('todos'); }} />
         {carregando && <div style={{ textAlign: 'center', padding: '2rem', color: MUT }}>Carregando eventos...</div>}
