@@ -4,8 +4,9 @@
 import React, { useState, useMemo } from 'react';
 import ModalRecurso from './ModalRecurso';
 import { inp, card, btn, moeda, dataBR, resumoDoRecurso, idsDoRamo } from './comum';
+import { Filtro, ContagemFiltro } from '../mobile/FiltroMobile';
 
-export default function ListaRecursos({ dados, podeEditar, onAbrir, onChange, showSuccess, showError }) {
+export default function ListaRecursos({ dados, podeEditar, onAbrir, onChange, showSuccess, showError, mobile = false }) {
   const { entes, recursos, saldos, equipamentos, nfs } = dados;
   const [filtroEnte, setFiltroEnte] = useState('todos');
   const [filtroSit, setFiltroSit] = useState('todos');
@@ -27,6 +28,18 @@ export default function ListaRecursos({ dados, podeEditar, onAbrir, onChange, sh
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      {mobile ? (
+        <div>
+          <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="🔍 Buscar por título, processo, finalidade"
+            style={{ width: '100%', boxSizing: 'border-box', height: '2.6rem', padding: '0 0.8rem', borderRadius: 9, background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border-light)', fontSize: '0.9rem', marginBottom: 8 }} />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Filtro rotulo="Ente" valor={String(filtroEnte)} onChange={setFiltroEnte} opcoes={[['todos', 'Todos os entes'], ...(entes || []).map(o => [String(o.id), o.rotulo])]} />
+            <Filtro rotulo="Situação" valor={filtroSit} onChange={setFiltroSit} opcoes={[['todos', 'Todas', (recursos || []).length], ['aberto', 'Abertos', (recursos || []).filter(r => r.situacao !== 'encerrado').length], ['encerrado', 'Encerrados', (recursos || []).filter(r => r.situacao === 'encerrado').length]]} />
+          </div>
+          <ContagemFiltro total={lista.length} rotulo="recurso(s)" ativo={!!busca || filtroEnte !== 'todos' || filtroSit !== 'todos'} onLimpar={() => { setBusca(''); setFiltroEnte('todos'); setFiltroSit('todos'); }} />
+          <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)' }}>recebido <strong style={{ color: 'var(--color-text)' }}>{moeda(tot.rec)}</strong> • aplicado <strong style={{ color: 'var(--color-text)' }}>{moeda(tot.ap)}</strong> • saldo <strong style={{ color: 'var(--color-text)' }}>{moeda(tot.sal)}</strong></div>
+        </div>
+      ) : (
       <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
           <div>
@@ -52,6 +65,8 @@ export default function ListaRecursos({ dados, podeEditar, onAbrir, onChange, sh
           {lista.length} recurso(s) • recebido <strong style={{ color: 'var(--color-text)' }}>{moeda(tot.rec)}</strong> • aplicado <strong style={{ color: 'var(--color-text)' }}>{moeda(tot.ap)}</strong> • saldo <strong style={{ color: 'var(--color-text)' }}>{moeda(tot.sal)}</strong>
         </div>
       </div>
+
+      )}
 
       {lista.length === 0 && <div style={{ ...card, textAlign: 'center', color: 'var(--color-text-muted)' }}>Nenhum recurso encontrado.</div>}
 
