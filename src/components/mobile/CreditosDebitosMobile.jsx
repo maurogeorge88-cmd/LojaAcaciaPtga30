@@ -171,6 +171,9 @@ function Detalhe({ id, podeQuitar, showSuccess, showError }) {
   const [data, setData] = useState(hojeISO());
   const [meio, setMeio] = useState('pix');
   const [salvando, setSalvando] = useState(false);
+  const [verPagas, setVerPagas] = useState(false);
+  const [verFuturas, setVerFuturas] = useState(false);
+  const [qtdFuturas, setQtdFuturas] = useState(5);
 
   const carregar = useCallback(async () => {
     const { data: o } = await supabase.from('operacoes_credito_debito').select('*').eq('id', id).single();
@@ -238,26 +241,90 @@ function Detalhe({ id, podeQuitar, showSuccess, showError }) {
         </div>
       </div>
       <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--color-text)' }}>Parcelas ({parcelas.length})</div>
-      <div style={{ border: '1px solid var(--color-border)', borderRadius: 10, background: 'var(--color-surface)' }}>
-        {parcelas.map((p, i) => {
+      {(() => {
+        const pagas = parcelas.filter((p) => p.status === 'pago');
+        const abertas = parcelas.filter((p) => p.status === 'pendente' || p.status === 'atrasado');
+        const atrasadas = abertas.filter((p) => p.status === 'atrasado');
+        const pendentes = abertas.filter((p) => p.status === 'pendente');
+        const atual = pendentes[0] || null;
+        const futuras = pendentes.slice(1);
+        const totalPago = pagas.reduce((s2, p) => s2 + Number(p.valor_pago || 0), 0);
+        const totalFuturas = futuras.reduce((s2, p) => s2 + Number(p.valor || 0), 0);
+        const podeBotao = podeQuitar && op.status === 'ativo';
+        const faixa = (aberto, onClick, children) => (
+          <button type="button" onClick={onClick} style={{ width: '100%', textAlign: 'left', background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '0.6rem 0.7rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: '0.82rem', minWidth: 0 }}>{children}</span>
+            <span style={{ color: MUT }}>{aberto ? '▴' : '▾'}</span>
+          </button>
+        );
+        const linha = (p, i, destaque) => {
           const [txt, c] = st[p.status] || st.pendente;
-          const aberta = p.status === 'pendente' || p.status === 'atrasado';
+          const dias = Math.round((new Date(`${String(p.data_vencimento).slice(0, 10)}T12:00:00`) - new Date(`${hojeISO()}T12:00:00`)) / 86400000);
+          const quando = p.status === 'pago' ? `paga em ${fmtD(p.data_pagamento)}` : p.status === 'atrasado' ? `atrasada${p.dias_atraso ? ` há ${p.dias_atraso} dia(s)` : ''}` : dias === 0 ? 'vence hoje' : dias === 1 ? 'vence amanhã' : dias > 0 ? `vence em ${dias} dias` : txt;
+          const cor = p.status === 'atrasado' ? '#ef4444' : p.status === 'pago' ? '#10b981' : dias <= 7 ? '#f59e0b' : MUT;
           return (
-            <div key={p.id} style={{ padding: '0.55rem 0.7rem', borderTop: i ? '1px solid var(--color-border)' : 'none', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: '0.82rem' }}>
+            <div key={p.id} style={{ padding: '0.55rem 0.7rem', borderTop: i ? '1px solid var(--color-border)' : 'none', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: '0.82rem', ...(destaque ? { background: `${cor}14` } : {}) }}>
               <span style={{ minWidth: 0 }}>
                 <span style={{ display: 'block', fontWeight: 600 }}>Parcela {p.numero_parcela} · {fmtD(p.data_vencimento)}</span>
-                <span style={{ fontSize: '0.7rem', color: c, fontWeight: 700 }}>{txt}{p.status === 'pago' && p.data_pagamento ? ` em ${fmtD(p.data_pagamento)}` : ''}</span>
+                <span style={{ fontSize: '0.7rem', color: cor, fontWeight: 700 }}>{quando}</span>
               </span>
               <span style={{ textAlign: 'right', flexShrink: 0 }}>
                 <strong style={{ display: 'block' }}>{brl(p.status === 'pago' ? p.valor_pago : p.valor)}</strong>
-                {podeQuitar && aberta && op.status === 'ativo' && (
+                {podeBotao && p.status !== 'pago' && (p.status === 'atrasado' || destaque) && (
                   <button type="button" onClick={() => abrirQuitar(p)} style={{ marginTop: 4, height: '1.9rem', padding: '0 0.8rem', borderRadius: 8, border: 'none', background: 'var(--color-accent)', color: '#fff', fontWeight: 700, fontSize: '0.75rem' }}>Quitar</button>
                 )}
               </span>
             </div>
           );
-        })}
-      </div>
+        };
+        const caixa = (itens, destaque) => (
+          <div style={{ border: '1px solid var(--color-border)', borderRadius: 10, background: 'var(--color-surface)', overflow: 'hidden' }}>
+            {itens.map((p, i) => linha(p, i, destaque))}
+          </div>
+        );
+        return (
+          <>
+            {pagas.length > 0 && (
+              <>
+                {faixa(verPagas, () => setVerPagas(!verPagas), (
+                  <>✅ Quitadas: <strong>{pagas.length} de {parcelas.length}</strong><br /><span style={{ fontSize: '0.72rem', color: MUT }}>total pago {brl(totalPago)}</span></>
+                ))}
+                {verPagas && caixa(pagas, false)}
+              </>
+            )}
+            {atrasadas.length > 0 && (
+              <>
+                <div style={{ fontSize: '0.72rem', color: '#ef4444', fontWeight: 700 }}>Atrasadas ({atrasadas.length})</div>
+                {caixa(atrasadas, true)}
+              </>
+            )}
+            {atual && (
+              <>
+                <div style={{ fontSize: '0.72rem', color: MUT, fontWeight: 700 }}>Atual</div>
+                {caixa([atual], true)}
+              </>
+            )}
+            {futuras.length > 0 && (
+              <>
+                {faixa(verFuturas, () => setVerFuturas(!verFuturas), (
+                  <>🕒 Futuras: <strong>{futuras.length} parcela(s)</strong><br /><span style={{ fontSize: '0.72rem', color: MUT }}>a pagar {brl(totalFuturas)} · próxima {fmtD(futuras[0].data_vencimento)}</span></>
+                ))}
+                {verFuturas && (
+                  <>
+                    {caixa(futuras.slice(0, qtdFuturas), false)}
+                    {futuras.length > qtdFuturas && (
+                      <button type="button" onClick={() => setQtdFuturas(qtdFuturas + 5)} style={{ width: '100%', background: 'none', border: '1px solid var(--color-border)', borderRadius: 10, padding: '0.55rem', fontSize: '0.78rem', fontWeight: 700, color: 'var(--color-accent)' }}>
+                        Ver mais 5 ({futuras.length - qtdFuturas} restantes)
+                      </button>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+            {pagas.length === 0 && abertas.length === 0 && <div style={{ padding: '0.7rem', fontSize: '0.8rem', color: MUT }}>Nenhuma parcela.</div>}
+          </>
+        );
+      })()}
       {alvo && createPortal(
         <div onClick={() => !salvando && setAlvo(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 3600, display: 'flex', alignItems: 'flex-end' }}>
           <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', background: 'var(--color-surface)', borderRadius: '16px 16px 0 0', padding: '1rem 1rem calc(1rem + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: '0.7rem', maxHeight: '85dvh', overflowY: 'auto' }}>
