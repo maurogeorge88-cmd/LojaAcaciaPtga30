@@ -1728,10 +1728,21 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
       'visualizar': true,
       'quadro': true,
       'lojas': podeLojasMaconicas(userData),
+      'pranchas': verM('pranchas'),
+      'editais': verM('balaustres'),
+      'licencas-situacoes': verM('licencas'),
+      'comendas': verM('comendas'),
     };
     return (
       <AppMobile
         telasPermitidas={telasPermitidas}
+        pranchas={pranchas}
+        onUpdatePranchas={loadPranchas}
+        editais={editais}
+        onUpdateEditais={loadEditais}
+        grauUsuario={grauUsuarioLogado}
+        podeEditarLicencas={pode(mapaPermissoes, 'licencas', 'editar') || pode(mapaPermissoes, 'cadastro_irmaos', 'editar')}
+        podeEditarComendas={pode(mapaPermissoes, 'comendas', 'editar')}
         userData={userData}
         irmaoLogadoId={irmaoLogadoId}
         permissoes={permissoes}
@@ -1744,7 +1755,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
         usuarios={usuarios}
         onUpdateUsuarios={loadUsuarios}
         podeConfirmarVisitas={podeConfirmarVisitaExterna(userData)}
-        onAbrirTela={(id) => { if (id === 'balaustres') setCurrentPage('balaustres'); if (id === 'painel') setCurrentPage('dashboard'); }}
+        onAbrirTela={(id) => { if (id === 'balaustres') setCurrentPage('balaustres'); if (id === 'painel') setCurrentPage('dashboard'); if (id === 'editais') setCurrentPage('editais'); if (id === 'pranchas') { loadPranchas(); } }}
         painelNode={<Dashboard irmaos={irmaos} balaustres={balaustres} cronograma={cronograma} mobile />}
         balaustresNode={
           <Balaustres
