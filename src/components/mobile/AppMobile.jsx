@@ -21,6 +21,10 @@ import SessoesMobile from './SessoesMobile';
 import ComodatosMobile from './ComodatosMobile';
 import VisitasOutrasLojasMobile from './VisitasOutrasLojasMobile';
 import Comunicados from '../Comunicados';
+import LicencasSituacoes from '../irmaos/LicencasSituacoes';
+import Comendas from '../irmaos/Comendas';
+import Pranchas from '../pranchas/Pranchas';
+import Editais from '../editais/Editais';
 import { supabase } from '../../supabaseClient';
 import AlertasMobile, { useAlertasMobile } from './AlertasMobile';
 import PushMobile from './PushMobile';
@@ -67,6 +71,10 @@ const TELAS = [
   { id: 'lojas',         icone: '🏛️', titulo: 'Lojas Maçônicas' },
   { id: 'projetos',      icone: '🎯', titulo: 'Projetos / Campanhas' },
   { id: 'comissoes',     icone: '🏛️', titulo: 'Comissões' },
+  { id: 'pranchas',      icone: '📄', titulo: 'Pranchas' },
+  { id: 'editais',       icone: '📢', titulo: 'Editais' },
+  { id: 'licencas-situacoes', icone: '🗓️', titulo: 'Licenças e Situações' },
+  { id: 'comendas',      icone: '🎖️', titulo: 'Comendas' },
   { id: 'sessoes',       icone: '📝', titulo: 'Sessões e presença' },
   { id: 'visitas',       icone: '🧳', titulo: 'Visitas a outras Lojas' },
   { id: 'comodatos',     icone: '♿', titulo: 'Comodatos' },
@@ -78,9 +86,9 @@ const TELAS = [
 // Grupos do menu inicial: botão que abre outros botões. Telas fora de grupo ficam soltas na tela inicial.
 const GRUPOS = [
   { id: 'g-irmao',  icone: '🙋', titulo: 'Dados do Irmão',      itens: ['meu-cadastro', 'meus-dados', 'minhas-financas', 'minhas-presencas'] },
-  { id: 'g-loja',   icone: '🏦', titulo: 'Dados da Loja',       itens: ['balaustres', 'financas-loja', 'comissoes', 'projetos'] },
+  { id: 'g-loja',   icone: '🏦', titulo: 'Dados da Loja',       itens: ['balaustres', 'financas-loja', 'comissoes', 'projetos', 'pranchas', 'editais'] },
   { id: 'g-pres',   icone: '🗓️', titulo: 'Presenças e Visitas', itens: ['sessoes', 'visitas', 'lojas'] },
-  { id: 'g-irmaos', icone: '👥', titulo: 'Irmãos',              itens: ['visualizar', 'quadro', 'aniversariantes'] },
+  { id: 'g-irmaos', icone: '👥', titulo: 'Irmãos',              itens: ['visualizar', 'quadro', 'aniversariantes', 'licencas-situacoes', 'comendas'] },
 ];
 const IDS_AGRUPADOS = new Set(GRUPOS.flatMap(g => g.itens));
 
@@ -88,6 +96,7 @@ export default function AppMobile({
   userData, irmaoLogadoId, permissoes, permissoesCronograma, telasPermitidas,
   irmaos, comissoes, onUpdateIrmaos, onUpdateComissoes, podeConfirmarVisitas,
   balaustresNode, painelNode, onAbrirTela, onSair,
+  pranchas, onUpdatePranchas, editais, onUpdateEditais, grauUsuario, podeEditarLicencas, podeEditarComendas,
   corpoAdmin, usuarios, onUpdateUsuarios,
   showSuccess, showError, successMessage, errorMessage,
 }) {
@@ -213,6 +222,14 @@ export default function AppMobile({
         return <AdministracaoMobile corpoAdmin={corpoAdmin || []} irmaos={irmaos || []} showError={showError} />;
       case 'gerenciar-acesso':
         return <GerenciarAcessoMobile usuarios={usuarios || []} onUpdate={onUpdateUsuarios} showSuccess={showSuccess} showError={showError} />;
+      case 'licencas-situacoes':
+        return <LicencasSituacoes podeEditar={!!podeEditarLicencas} showSuccess={showSuccess} showError={showError} mobile />;
+      case 'comendas':
+        return <Comendas permissoes={{ ...permissoes, canEdit: !!podeEditarComendas }} userData={userData} showSuccess={showSuccess} showError={showError} mobile />;
+      case 'pranchas':
+        return <Pranchas pranchas={pranchas || []} onUpdate={onUpdatePranchas} showSuccess={showSuccess} showError={showError} permissoes={permissoes} grauUsuario={grauUsuario} mobile />;
+      case 'editais':
+        return <Editais editais={editais || []} onUpdate={onUpdateEditais} showSuccess={showSuccess} showError={showError} permissoes={permissoes} grauUsuario={grauUsuario} mobile />;
       case 'painel':
         return painelNode;
       default:
