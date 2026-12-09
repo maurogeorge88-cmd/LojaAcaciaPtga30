@@ -1730,6 +1730,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
       'minhas-financas': ehIrmaoM,
       'financas-loja': verM('financeiro'),
       'eventos-comemorativos': verM('financeiro'),
+      'creditos-debitos': verM('financeiro'),
       'minhas-presencas': ehIrmaoM,
       'balaustres': verM('balaustres'),
       'cronograma': verM('cronograma'),
