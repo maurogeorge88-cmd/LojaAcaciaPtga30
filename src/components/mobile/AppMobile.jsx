@@ -27,6 +27,7 @@ import Pranchas from '../pranchas/Pranchas';
 import Editais from '../editais/Editais';
 import Caridade from '../caridade/Caridade';
 import Eventos from '../filantropia/Eventos';
+import RecursosPublicos from '../recursospublicos/RecursosPublicos';
 import { supabase } from '../../supabaseClient';
 import AlertasMobile, { useAlertasMobile } from './AlertasMobile';
 import PushMobile from './PushMobile';
@@ -81,6 +82,7 @@ const TELAS = [
   { id: 'visitas',       icone: '🧳', titulo: 'Visitas a outras Lojas' },
   { id: 'comodatos',     icone: '♿', titulo: 'Comodatos' },
   { id: 'caridade',      icone: '❤️', titulo: 'Caridade' },
+  { id: 'recursos-publicos', icone: '🏛️', titulo: 'Recursos Públicos' },
   { id: 'eventos',       icone: '🎉', titulo: 'Eventos' },
   { id: 'comunicados',   icone: '📣', titulo: 'Comunicados' },
   { id: 'administracao', icone: '👔', titulo: 'Administração' },
@@ -93,7 +95,7 @@ const GRUPOS = [
   { id: 'g-loja',   icone: '🏦', titulo: 'Dados da Loja',       itens: ['financas-loja', 'comissoes', 'projetos', 'balaustres', 'pranchas', 'editais'] },
   { id: 'g-pres',   icone: '🗓️', titulo: 'Presenças e Visitas', itens: ['sessoes', 'visitas', 'lojas'] },
   { id: 'g-irmaos', icone: '👥', titulo: 'Irmãos',              itens: ['visualizar', 'quadro', 'aniversariantes', 'licencas-situacoes', 'comendas'] },
-  { id: 'g-filantropia', icone: '🤝', titulo: 'Filantropia', itens: ['comodatos', 'caridade', 'eventos'] },
+  { id: 'g-filantropia', icone: '🤝', titulo: 'Filantropia', itens: ['comodatos', 'caridade', 'eventos', 'recursos-publicos'] },
 ];
 const IDS_AGRUPADOS = new Set(GRUPOS.flatMap(g => g.itens));
 
@@ -239,6 +241,8 @@ export default function AppMobile({
         return <Caridade permissoes={permissoes} showSuccess={showSuccess} showError={showError} mobile />;
       case 'eventos':
         return <Eventos userPermissions={eventosPermissoes} userData={userData} mobile />;
+      case 'recursos-publicos':
+        return <RecursosPublicos podeEditar={false} showSuccess={showSuccess} showError={showError} mobile />;
       case 'painel':
         return painelNode;
       default:
