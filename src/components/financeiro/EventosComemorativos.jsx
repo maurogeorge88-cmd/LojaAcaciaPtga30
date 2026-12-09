@@ -10,6 +10,8 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '../../supabaseClient';
 import { calcularRateio, custeioAtivo, descricaoComCusteio, cotasConvidados, semCobranca, resumirEvento, somaContribuicoes } from './utils/rateioCusteio';
 import { confirmar } from '../common/ConfirmDialog';
+import { createPortal } from 'react-dom';
+import Filtro, { ContagemFiltro } from '../mobile/FiltroMobile';
 
 // ─────────────────────────────────────────────
 //  Helpers
@@ -900,8 +902,14 @@ const TabelaParticipantes = ({ participantes, valorCota, encerrado, setPartEdit,
 // ─────────────────────────────────────────────
 //  Detalhe do Evento
 // ─────────────────────────────────────────────
-const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, showError, podeEditar = false, categorias = [], onEventoAtualizado }) => {
+const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, showError, podeEditar = false, categorias = [], onEventoAtualizado, mobile = false }) => {
   const [evento, setEvento] = useState(eventoInit);
+  const [sheetEnvio, setSheetEnvio] = useState(false);
+  const [catEnvio, setCatEnvio] = useState('');
+  const [vencEnvio, setVencEnvio] = useState(hojeISO());
+  const [enviando, setEnviando] = useState(false);
+  const [verDesp, setVerDesp] = useState(false);
+  const [verCotas, setVerCotas] = useState(false);
   const [despesas, setDespesas] = useState([]);
   const [creditos, setCreditos] = useState([]);   // receitas avulsas vinculadas ao evento (não são cotas do rateio)
   const [despDiretas, setDespDiretas] = useState([]);   // despesas lançadas direto no evento (sem Finanças Loja)
@@ -1338,6 +1346,142 @@ const DetalheEvento = ({ evento: eventoInit, onVoltar, irmaos, showSuccess, show
   };
 
   const encerrado = evento.status === 'encerrado';
+
+  if (mobile) {
+    const MUT = 'var(--color-text-muted)';
+    const kpi = (rot, val, cor, sub) => (
+      <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '0.6rem 0.7rem', minWidth: 0 }}>
+        <div style={{ fontSize: '0.68rem', color: MUT }}>{rot}</div>
+        <div style={{ fontSize: '1.05rem', fontWeight: 800, color: cor || 'var(--color-text)', overflowWrap: 'anywhere' }}>{val}</div>
+        {sub && <div style={{ fontSize: '0.68rem', color: MUT }}>{sub}</div>}
+      </div>
+    );
+    const porIrmaoLanc = {};
+    lancCotas.forEach(l => { (porIrmaoLanc[l.origem_irmao_id] = porIrmaoLanc[l.origem_irmao_id] || []).push(l); });
+    const recebido = lancCotas.filter(l => l.status === 'pago').reduce((a, l) => a + parseFloat(l.valor || 0), 0);
+    const pendente = lancCotas.filter(l => l.status !== 'pago').reduce((a, l) => a + parseFloat(l.valor || 0), 0);
+    const cobraveis = participantes.filter(p => p.irmao_id && !semCobranca(p));
+    const aEnviar = cobraveis.filter(p => !porIrmaoLanc[p.irmao_id]);
+    const despItens = [...despDiretas.map(d => ({ id: 'd' + d.id, descricao: d.descricao, valor: parseFloat(d.valor || 0) })),
+      ...despesas.filter(d => d.tipo === 'despesa').map(d => ({ id: 'l' + d.id, descricao: d.descricao, valor: parseFloat(d.valor || 0) }))]
+      .sort((a, b) => b.valor - a.valor);
+    const cotasItens = cobraveis.map(p => {
+      const ls = porIrmaoLanc[p.irmao_id] || [];
+      const st = ls.length === 0 ? 'nao' : ls.every(l => l.status === 'pago') ? 'pago' : 'pendente';
+      return { id: p.id, nome: p.irmaos?.nome || '—', cotas: parseFloat(p.cotas || 0), valor: rateio.porParticipante[p.id]?.total ?? parseFloat(p.cotas || 0) * valorCota, st };
+    }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+    const stTxt = { pago: ['pago', '#10b981'], pendente: ['pendente', '#f59e0b'], nao: ['não enviada', MUT] };
+    const lista = (itens, ver, setVer, render) => (
+      <div style={{ border: '1px solid var(--color-border)', borderRadius: 10, background: 'var(--color-surface)' }}>
+        {itens.length === 0 && <div style={{ padding: '0.7rem', fontSize: '0.8rem', color: MUT }}>Nenhum registro.</div>}
+        {(ver ? itens : itens.slice(0, 3)).map((it, i) => (
+          <div key={it.id} style={{ padding: '0.5rem 0.7rem', borderTop: i ? '1px solid var(--color-border)' : 'none', fontSize: '0.82rem' }}>{render(it)}</div>
+        ))}
+        {itens.length > 3 && (
+          <button type="button" onClick={() => setVer(!ver)} style={{ width: '100%', background: 'none', border: 'none', borderTop: '1px solid var(--color-border)', padding: '0.55rem', fontSize: '0.78rem', fontWeight: 700, color: 'var(--color-accent)' }}>
+            {ver ? 'Mostrar menos' : `Ver todas (${itens.length})`}
+          </button>
+        )}
+      </div>
+    );
+    const enviarMobile = async () => {
+      if (valorCota <= 0) { showError('Defina o valor da cota (lance as despesas) antes de enviar.'); return; }
+      if (!catEnvio) { showError('Selecione uma categoria.'); return; }
+      if (!vencEnvio) { showError('Informe o vencimento.'); return; }
+      if (aEnviar.length === 0) { showError('Não há cotas a enviar.'); return; }
+      setEnviando(true);
+      try {
+        const inserts = aEnviar.map(p => {
+          const item = rateio.porParticipante[p.id];
+          const valor = (item ? item.total : valorCota * parseFloat(p.cotas || 1)).toFixed(2);
+          return {
+            tipo: 'receita', categoria_id: catEnvio,
+            descricao: descricaoComCusteio(`Cota — ${evento.nome}`, item),
+            valor: parseFloat(valor), data_lancamento: hojeISO(), data_vencimento: vencEnvio,
+            status: 'pendente', tipo_pagamento: 'pix', origem_tipo: 'Irmao',
+            origem_irmao_id: p.irmao_id, evento_comemorativo_id: evento.id, cota_rateio: true,
+          };
+        });
+        const { error } = await supabase.from('lancamentos_loja').insert(inserts);
+        if (error) throw error;
+        showSuccess(`${inserts.length} cota(s) enviada(s) ao financeiro da Loja.`);
+        setSheetEnvio(false);
+        await carregar();
+      } catch (e) {
+        showError('Erro ao enviar cotas: ' + e.message);
+      } finally { setEnviando(false); }
+    };
+    const principais = categorias.filter(c => c.nivel === 1);
+    const opcoesCat = [];
+    principais.forEach(pai => {
+      opcoesCat.push(<option key={pai.id} value={pai.id}>{pai.nome}</option>);
+      categorias.filter(x => x.nivel === 2 && x.categoria_pai_id === pai.id).forEach(sub => opcoesCat.push(<option key={sub.id} value={sub.id}>{'  ↳ '}{sub.nome}</option>));
+    });
+    const campo = { width: '100%', boxSizing: 'border-box', height: '2.6rem', padding: '0 0.7rem', borderRadius: 9, background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border-light)', fontSize: '0.9rem' };
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <button type="button" onClick={onVoltar} aria-label="Voltar" style={{ background: 'none', border: '1px solid var(--color-border)', borderRadius: 9, width: '2.4rem', height: '2.4rem', color: 'var(--color-text)', fontSize: '1.1rem' }}>←</button>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 700, color: 'var(--color-text)', overflowWrap: 'anywhere' }}>{evento.nome} — {evento.ano}</div>
+            <div style={{ fontSize: '0.75rem', color: MUT }}>{evento.data_evento ? fmtD(evento.data_evento) + ' · ' : ''}{encerrado ? 'Encerrado' : 'Em aberto'}</div>
+          </div>
+        </div>
+        {carregando ? <div style={{ textAlign: 'center', padding: '2rem', color: MUT }}>Carregando...</div> : (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.5rem' }} className="m-keep">
+              {kpi('Total de despesas', fmtR(totalDespesas), '#ef4444')}
+              {kpi('Valor da cota', valorCota > 0 ? fmtR(valorCota) : '—', null, `${totalCotas.toFixed(1)} cotas`)}
+              {kpi('Recebido', fmtR(recebido), '#10b981')}
+              {kpi('Pendente', fmtR(pendente), '#f59e0b')}
+            </div>
+            <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--color-text)' }}>Despesas ({despItens.length})</div>
+            {lista(despItens, verDesp, setVerDesp, d => (
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{d.descricao}</span><strong style={{ whiteSpace: 'nowrap' }}>{fmtR(d.valor)}</strong></div>
+            ))}
+            <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--color-text)' }}>Cotas dos irmãos ({cotasItens.length})</div>
+            {lista(cotasItens, verCotas, setVerCotas, c => (
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{c.nome} <span style={{ color: MUT }}>· {c.cotas} cota(s)</span></span>
+                <span style={{ whiteSpace: 'nowrap', textAlign: 'right' }}><strong>{fmtR(c.valor)}</strong><br /><span style={{ fontSize: '0.7rem', color: stTxt[c.st][1] }}>{stTxt[c.st][0]}</span></span>
+              </div>
+            ))}
+            <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '0.6rem 0.7rem', display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem' }}>
+              <span style={{ color: MUT }}>Cotas enviadas ao financeiro</span>
+              <strong>{cobraveis.length - aEnviar.length} de {cobraveis.length}</strong>
+            </div>
+            {podeEditar && !encerrado && aEnviar.length > 0 && (
+              <button type="button" onClick={() => setSheetEnvio(true)} style={{ width: '100%', height: '3rem', borderRadius: 10, border: 'none', background: 'var(--color-accent)', color: '#fff', fontWeight: 700, fontSize: '0.95rem' }}>
+                Enviar ao Financeiro da Loja ({aEnviar.length})
+              </button>
+            )}
+          </>
+        )}
+        {sheetEnvio && createPortal(
+          <div onClick={() => !enviando && setSheetEnvio(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 1200, display: 'flex', alignItems: 'flex-end' }}>
+            <div onClick={e => e.stopPropagation()} style={{ width: '100%', background: 'var(--color-surface)', borderRadius: '16px 16px 0 0', padding: '1rem 1rem calc(1rem + env(safe-area-inset-bottom))', display: 'flex', flexDirection: 'column', gap: '0.7rem', maxHeight: '85dvh', overflowY: 'auto' }}>
+              <div style={{ fontWeight: 700, color: 'var(--color-text)' }}>Enviar cotas ao financeiro</div>
+              <div style={{ fontSize: '0.8rem', color: MUT }}>{aEnviar.length} irmão(s) receberão um lançamento pendente de cota em Finanças da Loja.</div>
+              <div>
+                <label style={{ fontSize: '0.72rem', color: MUT, fontWeight: 600 }}>Categoria *</label>
+                <select value={catEnvio} onChange={e => setCatEnvio(e.target.value)} style={campo}>
+                  <option value="">Selecione...</option>
+                  {opcoesCat}
+                </select>
+              </div>
+              <div>
+                <label style={{ fontSize: '0.72rem', color: MUT, fontWeight: 600 }}>Vencimento *</label>
+                <input type="date" value={vencEnvio} onChange={e => setVencEnvio(e.target.value)} style={campo} />
+              </div>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <button type="button" disabled={enviando} onClick={() => setSheetEnvio(false)} style={{ flex: 1, height: '2.9rem', borderRadius: 10, border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text)', fontWeight: 600 }}>Cancelar</button>
+                <button type="button" disabled={enviando} onClick={enviarMobile} style={{ flex: 2, height: '2.9rem', borderRadius: 10, border: 'none', background: 'var(--color-accent)', color: '#fff', fontWeight: 700 }}>{enviando ? 'Enviando...' : 'Confirmar envio'}</button>
+              </div>
+            </div>
+          </div>, document.body)}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -2104,7 +2248,7 @@ const ChipPessoas = ({ children }) => (
   </span>
 );
 
-export default function EventosComemorativos({ showSuccess, showError, podeEditar = false }) {
+export default function EventosComemorativos({ showSuccess, showError, podeEditar = false, mobile = false }) {
   const [eventos, setEventos] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [eventoAtivo, setEventoAtivo] = useState(null);
@@ -2207,9 +2351,10 @@ export default function EventosComemorativos({ showSuccess, showError, podeEdita
 
   if (eventoAtivo) {
     return (
-      <div style={{ padding: '1.5rem clamp(0.75rem, 5vw, 2cm)', maxWidth: 'none', margin: 0 }}>
+      <div style={mobile ? { padding: 0 } : { padding: '1.5rem clamp(0.75rem, 5vw, 2cm)', maxWidth: 'none', margin: 0 }}>
         <style>{CSS_GRADE}</style>
         <DetalheEvento
+          mobile={mobile}
           evento={eventoAtivo}
           onVoltar={() => { setEventoAtivo(null); carregarEventos(); }}
           irmaos={irmaos}
@@ -2219,6 +2364,73 @@ export default function EventosComemorativos({ showSuccess, showError, podeEdita
           categorias={categorias}
           onEventoAtualizado={carregarEventos}
         />
+      </div>
+    );
+  }
+
+  if (mobile) {
+    const MUT = 'var(--color-text-muted)';
+    const rs = eventosFiltrados.map(e => resumos[e.id]).filter(Boolean);
+    const soma = (k) => rs.reduce((a, r) => a + (r[k] || 0), 0);
+    const kpi = (rot, val, cor, sub) => (
+      <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '0.6rem 0.7rem', minWidth: 0 }}>
+        <div style={{ fontSize: '0.68rem', color: MUT }}>{rot}</div>
+        <div style={{ fontSize: '1.05rem', fontWeight: 800, color: cor || 'var(--color-text)', overflowWrap: 'anywhere' }}>{val}</div>
+        {sub && <div style={{ fontSize: '0.68rem', color: MUT }}>{sub}</div>}
+      </div>
+    );
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+        <style>{CSS_GRADE}</style>
+        <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <Filtro rotulo="Ano" valor={filtroAno} onChange={setFiltroAno} opcoes={[['todos', 'Todos', eventos.length], ...anos.map(a => [String(a), String(a), eventos.filter(e => e.ano === a).length])]} />
+          <Filtro rotulo="Situação" valor={filtroStatus} onChange={setFiltroStatus} opcoes={[['todos', 'Todos', eventos.length], ['aberto', 'Em aberto', eventos.filter(e => e.status !== 'encerrado').length], ['encerrado', 'Encerrado', eventos.filter(e => e.status === 'encerrado').length]]} />
+        </div>
+        {!carregando && rs.length > 0 && (
+          <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.5rem' }}>
+            {kpi('Eventos', eventosFiltrados.length)}
+            {kpi('Custo total', fmtR(soma('totalDespesas')), '#ef4444')}
+            {kpi('Recebido dos irmãos', fmtR(soma('recebido')), '#10b981', `pendente ${fmtR(soma('pendente'))}`)}
+            {kpi('A cargo da Loja', fmtR(soma('lojaTotal')), '#6366f1')}
+          </div>
+        )}
+        <ContagemFiltro total={eventosFiltrados.length} rotulo="evento(s)" ativo={filtroAno !== 'todos' || filtroStatus !== 'todos'} onLimpar={() => { setFiltroAno('todos'); setFiltroStatus('todos'); }} />
+        {carregando && <div style={{ textAlign: 'center', padding: '2rem', color: MUT }}>Carregando eventos...</div>}
+        {!carregando && eventosFiltrados.length === 0 && <div style={{ textAlign: 'center', padding: '2rem', color: MUT, border: '1px dashed var(--color-border)', borderRadius: 10 }}>Nenhum evento encontrado.</div>}
+        {eventosFiltrados.map(ev => {
+          const encerrado = ev.status === 'encerrado';
+          const r = resumos[ev.id];
+          const pessoas = r ? r.pessoasFamilia + r.pessoasConvIrmaos + r.pessoasExternos : null;
+          const pctRec = r && r.cobradoIrmaos > 0 ? Math.min(100, (r.recebido / r.cobradoIrmaos) * 100) : 0;
+          const pctPend = r && r.cobradoIrmaos > 0 ? Math.min(100 - pctRec, (r.pendente / r.cobradoIrmaos) * 100) : 0;
+          return (
+            <div key={ev.id} onClick={() => setEventoAtivo(ev)} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderLeft: `4px solid ${encerrado ? '#10b981' : '#f59e0b'}`, borderRadius: 12, padding: '0.7rem 0.8rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontWeight: 700, color: 'var(--color-text)', overflowWrap: 'anywhere' }}>{ev.nome} <span style={{ color: MUT, fontWeight: 500 }}>{ev.ano}</span></span>
+                <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '0.1rem 0.5rem', borderRadius: 999, whiteSpace: 'nowrap', background: encerrado ? 'rgba(16,185,129,0.14)' : 'rgba(245,158,11,0.14)', color: encerrado ? '#10b981' : '#f59e0b' }}>{encerrado ? 'Encerrado' : 'Em aberto'}</span>
+              </div>
+              <div style={{ fontSize: '0.75rem', color: MUT }}>{ev.data_evento ? fmtD(ev.data_evento) : 'Sem data'}{pessoas != null ? ` · ${pessoas} pessoas` : ''}</div>
+              {r && (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+                    <div><div style={{ fontSize: '0.66rem', color: MUT }}>Custo total</div><div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{r.totalDespesas > 0 ? fmtR(r.totalDespesas) : '—'}</div></div>
+                    <div><div style={{ fontSize: '0.66rem', color: MUT }}>Valor da cota</div><div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{r.valorCota > 0 ? fmtR(r.valorCota) : '—'}</div></div>
+                    <div style={{ textAlign: 'right' }}><div style={{ fontSize: '0.66rem', color: MUT }}>Loja</div><div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{fmtR(r.lojaTotal)}</div></div>
+                  </div>
+                  {r.cobradoIrmaos > 0 && (
+                    <div>
+                      <div style={{ display: 'flex', height: 6, borderRadius: 999, overflow: 'hidden', background: 'var(--color-border)' }}>
+                        <div style={{ width: `${pctRec}%`, background: '#10b981' }} /><div style={{ width: `${pctPend}%`, background: '#f59e0b' }} />
+                      </div>
+                      <div style={{ fontSize: '0.68rem', color: MUT, marginTop: 3 }}>Recebido {Math.round(pctRec)}% · pendente {fmtR(r.pendente)}</div>
+                    </div>
+                  )}
+                </>
+              )}
+              {!r && carregandoResumos && <div style={{ fontSize: '0.72rem', color: MUT }}>Calculando...</div>}
+            </div>
+          );
+        })}
       </div>
     );
   }
