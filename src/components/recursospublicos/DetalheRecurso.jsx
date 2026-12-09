@@ -7,11 +7,12 @@ import { supabase } from '../../supabaseClient';
 import ComodatoRecurso from './ComodatoRecurso';
 import AplicacoesRecurso from './AplicacoesRecurso';
 import ModalAnexos from './ModalAnexos';
+import { Filtro } from '../mobile/FiltroMobile';
 import ModalRecurso from './ModalRecurso';
 import { card, btn, btnPequeno, moeda, dataBR, resumoDoRecurso, TIPOS_APLICACAO, BUCKET_RP, ROTULO_TIPO_ANEXO, abrirArquivo, urlParaDataUrl } from './comum';
 import { montarDadosPrestacao, gerarPrestacaoContasRecursosPDF } from '../../utils/gerarPrestacaoContasRecursosPDF';
 
-export default function DetalheRecurso({ recurso, dados, podeEditar, onVoltar, onChange, showSuccess, showError }) {
+export default function DetalheRecurso({ recurso, dados, podeEditar, onVoltar, onChange, showSuccess, showError, mobile = false }) {
   const { entes, saldos, nfs, equipamentos, aplicacoes, anexos } = dados;
   const [aba, setAba] = useState('comodato');
   const [editando, setEditando] = useState(false);
@@ -105,13 +106,14 @@ export default function DetalheRecurso({ recurso, dados, podeEditar, onVoltar, o
         {r.saldo < -0.005 && <p style={{ margin: '0.5rem 0 0', fontSize: '0.8rem', color: '#ef4444', fontWeight: 600 }}>⚠️ O valor aplicado é maior que o valor recebido. Confira os lançamentos.</p>}
       </div>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+      {mobile && <div style={{ display: 'flex' }}><Filtro rotulo="Aba" valor={aba} onChange={setAba} opcoes={ABAS} /></div>}
+      {!mobile && <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
         {ABAS.map(([k, l]) => (
           <button key={k} onClick={() => setAba(k)} style={{ padding: '0.4rem 0.9rem', borderRadius: 'var(--radius-lg)', cursor: 'pointer', fontWeight: 700, fontSize: '0.82rem',
             border: `1px solid ${aba === k ? 'var(--color-accent)' : 'var(--color-border)'}`,
             background: aba === k ? 'var(--color-accent)' : 'var(--color-surface)', color: aba === k ? '#fff' : 'var(--color-accent)' }}>{l}</button>
         ))}
-      </div>
+      </div>}
 
       {aba === 'comodato' && (
         <ComodatoRecurso recurso={recurso} nfs={nfs} equipamentos={equipamentos} podeEditar={podeEditar} onChange={onChange} showSuccess={showSuccess} showError={showError} />
