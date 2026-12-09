@@ -56,3 +56,29 @@ export const ContagemFiltro = ({ total, rotulo = 'registro(s)', ativo, onLimpar 
 );
 
 export default Filtro;
+
+// ── Grupos por mês (listas recolhíveis no celular) ──────────────────────────
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+// 'YYYY-MM-DD' -> 202612 (mês 0 = sem mês conhecido)
+export const chaveMes = (data, anoFallback) => {
+  const m = /^(\d{4})-(\d{2})/.exec(String(data || ''));
+  if (m) return Number(m[1]) * 100 + Number(m[2]);
+  return (anoFallback || new Date().getFullYear()) * 100;
+};
+export const rotuloMes = (k) => { const a = Math.floor(k / 100), m = k % 100; return m ? `${MESES[m - 1][0].toUpperCase()}${MESES[m - 1].slice(1)} de ${a}` : String(a); };
+// mês (entre as chaves) mais próximo de hoje
+export const mesMaisProximo = (chaves) => {
+  const hoje = new Date(); const h = hoje.getFullYear() * 12 + hoje.getMonth();
+  let melhor = null, dist = Infinity;
+  chaves.forEach((k) => { const d = Math.abs(Math.floor(k / 100) * 12 + Math.max((k % 100) - 1, 0) - h); if (d < dist) { dist = d; melhor = k; } });
+  return melhor;
+};
+// aberto? override do usuário > busca ativa abre tudo > só o mês mais próximo
+export const mesAberto = (k, chaves, ov, tudo) => (k in ov ? ov[k] : tudo ? true : k === mesMaisProximo(chaves));
+export const CabecalhoMes = ({ chave, qtd, rotuloQtd, aberto, onToggle }) => (
+  <button type="button" onClick={onToggle} aria-expanded={aberto} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '0.6rem', margin: '0.5rem 0 0.4rem', padding: '0.55rem 0.75rem', minHeight: '2.6rem', borderRadius: 10, background: 'var(--color-surface-2)', border: 'none', borderLeft: '3px solid var(--color-accent)', textAlign: 'left', cursor: 'pointer' }}>
+    <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--color-accent)', flex: 1 }}>📅 {rotuloMes(chave)}</span>
+    <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>{qtd} {rotuloQtd}</span>
+    <span style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>{aberto ? '▾' : '▸'}</span>
+  </button>
+);
