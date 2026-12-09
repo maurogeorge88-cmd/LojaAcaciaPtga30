@@ -11,10 +11,11 @@ import DetalheRecurso from './DetalheRecurso';
 import EntesRecursos from './EntesRecursos';
 import RelatoriosRecursos from './RelatoriosRecursos';
 import { card, buscarTudo, montarArvore } from './comum';
+import { Filtro } from '../mobile/FiltroMobile';
 
 const ABAS = [['painel', '📊 Painel'], ['recursos', '💰 Recursos'], ['entes', '🏛️ Entes'], ['relatorios', '📄 Relatórios']];
 
-export default function RecursosPublicos({ podeEditar, showSuccess, showError }) {
+export default function RecursosPublicos({ podeEditar, showSuccess, showError, mobile = false }) {
   const [aba, setAba] = useState('painel');
   const [abertoId, setAbertoId] = useState(null);
   const [carregando, setCarregando] = useState(true);
@@ -53,8 +54,13 @@ export default function RecursosPublicos({ podeEditar, showSuccess, showError })
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem', padding: '0.5rem', overflowX: 'hidden' }}>
-      <div style={{ ...card, padding: '1rem 1.25rem 0' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: mobile ? '0.8rem' : '1.1rem', padding: mobile ? 0 : '0.5rem', overflowX: 'hidden' }}>
+      {mobile && (
+        <div style={{ display: 'flex' }}>
+          <Filtro rotulo="Seção" valor={aba} onChange={(k) => { setAba(k); if (k !== 'recursos') setAbertoId(null); }} opcoes={ABAS.filter(([k]) => k === 'painel' || k === 'recursos')} />
+        </div>
+      )}
+      {!mobile && <div style={{ ...card, padding: '1rem 1.25rem 0' }}>
         <h1 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: 'var(--color-text)' }}>🏛️ Recursos Públicos</h1>
         <p style={{ margin: '0.2rem 0 0', fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>Recursos recebidos de entes públicos e o controle de como foram aplicados.</p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem', marginTop: '0.9rem', borderBottom: '1px solid var(--color-border)' }}>
@@ -69,14 +75,14 @@ export default function RecursosPublicos({ podeEditar, showSuccess, showError })
             );
           })}
         </div>
-      </div>
+      </div>}
 
       {erro && <div style={{ ...card, color: '#ef4444', fontSize: '0.9rem', fontWeight: 600 }}>⚠️ {erro}</div>}
 
-      {!erro && aba === 'painel' && <PainelRecursos dados={dados} onAbrir={abrirRecurso} />}
+      {!erro && aba === 'painel' && <PainelRecursos dados={dados} onAbrir={abrirRecurso} mobile={mobile} />}
       {!erro && aba === 'recursos' && (recursoAberto
-        ? <DetalheRecurso recurso={recursoAberto} dados={dados} podeEditar={podeEditar} onVoltar={() => setAbertoId(null)} onChange={carregar} showSuccess={showSuccess} showError={showError} />
-        : <ListaRecursos dados={dados} podeEditar={podeEditar} onAbrir={setAbertoId} onChange={carregar} showSuccess={showSuccess} showError={showError} />)}
+        ? <DetalheRecurso mobile={mobile} recurso={recursoAberto} dados={dados} podeEditar={podeEditar} onVoltar={() => setAbertoId(null)} onChange={carregar} showSuccess={showSuccess} showError={showError} />
+        : <ListaRecursos mobile={mobile} dados={dados} podeEditar={podeEditar} onAbrir={setAbertoId} onChange={carregar} showSuccess={showSuccess} showError={showError} />)}
       {!erro && aba === 'entes' && <EntesRecursos entes={dados.entes} recursos={dados.recursos} podeEditar={podeEditar} showSuccess={showSuccess} showError={showError} onChange={carregar} />}
       {!erro && aba === 'relatorios' && <RelatoriosRecursos dados={dados} showError={showError} />}
     </div>
