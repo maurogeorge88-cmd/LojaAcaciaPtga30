@@ -396,6 +396,22 @@ function App() {
     });
   }, [currentPage, userData?.id]);
 
+  // Versão celular: registra a tela aberta (uma vez por sessão, como no PC). Usa o mesmo nome do PC
+  // quando a tela existe lá; senão o nome que aparece no menu do celular.
+  const registrarTelaMobile = (id, nomeMobile) => {
+    if (!userData?.id || !id) return;
+    if (telasJaAcessadasRef.current.has(id)) return;
+    telasJaAcessadasRef.current.add(id);
+    supabase.from('logs_acesso').insert({
+      usuario_id: userData.id,
+      acao: 'acessar_tela',
+      detalhes: `Acessou: ${NOMES_TELAS[id] || nomeMobile || id}`,
+      created_at: new Date().toISOString()
+    }).then(({ error }) => {
+      if (error) console.error('Erro ao registrar acesso à tela (celular):', error);
+    });
+  };
+
   // Registra o momento em que o usuário entra no Arco Real — cobre os dois
   // caminhos possíveis: quem escolhe isso na tela "Qual área você quer
   // acessar?" (areaEscolhida) e quem só tem acesso ao Arco Real (nunca vê
@@ -1739,6 +1755,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
     };
     return (
       <AppMobile
+        onRegistrarTela={registrarTelaMobile}
         telasPermitidas={telasPermitidas}
         eventosPermissoes={{ ...permissoes, canManageUsers: pode(mapaPermissoes, 'eventos_filantropia', 'editar'), pode_gerenciar_usuarios: pode(mapaPermissoes, 'eventos_filantropia', 'editar') }}
         pranchas={pranchas}
