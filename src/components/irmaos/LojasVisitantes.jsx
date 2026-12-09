@@ -233,7 +233,10 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes, mo
   };
 
   const t = busca.trim().toLowerCase();
-  const filtradas = lojas.filter(l => (!t || `${l.nome} ${l.oriente} ${l.potencia || ''}`.toLowerCase().includes(t)) && (filtroPot === 'todas' || l.potencia === filtroPot));
+  // Potências (Grande Loja / Grande Oriente) no topo, com a Grande Loja sempre em primeiro; depois as Lojas por nome
+  const pesoLoja = (l) => (l.eh_potencia ? (/^grande loja/i.test(String(l.nome || '').trim()) ? 0 : 1) : 2);
+  const filtradas = lojas.filter(l => (!t || `${l.nome} ${l.oriente} ${l.potencia || ''}`.toLowerCase().includes(t)) && (filtroPot === 'todas' || l.potencia === filtroPot))
+    .sort((a, b) => pesoLoja(a) - pesoLoja(b) || String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
 
   return (
     <div style={{ padding: mobile ? 0 : '0.5rem', maxWidth: '1000px', margin: '0 auto' }}>
@@ -269,7 +272,7 @@ export default function LojasVisitantes({ showSuccess, showError, permissoes, mo
             Nenhuma Loja encontrada.
           </p>
         )}
-        <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : 'repeat(auto-fill, minmax(320px, 1fr))', gap: mobile ? '0.5rem' : '0.75rem', padding: mobile ? '0.5rem' : '0.75rem' }}>
+        <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : 'repeat(auto-fill, minmax(320px, 1fr))', gap: mobile ? '0.5rem' : '0.75rem', padding: mobile ? '0.5rem' : '0.75rem' }}>
         {filtradas.map((l) => {
           const nIrm = irmaosDa(l.id).filter(i => i.ativo).length;
           const vm = vmDa(l.id);
