@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { Filtro, ContagemFiltro } from '../mobile/FiltroMobile';
 import { supabase } from '../../supabaseClient';
 
 // ── Helpers de data (sempre pela data LOCAL, nunca toISOString/UTC) ───────────
@@ -21,6 +22,8 @@ const TIPOS = {
   ex_oficio: 'Ex-Ofício',
   suspenso: 'Suspenso',
   irregular: 'Irregular',
+  falecido: 'Falecido',
+  excluido: 'Excluído',
 };
 
 const DIAS_AVISO = 10; // mesma janela do e-mail automático
@@ -118,7 +121,7 @@ const paginar = async (montar) => {
   return todos;
 };
 
-export default function LicencasSituacoes({ podeEditar = false, showSuccess, showError }) {
+export default function LicencasSituacoes({ podeEditar = false, showSuccess, showError, mobile = false }) {
   const [situacoes, setSituacoes] = useState([]);
   const [irmaos, setIrmaos] = useState({}); // { id → irmão }
   const [loading, setLoading] = useState(true);
@@ -182,7 +185,8 @@ export default function LicencasSituacoes({ podeEditar = false, showSuccess, sho
     }
   };
 
-  useEffect(() => { carregar(); }, []);
+  // Garante que a situação do cadastro acompanhe as situações vigentes (vencimentos por data)
+  useEffect(() => { Promise.resolve(supabase.rpc('sincronizar_situacoes_irmaos')).catch(() => {}).finally(() => carregar()); }, []);
 
   // Registros enriquecidos (sem falecidos)
   const registros = useMemo(() => {
@@ -359,12 +363,12 @@ export default function LicencasSituacoes({ podeEditar = false, showSuccess, sho
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <div>
+      {!mobile && <div>
         <h2 style={{ fontSize: '1.5rem', fontWeight: '700', color: 'var(--color-text)', margin: 0 }}>🗓️ Licenças e Situações</h2>
         <p style={{ color: 'var(--color-text-muted)', marginTop: '0.25rem', fontSize: '0.875rem' }}>
           Licenças e situações com data final, e situações de prazo indefinido (Quite Placet, Irregular)
         </p>
-      </div>
+      </div>}
 
       {erroCarga && (
         <div style={{ padding: '0.75rem', borderRadius: 'var(--radius-md)', background: 'rgba(239,68,68,0.15)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.3)' }}>
@@ -379,7 +383,7 @@ export default function LicencasSituacoes({ podeEditar = false, showSuccess, sho
             key={k} type="button" role="tab" aria-selected={aba === k}
             onClick={() => trocarAba(k)}
             style={{
-              padding: '0.6rem 1.25rem', fontWeight: '600', fontSize: '0.875rem', border: 'none', cursor: 'pointer',
+              padding: mobile ? '0.6rem 0.3rem' : '0.6rem 1.25rem', flex: mobile ? '1 1 0' : undefined, fontWeight: '600', fontSize: mobile ? '0.8rem' : '0.875rem', border: 'none', cursor: 'pointer',
               background: 'transparent', borderRadius: 0, marginBottom: '-1px',
               borderBottom: aba === k ? '3px solid var(--color-accent)' : '3px solid transparent',
               color: aba === k ? 'var(--color-accent)' : 'var(--color-text-muted)',
@@ -421,6 +425,21 @@ export default function LicencasSituacoes({ podeEditar = false, showSuccess, sho
       </div>
 
       {/* Filtros */}
+      {mobile ? (
+        <div>
+          <input type="text" placeholder="🔍 Buscar irmão..." value={busca} onChange={(e) => setBusca(e.target.value)}
+            style={{ width: '100%', boxSizing: 'border-box', height: '2.6rem', padding: '0 0.8rem', borderRadius: 9, background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border-light)', fontSize: '0.9rem', marginBottom: 8 }} />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Filtro rotulo="Tipo" valor={tipoSel} onChange={setTipoSel} opcoes={[['todos', 'Todos os tipos'], ...Object.entries(TIPOS).map(([v, l]) => [v, l])]} />
+            <Filtro rotulo="Situação" valor={grupoSel === 'andamento' || grupoSel === 'encerrada' || grupoSel === 'cancelada' ? grupoSel : 'andamento'} onChange={setGrupoSel} opcoes={[
+              ['andamento', 'Em andamento'],
+              ...(aba === 'indefinido' ? [] : [['encerrada', 'Encerradas', contagem.encerrada]]),
+              ['cancelada', 'Canceladas', contagem.cancelada],
+            ]} />
+          </div>
+          <ContagemFiltro total={lista.length} rotulo="registro(s)" ativo={!!busca || tipoSel !== 'todos' || grupoSel !== 'andamento'} onLimpar={() => { setBusca(''); setTipoSel('todos'); setGrupoSel('andamento'); }} />
+        </div>
+      ) : (
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
         <input
           type="text" placeholder="🔍 Buscar irmão..." value={busca}
@@ -453,6 +472,7 @@ export default function LicencasSituacoes({ podeEditar = false, showSuccess, sho
           ))}
         </div>
       </div>
+      )}
 
       <div style={{ ...sCard, background: 'var(--color-accent-bg)', borderColor: 'var(--color-accent)', padding: '0.65rem 1rem' }}>
         <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--color-text)' }}>
