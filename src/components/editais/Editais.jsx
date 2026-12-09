@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { supabase } from '../../supabaseClient';
 import { formatarData } from '../../utils/formatters';
-import { Filtro, ContagemFiltro } from '../mobile/FiltroMobile';
+import { Filtro, ContagemFiltro, chaveMes, CabecalhoMes, mesAberto } from '../mobile/FiltroMobile';
 import { TIPOS_EDITAL, formatarNumeroEdital, anoDeData, proximoNumeroEdital } from '../../utils/editais';
 
 // ════════════════════════════════════════════════════════════════════════
@@ -29,6 +29,7 @@ const Editais = ({ editais = [], onUpdate, showSuccess, showError, permissoes, g
   const [modalAberto, setModalAberto] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busca, setBusca] = useState('');
+  const [mesesOv, setMesesOv] = useState({});
   const [anoSelecionado, setAnoSelecionado] = useState(null);
   const [tipoFiltro, setTipoFiltro] = useState('');
   const [visualizando, setVisualizando] = useState(null);
@@ -121,7 +122,7 @@ const Editais = ({ editais = [], onUpdate, showSuccess, showError, permissoes, g
     );
   }
 
-  const grupos = filtrados.reduce((acc, e) => { (acc[e.ano] = acc[e.ano] || []).push(e); return acc; }, {});
+  const grupos = filtrados.reduce((acc, e) => { const k = mobile ? chaveMes(e.data_edital, e.ano) : e.ano; (acc[k] = acc[k] || []).push(e); return acc; }, {});
   const anosGrupo = Object.keys(grupos).map(Number).sort((a, b) => b - a);
 
   return (
@@ -245,11 +246,16 @@ const Editais = ({ editais = [], onUpdate, showSuccess, showError, permissoes, g
             </div>
           ) : anosGrupo.map(ano => (
             <div key={ano}>
+              {mobile ? (
+                <CabecalhoMes chave={ano} qtd={grupos[ano].length} rotuloQtd="edital(is)" aberto={mesAberto(ano, anosGrupo, mesesOv, !!busca)}
+                  onToggle={() => setMesesOv(o => ({ ...o, [ano]: !mesAberto(ano, anosGrupo, o, !!busca) }))} />
+              ) : (
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', margin: '0.75rem 0 0.5rem', padding: '0.4rem 0.75rem', borderRadius: 'var(--radius-lg)', background: 'var(--color-surface-2)', borderLeft: '3px solid var(--color-accent)' }}>
                 <span style={{ fontWeight: '700', fontSize: '0.9rem', color: 'var(--color-accent)' }}>📅 {ano}</span>
                 <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>{grupos[ano].length} edital(is)</span>
               </div>
-              {grupos[ano].map((ed, idx) => mobile ? (
+              )}
+              {(!mobile || mesAberto(ano, anosGrupo, mesesOv, !!busca)) && grupos[ano].map((ed, idx) => mobile ? (
                 <div key={ed.id} className="m-keep" style={{ border: '1px solid var(--color-border)', borderLeft: `4px solid ${COR_TIPO[ed.tipo] || '#94a3b8'}`, borderRadius: 10, background: 'var(--color-surface)', padding: '0.6rem 0.75rem', marginBottom: '0.45rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
                     <b style={{ color: 'var(--color-accent)', fontSize: '0.95rem' }}>Nº {formatarNumeroEdital(ed.numero, ed.ano)}</b>
