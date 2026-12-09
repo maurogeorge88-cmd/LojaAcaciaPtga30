@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { chaveMes, CabecalhoMes, mesAberto } from '../mobile/FiltroMobile';
 import { supabase } from '../../supabaseClient';
 import { formatarData } from '../../utils/formatters';
 import { gerarAtaSessao, listarModelosAta, gerarListaPresencaEleicaoGLEMT, gerarEditalEleicaoGLEMT } from '../../utils/gerarAtaSessao';
@@ -237,6 +238,7 @@ const Balaustres = ({
     });
   };
   const [anoSelecionado, setAnoSelecionado] = useState(null); // null = todos os anos
+  const [mesesOv, setMesesOv] = useState({});
   const [balaustreVisualizando, setBalaustreVisualizando] = useState(null);
   const [modalVisualizar, setModalVisualizar] = useState(false);
 
@@ -828,9 +830,9 @@ const Balaustres = ({
           <div style={{background:"var(--color-surface)",border:"1px solid var(--color-border)",borderRadius:"var(--radius-xl)",overflow:"hidden",width:"100%",boxSizing:"border-box"}}>
                 <div style={{padding:"0.75rem",width:"100%",boxSizing:"border-box",overflow:"hidden"}}>
                   {(() => {
-                    const getAnoBal = b => b.ano_balaustre ? parseInt(b.ano_balaustre) : (b.data_sessao ? new Date(b.data_sessao+'T00:00:00').getFullYear() : new Date().getFullYear());
+                    const getAnoBal = mobile ? (b => chaveMes(b.data_sessao, b.ano_balaustre ? parseInt(b.ano_balaustre) : undefined)) : b => b.ano_balaustre ? parseInt(b.ano_balaustre) : (b.data_sessao ? new Date(b.data_sessao+'T00:00:00').getFullYear() : new Date().getFullYear());
                     const lista = balaustresFiltradosPorAcesso
-                      .filter(b => anoSelecionado ? getAnoBal(b) === anoSelecionado : true)
+                      .filter(b => anoSelecionado ? (mobile ? Math.floor(getAnoBal(b) / 100) : getAnoBal(b)) === anoSelecionado : true)
                       .sort((a, b) => {
                         const anoA = getAnoBal(a), anoB = getAnoBal(b);
                         if (anoB !== anoA) return anoB - anoA;
@@ -943,12 +945,16 @@ const Balaustres = ({
                     const anosGrupo = Object.keys(grupos).map(Number).sort((a,b) => b-a);
                     return [blocoPendentes, ...anosGrupo.map(ano => (
                       <div key={ano} style={{overflow:'hidden',maxWidth:'100%'}}>
-                        {/* Cabeçalho do ano */}
+                        {mobile ? (
+                          <CabecalhoMes chave={ano} qtd={grupos[ano].length} rotuloQtd="balaustre(s)" aberto={mesAberto(ano, anosGrupo, mesesOv, false)}
+                            onToggle={() => setMesesOv(o => ({ ...o, [ano]: !mesAberto(ano, anosGrupo, o, false) }))} />
+                        ) : (
                         <div style={{display:'flex',alignItems:'center',gap:'0.75rem',margin:'0.75rem 0 0.5rem',padding:'0.4rem 0.75rem',borderRadius:'var(--radius-lg)',background:'var(--color-surface-2)',borderLeft:'3px solid var(--color-accent)'}}>
                           <span style={{fontWeight:'700',fontSize:'0.9rem',color:'var(--color-accent)'}}>📅 {ano}</span>
                           <span style={{fontSize:'0.75rem',color:'var(--color-text-muted)'}}>{grupos[ano].length} balaustre(s)</span>
                         </div>
-                        {grupos[ano].map((balaustre, idx) => renderLinha(balaustre, idx))}
+                        )}
+                        {(!mobile || mesAberto(ano, anosGrupo, mesesOv, false)) && grupos[ano].map((balaustre, idx) => renderLinha(balaustre, idx))}
                       </div>
                     ))];
                   })()}
