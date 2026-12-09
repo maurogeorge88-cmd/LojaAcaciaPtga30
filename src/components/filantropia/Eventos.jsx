@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../supabaseClient';
+import { Filtro, ContagemFiltro } from '../mobile/FiltroMobile';
 
-export default function Eventos({ userPermissions, userData }) {
+export default function Eventos({ userPermissions, userData, mobile = false }) {
+  const [fTipo, setFTipo] = useState('todos');
+  const [fStatus, setFStatus] = useState('todos');
   const [eventos, setEventos] = useState([]);
   const [irmaos, setIrmaos] = useState([]);
   const [modalAberto, setModalAberto] = useState(false);
@@ -235,9 +238,9 @@ export default function Eventos({ userPermissions, userData }) {
 
       {/* ── Cabeçalho ────────────────────────────────────────── */}
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"1rem",flexWrap:"wrap",gap:"0.5rem"}}>
-        <h1 style={{fontSize:"1.15rem",fontWeight:"700",color:"var(--color-text)"}}>🤝 Eventos Beneficentes</h1>
+        {!mobile && <h1 style={{fontSize:"1.15rem",fontWeight:"700",color:"var(--color-text)"}}>🤝 Eventos Beneficentes</h1>}
         {podeEditar && (
-          <button onClick={() => abrirModal()} style={{
+          <button onClick={() => abrirModal()} style={{width: mobile ? '100%' : undefined, justifyContent: mobile ? 'center' : undefined, minHeight: mobile ? '2.75rem' : undefined,
             display:"flex",alignItems:"center",gap:"0.4rem",
             background:"var(--color-accent)",color:"#fff",
             padding:"0.5rem 0.9rem",borderRadius:"var(--radius-md)",
@@ -256,8 +259,17 @@ export default function Eventos({ userPermissions, userData }) {
       )}
 
       {/* ── Lista de eventos ──────────────────────────────────── */}
+      {mobile && (
+        <div style={{marginBottom:'0.7rem'}}>
+          <div style={{display:'flex',gap:8}}>
+            <Filtro rotulo="Tipo" valor={fTipo} onChange={setFTipo} opcoes={[['todos','Todos',eventos.length],['externo','🌍 Externo',eventos.filter(e=>e.tipo_evento==='externo').length],['interno','🏛️ Interno',eventos.filter(e=>e.tipo_evento==='interno').length]]} />
+            <Filtro rotulo="Situação" valor={fStatus} onChange={setFStatus} opcoes={[['todos','Todas',eventos.length],['planejamento','Planejamento',eventos.filter(e=>e.status==='planejamento').length],['em_andamento','Em andamento',eventos.filter(e=>e.status==='em_andamento').length],['concluido','Concluído',eventos.filter(e=>e.status==='concluido').length]]} />
+          </div>
+          <ContagemFiltro total={eventos.filter(e => (fTipo==='todos'||e.tipo_evento===fTipo) && (fStatus==='todos'||e.status===fStatus)).length} rotulo="evento(s)" ativo={fTipo!=='todos'||fStatus!=='todos'} onLimpar={() => { setFTipo('todos'); setFStatus('todos'); }} />
+        </div>
+      )}
       <div style={{display:"flex",flexDirection:"column",gap:"0.85rem"}}>
-        {eventos.map(evento => {
+        {eventos.filter(e => !mobile || ((fTipo==='todos'||e.tipo_evento===fTipo) && (fStatus==='todos'||e.status===fStatus))).map(evento => {
           const custoTotal = todosItens
             .filter(i => i.evento_id === evento.id)
             .reduce((sum, i) => sum + (parseFloat(i.valor || 0) * parseFloat(i.quantidade || 1)), 0);
