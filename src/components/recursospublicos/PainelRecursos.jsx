@@ -12,7 +12,7 @@ const Cartao = ({ titulo, valor, cor, sub }) => (
   </div>
 );
 
-export default function PainelRecursos({ dados, onAbrir }) {
+export default function PainelRecursos({ dados, onAbrir, mobile = false }) {
   const { entes, recursos, saldos, nfs, equipamentos } = dados;
 
   const porEnte = useMemo(() => {
@@ -65,6 +65,17 @@ export default function PainelRecursos({ dados, onAbrir }) {
       <div style={card}>
         <p style={{ margin: '0 0 0.7rem', fontSize: '0.78rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--color-text-muted)' }}>Por ente</p>
         {idsComRecurso.length === 0 && <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--color-text-muted)' }}>Nenhum recurso cadastrado ainda.</p>}
+        {mobile ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            {idsComRecurso.map(id => { const x = porEnte[id]; return (
+              <div key={id} style={{ border: '1px solid var(--color-border)', borderRadius: 10, padding: '0.6rem 0.75rem', background: 'var(--color-surface-2)' }}>
+                <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--color-text)', marginBottom: 4 }}>{nomeEnte(id)}</div>
+                {[['Recursos', x.recursos], ['Recebido', moeda(x.recebido)], ['Comodato', moeda(x.comodato)], ['Outras', moeda(x.outras)], ['Saldo', moeda(x.saldo)]].map(([l, v]) => (
+                  <div key={l} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}><span>{l}</span><strong style={{ color: 'var(--color-text)' }}>{v}</strong></div>
+                ))}
+              </div>); })}
+          </div>
+        ) : (
         <div style={{ overflowX: 'auto' }}>
           {idsComRecurso.length > 0 && (
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
@@ -85,6 +96,7 @@ export default function PainelRecursos({ dados, onAbrir }) {
             </table>
           )}
         </div>
+        )}
       </div>
 
       <div style={card}>
