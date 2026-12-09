@@ -1732,10 +1732,13 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
       'editais': verM('balaustres'),
       'licencas-situacoes': verM('licencas'),
       'comendas': verM('comendas'),
+      'caridade': verM('caridade'),
+      'eventos': verM('eventos_filantropia'),
     };
     return (
       <AppMobile
         telasPermitidas={telasPermitidas}
+        eventosPermissoes={{ ...permissoes, canManageUsers: pode(mapaPermissoes, 'eventos_filantropia', 'editar'), pode_gerenciar_usuarios: pode(mapaPermissoes, 'eventos_filantropia', 'editar') }}
         pranchas={pranchas}
         onUpdatePranchas={loadPranchas}
         editais={editais}
