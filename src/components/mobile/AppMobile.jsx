@@ -28,6 +28,7 @@ import Editais from '../editais/Editais';
 import Caridade from '../caridade/Caridade';
 import Eventos from '../filantropia/Eventos';
 import RecursosPublicos from '../recursospublicos/RecursosPublicos';
+import EventosComemorativos from '../financeiro/EventosComemorativos';
 import { supabase } from '../../supabaseClient';
 import AlertasMobile, { useAlertasMobile } from './AlertasMobile';
 import PushMobile from './PushMobile';
@@ -66,6 +67,7 @@ const TELAS = [
   { id: 'balaustres',     icone: '📜', titulo: 'Balaustres' },
   { id: 'minhas-financas',icone: '💰', titulo: 'Minhas finanças' },
   { id: 'financas-loja', icone: '🏦', titulo: 'Finanças da Loja' },
+  { id: 'eventos-comemorativos', icone: '🍽️', titulo: 'Ágape & Festas' },
   { id: 'minhas-presencas',icone: '📊', titulo: 'Minhas presenças' },
   { id: 'cronograma',     icone: '📅', titulo: 'Agenda' },
   { id: 'aniversariantes',icone: '🎉', titulo: 'Aniversariantes' },
@@ -92,7 +94,7 @@ const TELAS = [
 // Grupos do menu inicial: botão que abre outros botões. Telas fora de grupo ficam soltas na tela inicial.
 const GRUPOS = [
   { id: 'g-irmao',  icone: '🙋', titulo: 'Dados do Irmão',      itens: ['meu-cadastro', 'meus-dados', 'minhas-financas', 'minhas-presencas'] },
-  { id: 'g-loja',   icone: '🏦', titulo: 'Dados da Loja',       itens: ['financas-loja', 'comissoes', 'projetos', 'balaustres', 'pranchas', 'editais'] },
+  { id: 'g-loja',   icone: '🏦', titulo: 'Dados da Loja',       itens: ['financas-loja', 'eventos-comemorativos', 'comissoes', 'projetos', 'balaustres', 'pranchas', 'editais'] },
   { id: 'g-pres',   icone: '🗓️', titulo: 'Presenças e Visitas', itens: ['sessoes', 'visitas', 'lojas'] },
   { id: 'g-irmaos', icone: '👥', titulo: 'Irmãos',              itens: ['visualizar', 'quadro', 'aniversariantes', 'licencas-situacoes', 'comendas'] },
   { id: 'g-filantropia', icone: '🤝', titulo: 'Filantropia', itens: ['comodatos', 'caridade', 'eventos', 'recursos-publicos'] },
@@ -188,6 +190,8 @@ export default function AppMobile({
         return balaustresNode;
       case 'financas-loja':
         return <FinancasMobile />;
+      case 'eventos-comemorativos':
+        return <EventosComemorativos showSuccess={showSuccess} showError={showError} podeEditar={!!permissoes?.canEditFinancial} mobile />;
       case 'minhas-financas':
         return <MinhasFinancas userEmail={userData?.email} />;
       case 'minhas-presencas':
