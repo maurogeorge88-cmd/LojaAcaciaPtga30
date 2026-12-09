@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { supabase } from '../../supabaseClient';
 import { formatarData } from '../../utils/formatters';
+import { Filtro, ContagemFiltro } from '../mobile/FiltroMobile';
 import { TIPOS_EDITAL, formatarNumeroEdital, anoDeData, proximoNumeroEdital } from '../../utils/editais';
 
 // ════════════════════════════════════════════════════════════════════════
@@ -22,7 +23,7 @@ const inp = { width: '100%', padding: '0.6rem 0.85rem', borderRadius: 'var(--rad
 const FORM_VAZIO = { tipo: 'outro', data_edital: '', descricao: '', numero: '' };
 const COLUNAS = '90px 90px 150px 1fr 120px';
 
-const Editais = ({ editais = [], onUpdate, showSuccess, showError, permissoes, grauUsuario }) => {
+const Editais = ({ editais = [], onUpdate, showSuccess, showError, permissoes, grauUsuario, mobile = false }) => {
   const [form, setForm] = useState(FORM_VAZIO);
   const [editando, setEditando] = useState(null);
   const [modalAberto, setModalAberto] = useState(false);
@@ -190,7 +191,19 @@ const Editais = ({ editais = [], onUpdate, showSuccess, showError, permissoes, g
         </div>
       )}
 
-      {/* BUSCA + FILTROS */}
+      {mobile ? (
+        <div style={{marginBottom:'0.6rem'}}>
+          <input type="text" placeholder="🔍 Buscar por número, tipo ou descrição" value={busca} onChange={e => setBusca(e.target.value)}
+            style={{width:'100%',boxSizing:'border-box',height:'2.6rem',padding:'0 0.8rem',borderRadius:9,background:'var(--color-bg)',color:'var(--color-text)',border:'1px solid var(--color-border-light)',fontSize:'0.9rem',marginBottom:8}} />
+          <div style={{display:'flex',gap:8}}>
+            <Filtro rotulo="Ano" valor={anoSelecionado == null ? 'todos' : String(anoSelecionado)} onChange={(v) => setAnoSelecionado(v === 'todos' ? null : parseInt(v))}
+              opcoes={[['todos','Todos os anos',editais.length], ...anosDisponiveis.map(a => [String(a), String(a), editais.filter(e => e.ano === a).length])]} />
+            <Filtro rotulo="Tipo" valor={tipoFiltro || 'todos'} onChange={(v) => setTipoFiltro(v === 'todos' ? '' : v)}
+              opcoes={[['todos','Todos os tipos',editais.length], ...Object.entries(TIPOS_EDITAL).map(([k, v]) => [k, v, editais.filter(e => e.tipo === k).length])]} />
+          </div>
+          <ContagemFiltro total={filtrados.length} rotulo="edital(is)" ativo={!!busca || !!tipoFiltro || anoSelecionado != null} onLimpar={() => { setBusca(''); setTipoFiltro(''); setAnoSelecionado(null); }} />
+        </div>
+      ) : (
       <div className="rounded-xl p-4 mb-6" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
         <div className="flex gap-3 flex-wrap items-center">
           <input type="text" placeholder="🔍 Buscar por número, tipo ou descrição..." value={busca} onChange={e => setBusca(e.target.value)}
@@ -210,19 +223,20 @@ const Editais = ({ editais = [], onUpdate, showSuccess, showError, permissoes, g
           )}
         </div>
       </div>
+      )}
 
       {/* LISTA */}
       <div className="rounded-xl overflow-hidden" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
-        <div className="p-4" style={{ background: 'var(--color-accent)' }}>
+        {!mobile && <div className="p-4" style={{ background: 'var(--color-accent)' }}>
           <h3 className="text-xl font-bold" style={{ color: '#fff' }}>Editais Registrados</h3>
           <p className="text-sm" style={{ color: 'rgba(255,255,255,0.8)' }}>Total: {filtrados.length} edital(is) · numeração reinicia a cada ano</p>
-        </div>
+        </div>}
 
-        <div style={{ display: 'grid', gridTemplateColumns: COLUNAS, background: 'var(--color-surface-2)', borderBottom: '2px solid var(--color-accent)', padding: '0.5rem 1rem' }}>
+        {!mobile && <div style={{ display: 'grid', gridTemplateColumns: COLUNAS, background: 'var(--color-surface-2)', borderBottom: '2px solid var(--color-accent)', padding: '0.5rem 1rem' }}>
           {['Número', 'Data', 'Tipo', 'Descrição', 'Ações'].map((h, i) => (
             <div key={h} style={{ fontSize: '0.72rem', fontWeight: '700', color: 'var(--color-text-muted)', textTransform: 'uppercase', textAlign: i === 4 ? 'center' : 'left' }}>{h}</div>
           ))}
-        </div>
+        </div>}
 
         <div className="p-3 space-y-2" style={{ width: '100%', boxSizing: 'border-box', overflow: 'hidden' }}>
           {filtrados.length === 0 ? (
@@ -235,7 +249,23 @@ const Editais = ({ editais = [], onUpdate, showSuccess, showError, permissoes, g
                 <span style={{ fontWeight: '700', fontSize: '0.9rem', color: 'var(--color-accent)' }}>📅 {ano}</span>
                 <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>{grupos[ano].length} edital(is)</span>
               </div>
-              {grupos[ano].map((ed, idx) => (
+              {grupos[ano].map((ed, idx) => mobile ? (
+                <div key={ed.id} className="m-keep" style={{ border: '1px solid var(--color-border)', borderLeft: `4px solid ${COR_TIPO[ed.tipo] || '#94a3b8'}`, borderRadius: 10, background: 'var(--color-surface)', padding: '0.6rem 0.75rem', marginBottom: '0.45rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+                    <b style={{ color: 'var(--color-accent)', fontSize: '0.95rem' }}>Nº {formatarNumeroEdital(ed.numero, ed.ano)}</b>
+                    <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '0.1rem 0.5rem', borderRadius: 999, color: COR_TIPO[ed.tipo] || '#94a3b8', border: `1px solid ${COR_TIPO[ed.tipo] || '#94a3b8'}`, whiteSpace: 'nowrap' }}>{TIPOS_EDITAL[ed.tipo] || ed.tipo}</span>
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>{ed.data_edital ? formatarData(ed.data_edital) : '—'}</div>
+                  <div style={{ fontSize: '0.85rem', color: 'var(--color-text)' }}>{ed.descricao}</div>
+                  <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+                    {(() => { const bt = { flex: '1 1 0', minHeight: '2.4rem', borderRadius: 8, fontSize: '0.8rem', fontWeight: 700, border: '1px solid var(--color-border-light)', background: 'transparent', color: 'var(--color-text)', cursor: 'pointer' }; return (<>
+                      <button onClick={() => setVisualizando(ed)} style={{ ...bt, color: 'var(--color-accent)', borderColor: 'var(--color-accent)' }}>Ver</button>
+                      {podeEditar && <button onClick={() => abrirEdicao(ed)} style={bt}>Editar</button>}
+                      {podeEditar && <button onClick={() => excluir(ed)} style={{ ...bt, color: '#ef4444', borderColor: 'rgba(239,68,68,0.4)' }}>Excluir</button>}
+                    </>); })()}
+                  </div>
+                </div>
+              ) : (
                 <div key={ed.id}
                   style={{ display: 'grid', gridTemplateColumns: COLUNAS, alignItems: 'center', borderRadius: 'var(--radius-md)', background: idx % 2 === 0 ? 'var(--color-surface)' : 'var(--color-surface-2)', marginBottom: '0.3rem', padding: '0.6rem 1rem', border: '1px solid var(--color-border)', borderLeft: `4px solid ${COR_TIPO[ed.tipo] || 'var(--color-accent)'}` }}>
                   <p style={{ fontWeight: '700', fontSize: '0.85rem', color: 'var(--color-accent)', margin: 0 }}>{formatarNumeroEdital(ed.numero, ed.ano)}</p>
