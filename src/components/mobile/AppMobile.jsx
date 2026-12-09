@@ -25,6 +25,8 @@ import LicencasSituacoes from '../irmaos/LicencasSituacoes';
 import Comendas from '../irmaos/Comendas';
 import Pranchas from '../pranchas/Pranchas';
 import Editais from '../editais/Editais';
+import Caridade from '../caridade/Caridade';
+import Eventos from '../filantropia/Eventos';
 import { supabase } from '../../supabaseClient';
 import AlertasMobile, { useAlertasMobile } from './AlertasMobile';
 import PushMobile from './PushMobile';
@@ -78,6 +80,8 @@ const TELAS = [
   { id: 'sessoes',       icone: '📝', titulo: 'Sessões e presença' },
   { id: 'visitas',       icone: '🧳', titulo: 'Visitas a outras Lojas' },
   { id: 'comodatos',     icone: '♿', titulo: 'Comodatos' },
+  { id: 'caridade',      icone: '❤️', titulo: 'Caridade' },
+  { id: 'eventos',       icone: '🎉', titulo: 'Eventos' },
   { id: 'comunicados',   icone: '📣', titulo: 'Comunicados' },
   { id: 'administracao', icone: '👔', titulo: 'Administração' },
   { id: 'gerenciar-acesso', icone: '🔐', titulo: 'Gerenciar Acesso' },
@@ -89,6 +93,7 @@ const GRUPOS = [
   { id: 'g-loja',   icone: '🏦', titulo: 'Dados da Loja',       itens: ['financas-loja', 'comissoes', 'projetos', 'balaustres', 'pranchas', 'editais'] },
   { id: 'g-pres',   icone: '🗓️', titulo: 'Presenças e Visitas', itens: ['sessoes', 'visitas', 'lojas'] },
   { id: 'g-irmaos', icone: '👥', titulo: 'Irmãos',              itens: ['visualizar', 'quadro', 'aniversariantes', 'licencas-situacoes', 'comendas'] },
+  { id: 'g-filantropia', icone: '🤝', titulo: 'Filantropia', itens: ['comodatos', 'caridade', 'eventos'] },
 ];
 const IDS_AGRUPADOS = new Set(GRUPOS.flatMap(g => g.itens));
 
@@ -96,7 +101,7 @@ export default function AppMobile({
   userData, irmaoLogadoId, permissoes, permissoesCronograma, telasPermitidas,
   irmaos, comissoes, onUpdateIrmaos, onUpdateComissoes, podeConfirmarVisitas,
   balaustresNode, painelNode, onAbrirTela, onSair,
-  pranchas, onUpdatePranchas, editais, onUpdateEditais, grauUsuario, podeEditarLicencas, podeEditarComendas,
+  pranchas, onUpdatePranchas, editais, onUpdateEditais, grauUsuario, podeEditarLicencas, podeEditarComendas, eventosPermissoes,
   corpoAdmin, usuarios, onUpdateUsuarios,
   showSuccess, showError, successMessage, errorMessage,
 }) {
@@ -230,6 +235,10 @@ export default function AppMobile({
         return <Pranchas pranchas={pranchas || []} onUpdate={onUpdatePranchas} showSuccess={showSuccess} showError={showError} permissoes={permissoes} grauUsuario={grauUsuario} mobile />;
       case 'editais':
         return <Editais editais={editais || []} onUpdate={onUpdateEditais} showSuccess={showSuccess} showError={showError} permissoes={permissoes} grauUsuario={grauUsuario} mobile />;
+      case 'caridade':
+        return <Caridade permissoes={permissoes} showSuccess={showSuccess} showError={showError} mobile />;
+      case 'eventos':
+        return <Eventos userPermissions={eventosPermissoes} userData={userData} mobile />;
       case 'painel':
         return painelNode;
       default:
