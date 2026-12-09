@@ -1734,6 +1734,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
       'comendas': verM('comendas'),
       'caridade': verM('caridade'),
       'eventos': verM('eventos_filantropia'),
+      'recursos-publicos': verM('recursos_publicos'),
     };
     return (
       <AppMobile
