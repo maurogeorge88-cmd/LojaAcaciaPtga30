@@ -9,6 +9,7 @@ import MinhasFinancas from '../MinhasFinancas';
 import AdministracaoMobile from './AdministracaoMobile';
 import GerenciarAcessoMobile from './GerenciarAcessoMobile';
 import FinancasMobile from './FinancasMobile';
+import CreditosDebitosMobile from './CreditosDebitosMobile';
 import MinhaPresenca from '../MinhaPresenca';
 import MeuCadastroWrapper from '../MeuCadastroWrapper';
 import PerfilCompletoIrmao from '../irmaos/PerfilCompletoIrmao';
@@ -68,6 +69,7 @@ const TELAS = [
   { id: 'minhas-financas',icone: '💰', titulo: 'Minhas finanças' },
   { id: 'financas-loja', icone: '🏦', titulo: 'Finanças da Loja' },
   { id: 'eventos-comemorativos', icone: '🍽️', titulo: 'Ágape & Festas' },
+  { id: 'creditos-debitos', icone: '💵', titulo: 'Créditos e Débitos' },
   { id: 'minhas-presencas',icone: '📊', titulo: 'Minhas presenças' },
   { id: 'cronograma',     icone: '📅', titulo: 'Agenda' },
   { id: 'aniversariantes',icone: '🎉', titulo: 'Aniversariantes' },
@@ -94,7 +96,7 @@ const TELAS = [
 // Grupos do menu inicial: botão que abre outros botões. Telas fora de grupo ficam soltas na tela inicial.
 const GRUPOS = [
   { id: 'g-irmao',  icone: '🙋', titulo: 'Dados do Irmão',      itens: ['meu-cadastro', 'meus-dados', 'minhas-financas', 'minhas-presencas'] },
-  { id: 'g-loja',   icone: '🏦', titulo: 'Dados da Loja',       itens: ['financas-loja', 'eventos-comemorativos', 'projetos', 'balaustres', 'pranchas', 'editais', 'comissoes'] },
+  { id: 'g-loja',   icone: '🏦', titulo: 'Dados da Loja',       itens: ['financas-loja', 'eventos-comemorativos', 'projetos', 'balaustres', 'pranchas', 'editais', 'comissoes', 'creditos-debitos'] },
   { id: 'g-pres',   icone: '🗓️', titulo: 'Presenças e Visitas', itens: ['sessoes', 'visitas', 'lojas'] },
   { id: 'g-irmaos', icone: '👥', titulo: 'Irmãos',              itens: ['visualizar', 'quadro', 'aniversariantes', 'licencas-situacoes', 'comendas'] },
   { id: 'g-filantropia', icone: '🤝', titulo: 'Filantropia', itens: ['comodatos', 'caridade', 'eventos', 'recursos-publicos'] },
@@ -198,6 +200,8 @@ export default function AppMobile({
         return balaustresNode;
       case 'financas-loja':
         return <FinancasMobile />;
+      case 'creditos-debitos':
+        return <CreditosDebitosMobile podeQuitar={!!permissoes?.canEditFinancial} showSuccess={showSuccess} showError={showError} />;
       case 'eventos-comemorativos':
         return <EventosComemorativos showSuccess={showSuccess} showError={showError} podeEditar={!!permissoes?.canEditFinancial} mobile />;
       case 'minhas-financas':
