@@ -46,16 +46,26 @@ import PrimeiroAcesso from './components/PrimeiroAcesso';
 import MeuCadastroWrapper from './components/MeuCadastroWrapper';
 import MinhasFinancas from './components/MinhasFinancas';
 import ArcoRealApp from './components/arcoreal/ArcoRealApp';
+import EntePublicoApp from './components/entepublico/EntePublicoApp';
 import EscolhaArea from './components/arcoreal/EscolhaArea';
 import Caridade from './components/caridade/Caridade';
 import Eventos from './components/filantropia/Eventos';
 import Sobre from './components/Sobre';
 import Aniversariantes from './components/aniversariantes/Aniversariantes';
+import AppMobile, { modoMobileAtivo, ehCelular } from './components/mobile/AppMobile';
 import Sindicancia from './components/sindicancia/Sindicancia';
+import LivroNegro from './components/irmaos/LivroNegro';
 import Comodatos from './components/comodatos/Comodatos';
+import RecursosPublicos from './components/recursospublicos/RecursosPublicos';
 import CreditosDebitos from './components/creditos-debitos/CreditosDebitos';
 import CadastroSessao from './components/CadastroSessao';
 import RegistroPresenca from './components/RegistroPresenca';
+import RecepcaoSessao from './components/RecepcaoSessao';
+import VisitaPublica from './components/VisitaPublica';
+import VisitaGlemt from './components/VisitaGlemt';
+import PresencaIrmaos from './components/PresencaIrmaos';
+import PresencaQR from './components/PresencaQR';
+import LeitorPresencaQR from './components/LeitorPresencaQR';
 import ListaSessoes from './components/ListaSessoes';
 import DashboardPresenca from './components/DashboardPresenca';
 import MinhaPresenca from './components/MinhaPresenca';
@@ -68,7 +78,8 @@ import AcessoCunhadas from './components/cunhadas/AcessoCunhadas';
 import MenuLoja from './components/layout/MenuLoja';
 import ModelosDocumentos from './components/administracao/ModelosDocumentos';
 import { rotuloEstadoCivilCompleto } from './utils/constants';
-import { permissoesEfetivas, montarPermissoesLegado, podeAbrirPagina, pode } from './config/permissoes';
+import { ConfirmHost } from './components/common/ConfirmDialog';
+import { permissoesEfetivas, montarPermissoesLegado, podeAbrirPagina, pode, podeLojasMaconicas, podeConfirmarVisitaExterna } from './config/permissoes';
 
 // ========================================
 // CONFIGURAÇÃO SUPABASE
@@ -153,6 +164,26 @@ function App() {
   }
 
   // ========================================
+  // LINK PÚBLICO DE VISITANTES DA SESSÃO (sem login): /?visita=CODIGO
+  // ========================================
+  const codigoIrmaos = new URLSearchParams(window.location.search).get('irmaos');
+  if (codigoIrmaos) return <PresencaIrmaos token={codigoIrmaos} />;
+  const codigoVisita = new URLSearchParams(window.location.search).get('visita');
+  if (codigoVisita) {
+    const campoGlemt = new URLSearchParams(window.location.search).get('glemt');
+    if (campoGlemt) return <VisitaGlemt token={codigoVisita} campo={campoGlemt} />;
+    return <VisitaPublica token={codigoVisita} />;
+  }
+
+  // ========================================
+  // QR DE PRESENÇA DA LOJA (irmão logado, pelo celular): /?presenca=CODIGO
+  // ========================================
+  const codigoPresenca = new URLSearchParams(window.location.search).get('presenca');
+  if (codigoPresenca) {
+    return <PresencaQR token={codigoPresenca} />;
+  }
+
+  // ========================================
   // ESTADOS
   // ========================================
   const [session, setSession] = useState(null);
@@ -212,7 +243,10 @@ function App() {
     'cadastro-sessao': '📋 Cadastro de Sessão',
     'lista-sessoes': '📊 Sessões Realizadas',
     'registro-presenca': '✅ Registro de Presença',
+    'recepcao-sessao': '📲 Recepção da Sessão',
+    'ler-qr-presenca': '📷 Registrar Presença (QR)',
     'comodatos': '♿ Controle de Comodatos',
+    'recursos-publicos': '🏛️ Recursos Públicos',
     'altos-graus': '🔺 Altos Graus',
     'gerenciar-graus': '⚙️ Gerenciar Graus',
     'perfil-irmao': '👤 Perfil do Irmão',
@@ -220,6 +254,7 @@ function App() {
     'dados-loja': '🏛️ Dados da Loja',
     'sobre': 'ℹ️ Sobre o Sistema',
     'sindicancia': '🔍 Sindicância',
+    'livro-negro': '⬛ Livro Negro',
     'estatisticas': '📈 Estatísticas',
     'lojas-visitantes': '🏛️ Lojas Maçônicas',
     'visao-geral': '🗓️ Visão Geral',
@@ -238,6 +273,7 @@ function App() {
   const [irmaoIdPerfilCompleto, setIrmaoIdPerfilCompleto] = useState(null);
   const [irmaoLogadoId, setIrmaoLogadoId] = useState(null);
   const [sessaoIdAtual, setSessaoIdAtual] = useState(null);
+  const [recepcaoJanela, setRecepcaoJanela] = useState(null);   // abre a Recepção já numa janela (ex.: 'irmaos')
   const [origemRegistroPresenca, setOrigemRegistroPresenca] = useState('cadastro-sessao');
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -336,9 +372,10 @@ function App() {
 
   // ── Fase 2: bloqueio de página sem permissão → volta ao Dashboard ──
   useEffect(() => {
-    if (!perfilCarregado || !userData || userData.nivel_acesso === 'arco_real') return;
+    if (!perfilCarregado || !userData || userData.nivel_acesso === 'arco_real' || userData.nivel_acesso === 'ente_publico') return;
     if (portalAtivo !== 'irmaos') return;
     if (!podeAbrirPagina(mapaPermissoes, currentPage)) setCurrentPage('dashboard');
+    if (currentPage === 'lojas-visitantes' && !podeLojasMaconicas(userData)) setCurrentPage('dashboard');
   }, [currentPage, mapaPermissoes, perfilCarregado, userData, portalAtivo]);
 
   // Registra "acessou a tela X" — só uma vez por tela, por sessão. Nunca
@@ -360,6 +397,22 @@ function App() {
       if (error) console.error('Erro ao registrar acesso à tela:', error);
     });
   }, [currentPage, userData?.id]);
+
+  // Versão celular: registra a tela aberta (uma vez por sessão, como no PC). Usa o mesmo nome do PC
+  // quando a tela existe lá; senão o nome que aparece no menu do celular.
+  const registrarTelaMobile = (id, nomeMobile) => {
+    if (!userData?.id || !id) return;
+    if (telasJaAcessadasRef.current.has(id)) return;
+    telasJaAcessadasRef.current.add(id);
+    supabase.from('logs_acesso').insert({
+      usuario_id: userData.id,
+      acao: 'acessar_tela',
+      detalhes: `Acessou: ${NOMES_TELAS[id] || nomeMobile || id}`,
+      created_at: new Date().toISOString()
+    }).then(({ error }) => {
+      if (error) console.error('Erro ao registrar acesso à tela (celular):', error);
+    });
+  };
 
   // Registra o momento em que o usuário entra no Arco Real — cobre os dois
   // caminhos possíveis: quem escolhe isso na tela "Qual área você quer
@@ -511,6 +564,15 @@ function App() {
       } else {
         // Admin e cargos têm acesso total (Mestre)
         setGrauUsuarioLogado('Mestre');
+        // Mesmo assim, identifica o irmão pelo e-mail (ex.: nome nos downloads da Biblioteca Online)
+        try {
+          const { data: irmaoProprio } = await supabase
+            .from('irmaos')
+            .select('id')
+            .eq('email', userEmail)
+            .maybeSingle();
+          if (irmaoProprio) setIrmaoLogadoId(irmaoProprio.id);
+        } catch (e) { /* sem vínculo com um irmão: segue sem id */ }
       }
       
       // Definir permissões - VERIFICAR CARGO PRIMEIRO!
@@ -622,7 +684,7 @@ function App() {
       // Admin/Venerável = tudo; Tesoureiro = financeiro automático; demais = jsonb
       // usuarios.permissoes (ou colunas antigas pode_*, se o jsonb ainda não existir).
       // O Arco Real externo continua com a regra própria acima.
-      if (data.nivel_acesso !== 'arco_real') {
+      if (data.nivel_acesso !== 'arco_real' && data.nivel_acesso !== 'ente_publico') {
         const mapa = permissoesEfetivas(data);
         setMapaPermissoes(mapa);
         setPermissoes(montarPermissoesLegado(mapa, data));
@@ -1602,6 +1664,11 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
     />;
   }
 
+  // Ente público (financiador): só leitura do Comodato, nada mais do sistema.
+  if (userData?.nivel_acesso === 'ente_publico') {
+    return <EntePublicoApp userData={userData} onSair={handleLogout} />;
+  }
+
   // ── Roteamento Loja x Arco Real ─────────────────────────────────────────
   // Usuário SEM nenhum vínculo com a Loja (nivel_acesso dedicado) — nunca
   // vê nada do sistema da Acácia, cai direto na área do Arco Real.
@@ -1652,6 +1719,95 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
     // areaEscolhida === 'loja' → segue o fluxo normal abaixo
   }
 
+  // ── Versão celular — ativada por ?m=1. Em teste: somente Admin. ───────────
+  // Para liberar a todos os irmãos, basta trocar MOBILE_SOMENTE_ADMIN para false.
+  // Quem entra só vê as telas que o menu do PC também mostraria (MenuLoja.jsx).
+  const MOBILE_SOMENTE_ADMIN = false;
+  if ((userData?.nivel_acesso === 'admin' || !MOBILE_SOMENTE_ADMIN) && modoMobileAtivo()) {
+    const ehIrmaoM = userData?.nivel_acesso === 'irmao' || userData?.nivel_acesso === 'admin';
+    const verM = (m) => pode(mapaPermissoes, m, 'ver');
+    const telasPermitidas = {
+      'meu-cadastro': ehIrmaoM,
+      'meus-dados': ehIrmaoM && !!irmaoLogadoId,
+      'minhas-financas': ehIrmaoM,
+      'financas-loja': verM('financeiro'),
+      'eventos-comemorativos': verM('financeiro'),
+      'creditos-debitos': verM('financeiro'),
+      'minhas-presencas': ehIrmaoM,
+      'balaustres': verM('balaustres'),
+      'cronograma': verM('cronograma'),
+      'projetos': verM('projetos'),
+      'comissoes': verM('comissoes'),
+      'sessoes': pode(mapaPermissoes, 'presenca', 'editar'),
+      'comodatos': verM('comodatos'),
+      'administracao': verM('corpo_admin'),
+      'gerenciar-acesso': pode(mapaPermissoes, 'usuarios', 'editar'),
+      'visitas': ehIrmaoM,
+      'painel': true,
+      'aniversariantes': true,
+      'visualizar': true,
+      'quadro': true,
+      'lojas': podeLojasMaconicas(userData),
+      'pranchas': verM('pranchas'),
+      'editais': verM('balaustres'),
+      'licencas-situacoes': verM('licencas'),
+      'comendas': verM('comendas'),
+      'caridade': verM('caridade'),
+      'eventos': verM('eventos_filantropia'),
+      'recursos-publicos': verM('recursos_publicos'),
+    };
+    return (
+      <AppMobile
+        onRegistrarTela={registrarTelaMobile}
+        telasPermitidas={telasPermitidas}
+        eventosPermissoes={{ ...permissoes, canManageUsers: pode(mapaPermissoes, 'eventos_filantropia', 'editar'), pode_gerenciar_usuarios: pode(mapaPermissoes, 'eventos_filantropia', 'editar') }}
+        pranchas={pranchas}
+        onUpdatePranchas={loadPranchas}
+        editais={editais}
+        onUpdateEditais={loadEditais}
+        grauUsuario={grauUsuarioLogado}
+        podeEditarLicencas={pode(mapaPermissoes, 'licencas', 'editar') || pode(mapaPermissoes, 'cadastro_irmaos', 'editar')}
+        podeEditarComendas={pode(mapaPermissoes, 'comendas', 'editar')}
+        userData={userData}
+        irmaoLogadoId={irmaoLogadoId}
+        permissoes={permissoes}
+        permissoesCronograma={{ ...permissoes, canEdit: pode(mapaPermissoes, 'cronograma', 'editar'), canEditMembers: pode(mapaPermissoes, 'cronograma', 'editar') }}
+        irmaos={irmaos}
+        comissoes={comissoes}
+        onUpdateIrmaos={loadIrmaos}
+        onUpdateComissoes={loadComissoes}
+        corpoAdmin={corpoAdmin}
+        usuarios={usuarios}
+        onUpdateUsuarios={loadUsuarios}
+        podeConfirmarVisitas={podeConfirmarVisitaExterna(userData)}
+        onAbrirTela={(id) => { if (id === 'balaustres') setCurrentPage('balaustres'); if (id === 'painel') setCurrentPage('dashboard'); if (id === 'editais') setCurrentPage('editais'); if (id === 'pranchas') { loadPranchas(); } }}
+        painelNode={<Dashboard irmaos={irmaos} balaustres={balaustres} cronograma={cronograma} mobile />}
+        balaustresNode={
+          <Balaustres
+            balaustres={balaustres}
+            userData={userData}
+            tiposSessao={tiposSessao}
+            session={session}
+            onUpdate={() => loadBalaustres()}
+            showSuccess={showSuccess}
+            showError={showError}
+            permissoes={permissoes}
+            podeEditarModelos={pode(mapaPermissoes, 'modelos', 'editar')}
+            onAbrirModelos={() => {}}
+            onAbrirEleicaoPosse={() => {}}
+            grauUsuario={grauUsuarioLogado}
+            mobile
+          />
+        }
+        onSair={handleLogout}
+        showSuccess={showSuccess}
+        showError={showError}
+        successMessage={successMessage}
+        errorMessage={error}
+      />
+    );
+  }
+
   // Contagens por situação
   const irmaosRegulares = irmaos.filter(i => i.situacao === 'Regular');
   const irmaosIrregulares = irmaos.filter(i => i.situacao === 'Irregular');
@@ -1684,6 +1840,12 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
 
   return (
     <div className="flex min-h-screen" style={{ background: 'var(--color-bg)' }}>
+      <ConfirmHost />
+      {ehCelular() && (
+        <a href="?m=1" style={{ position: 'fixed', right: 12, bottom: 12, zIndex: 80, background: '#14284f', color: '#fff', border: '1px solid #c9a84c', borderRadius: 999, padding: '0.5rem 0.9rem', fontSize: '0.8rem', fontWeight: 700, textDecoration: 'none', boxShadow: '0 2px 8px rgba(0,0,0,0.35)' }}>
+          📱 Versão celular
+        </a>
+      )}
       {/* SIDEBAR LATERAL COLAPSÁVEL */}
       <aside className={`${menuAberto ? 'w-64' : 'w-16'} bg-gradient-to-b from-blue-900 to-indigo-900 text-white fixed h-screen shadow-2xl flex flex-col transition-all duration-300`}>
         {/* Logo e Título */}
@@ -1861,7 +2023,10 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
                   {currentPage === 'cadastro-sessao' && '📋 Cadastro de Sessão'}
                   {currentPage === 'lista-sessoes' && '📊 Sessões Realizadas'}
                   {currentPage === 'registro-presenca' && '✅ Registro de Presença'}
+                  {currentPage === 'recepcao-sessao' && '📲 Recepção da Sessão'}
+                  {currentPage === 'ler-qr-presenca' && '📷 Registrar Presença (QR)'}
                   {currentPage === 'comodatos' && '♿ Controle de Comodatos'}
+                  {currentPage === 'recursos-publicos' && '🏛️ Recursos Públicos'}
                   {currentPage === 'altos-graus' && '🔺 Altos Graus'}
                   {currentPage === 'gerenciar-graus' && '⚙️ Gerenciar Graus'}
                   {currentPage === 'perfil-irmao' && '👤 Perfil do Irmão'}
@@ -1869,6 +2034,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
                   {currentPage === 'dados-loja' && '🏛️ Dados da Loja'}
                   {currentPage === 'sobre' && 'ℹ️ Sobre o Sistema'}
                   {currentPage === 'sindicancia' && '🔍 Sindicância'}
+                  {currentPage === 'livro-negro' && '⬛ Livro Negro'}
                 </h2>
               </div>
               <div className="flex items-center gap-4">
@@ -1984,13 +2150,19 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
 
         {/* QUADRO DE IRMÃOS */}
         {currentPage === 'quadro' && (
-          <QuadroIrmaos irmaos={irmaos} />
+          <QuadroIrmaos
+            irmaos={irmaos}
+            onViewPerfilCompleto={(irmaoId) => {
+              setIrmaoIdPerfilCompleto(irmaoId);
+              setModalPerfilCompletoAberto(true);
+            }}
+          />
         )}
 
         {/* LICENÇAS E SITUAÇÕES */}
         {currentPage === 'licencas-situacoes' && (
           <LicencasSituacoes
-            podeEditar={pode(mapaPermissoes, 'cadastro_irmaos', 'editar')}
+            podeEditar={pode(mapaPermissoes, 'licencas', 'editar') || pode(mapaPermissoes, 'cadastro_irmaos', 'editar')}
             showSuccess={showSuccess}
             showError={showError}
           />
@@ -2122,6 +2294,11 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
           />
         )}
 
+        {/* LIVRO NEGRO */}
+        {currentPage === 'livro-negro' && (
+          <LivroNegro userData={userData} showSuccess={showSuccess} showError={showError} />
+        )}
+
         {/* CORPO ADMINISTRATIVO */}
         {currentPage === 'corpo-admin' && (
           <CorpoAdmin
@@ -2138,7 +2315,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
           <EleicaoPosse
             irmaos={irmaos}
             userData={userData}
-            permissoes={permissoes}
+            permissoes={{ ...permissoes, pode_editar_corpo_admin: permissoes.pode_editar_corpo_admin || pode(mapaPermissoes, 'eleicao_posse', 'editar') }}
             podeEditarModelos={pode(mapaPermissoes, 'modelos', 'editar')}
             onAbrirModelos={() => { setRetornoModelos('eleicao-posse'); setCurrentPage('modelos-documentos'); }}
             onAbrirBalaustres={() => setCurrentPage('balaustres')}
@@ -2355,6 +2532,16 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
           />
         )}
 
+        {/* RECURSOS PÚBLICOS */}
+        {currentPage === 'recursos-publicos' && (
+          <RecursosPublicos
+            podeEditar={pode(mapaPermissoes, 'recursos_publicos', 'editar')}
+            userData={userData}
+            showSuccess={showSuccess}
+            showError={showError}
+          />
+        )}
+
         {/* CADASTRO DE SESSÃO */}
         {currentPage === 'cadastro-sessao' && (
           <CadastroSessao 
@@ -2369,6 +2556,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
         {/* DASHBOARD DE PRESENÇA */}
         {currentPage === 'dashboard-presenca' && (
           <DashboardPresenca 
+            somenteDashboard={!pode(mapaPermissoes, 'presenca', 'editar')}
             onEditarPresenca={(sessaoId) => {
               setSessaoIdAtual(sessaoId);
               setOrigemRegistroPresenca('dashboard-presenca');
@@ -2390,6 +2578,33 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
               setCurrentPage('registro-presenca');
             }}
             onNovaSessao={() => setCurrentPage('cadastro-sessao')}
+            onRecepcao={(sessaoId) => {
+              setSessaoIdAtual(sessaoId);
+              setRecepcaoJanela(null);
+              setCurrentPage('recepcao-sessao');
+            }}
+            onLinkIrmaos={(sessaoId) => {
+              setSessaoIdAtual(sessaoId);
+              setRecepcaoJanela('irmaos');
+              setCurrentPage('recepcao-sessao');
+            }}
+          />
+        )}
+
+        {/* REGISTRAR PRESENÇA LENDO O QR (câmera dentro do sistema) */}
+        {currentPage === 'ler-qr-presenca' && (
+          <LeitorPresencaQR onVoltar={() => setCurrentPage('dashboard')} />
+        )}
+
+        {/* RECEPÇÃO DA SESSÃO (tablet + link de visitantes) */}
+        {currentPage === 'recepcao-sessao' && (
+          <RecepcaoSessao
+            sessaoId={sessaoIdAtual}
+            janelaInicial={recepcaoJanela}
+            onVoltar={() => {
+              setCurrentPage('lista-sessoes');
+              setSessaoIdAtual(null);
+            }}
           />
         )}
 
@@ -2424,7 +2639,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
           <Estatisticas grauUsuario={grauUsuarioLogado} permissoes={permissoes} />
         )}
 
-        {currentPage === 'lojas-visitantes' && (
+        {currentPage === 'lojas-visitantes' && podeLojasMaconicas(userData) && (
           <LojasVisitantes showSuccess={showSuccess} showError={showError} permissoes={permissoes} />
         )}
 
