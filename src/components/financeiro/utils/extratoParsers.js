@@ -1,6 +1,6 @@
 // ════════════════════════════════════════════════════════════════════════
 // LEITORES DE EXTRATO BANCÁRIO
-//  • Sicredi  → CSV (separador ;)            • Banco do Brasil → XLSX (ou CSV)
+//  • Sicredi  → CSV (separador ;) ou XLSX     • Banco do Brasil → XLSX (ou CSV)
 //  • Sicoob   → PDF do Sisbr (texto)         • OFX de qualquer banco
 // Saída padrão de todos os leitores:
 //  { linhas: [{ data:'AAAA-MM-DD', descricao, documento, valor (+entrada / −saída), saldo, ignorar, motivoIgnorar }],
@@ -9,7 +9,7 @@
 // ════════════════════════════════════════════════════════════════════════
 
 export const BANCOS = [
-  { id: 'sicredi', nome: 'Sicredi', aceita: '.csv,.ofx', dica: 'Arquivo CSV (ou OFX) do extrato' },
+  { id: 'sicredi', nome: 'Sicredi', aceita: '.csv,.xlsx,.xls,.ofx', dica: 'Arquivo CSV, XLSX (ou OFX) do extrato' },
   { id: 'bb', nome: 'Banco do Brasil', aceita: '.xlsx,.xls,.csv,.ofx', dica: 'Arquivo XLSX (ou OFX) do extrato' },
   { id: 'sicoob', nome: 'Sicoob', aceita: '.pdf,.ofx', dica: 'PDF do extrato (ou OFX, se o Sisbr gerar)' },
 ];
@@ -172,7 +172,8 @@ const lerXlsxBB = async (buffer) => {
   const wb = XLSX.read(buffer, { type: 'array' });
   const ws = wb.Sheets[wb.SheetNames[0]];
   const matriz = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
-  const serialParaData = (n) => { const p = XLSX.SSF.parse_date_code(n); return p ? iso(p.y, p.m, p.d) : null; };
+  // data do Excel (número de dias desde 30/12/1899) → AAAA-MM-DD, sem depender de XLSX.SSF
+  const serialParaData = (n) => { const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 86400000); return Number.isNaN(d.getTime()) ? null : iso(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()); };
   return linhasBB(matriz, serialParaData);
 };
 
