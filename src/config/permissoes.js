@@ -16,12 +16,16 @@ const ORDEM_NIVEL = { nenhum: 0, ver: 1, editar: 2 };
 // niveis = opções exibidas na tela de Usuários; base = mínimo que todos têm
 export const MODULOS = [
   { id: 'cadastro_irmaos',     label: 'Cadastro de Irmãos',        icone: '👥', grupo: 'Irmãos',        niveis: ['nenhum', 'ver', 'editar'], base: 'nenhum', ajuda: 'Ver = Quadro de irmãos · Editar = cadastrar/editar irmãos' },
+  { id: 'licencas',            label: 'Licenças e Situações',      icone: '🗓️', grupo: 'Irmãos',        niveis: ['nenhum', 'ver', 'editar'], base: 'nenhum', ajuda: 'Ver = consultar licenças/situações · Editar = encerrar, prorrogar e registrar' },
   { id: 'comendas',            label: 'Comendas',                  icone: '🎖️', grupo: 'Irmãos',        niveis: ['ver', 'editar'],           base: 'ver' },
   { id: 'corpo_admin',         label: 'Administração / Eleição',   icone: '📋', grupo: 'Irmãos',        niveis: ['ver', 'editar'],           base: 'ver' },
+  { id: 'eleicao_posse',       label: 'Eleição e Posse',           icone: '🗳️', grupo: 'Irmãos',        niveis: ['nenhum', 'ver', 'editar'], base: 'nenhum', ajuda: 'Abrir a tela de Eleição e Posse (Editar = conduzir/gravar a eleição)' },
+  { id: 'sindicancia',         label: 'Sindicância',               icone: '🔍', grupo: 'Irmãos',        niveis: ['nenhum', 'editar'],        base: 'nenhum', ajuda: 'Libera a tela de Sindicância (o grau do irmão continua valendo dentro dela)' },
   { id: 'balaustres',          label: 'Balaustres',                icone: '📜', grupo: 'Expedientes',   niveis: ['ver', 'editar'],           base: 'ver' },
   { id: 'pranchas',            label: 'Pranchas',                  icone: '📄', grupo: 'Expedientes',   niveis: ['ver', 'editar'],           base: 'ver' },
   { id: 'financeiro',          label: 'Controle Financeiro',       icone: '💰', grupo: 'Financeiro',    niveis: ['nenhum', 'ver', 'editar'], base: 'nenhum', ajuda: 'Inclui edição do Ágape & Festas' },
   { id: 'comodatos',           label: 'Comodatos',                 icone: '♿', grupo: 'Filantropia',   niveis: ['ver', 'editar'],           base: 'ver' },
+  { id: 'recursos_publicos',    label: 'Recursos Públicos',         icone: '🏛️', grupo: 'Filantropia',   niveis: ['nenhum', 'ver', 'editar'], base: 'nenhum', ajuda: 'Ver = consultar recursos de entes públicos · Editar = cadastrar entes, recursos, aplicações e anexos' },
   { id: 'caridade',            label: 'Caridade',                  icone: '❤️', grupo: 'Filantropia',   niveis: ['ver', 'editar'],           base: 'ver' },
   { id: 'eventos_filantropia', label: 'Eventos (Filantropia)',     icone: '🎉', grupo: 'Filantropia',   niveis: ['ver', 'editar'],           base: 'ver' },
   { id: 'projetos',            label: 'Projeto/Campanha',          icone: '📊', grupo: 'Geral',         niveis: ['ver', 'editar'],           base: 'ver' },
@@ -52,6 +56,9 @@ export const derivarDoLegado = (u = {}) => {
   const c = normCargo(u.cargo);
   const m = {
     cadastro_irmaos: u.pode_editar_cadastros ? 'editar' : (u.nivel_acesso === 'cargo' ? 'ver' : 'nenhum'),
+    licencas: u.pode_editar_cadastros ? 'editar' : (u.nivel_acesso === 'cargo' ? 'ver' : 'nenhum'),
+    eleicao_posse: u.nivel_acesso === 'irmao' ? 'nenhum' : (u.pode_editar_corpo_admin ? 'editar' : 'ver'),
+    sindicancia: u.nivel_acesso === 'irmao' ? 'nenhum' : 'editar',
     comendas: ['veneravel', 'veneravel mestre', 'orador', 'secretario', 'administrador'].includes(c) ? 'editar' : 'ver',
     corpo_admin: ed(u.pode_editar_corpo_admin),
     balaustres: ed(u.pode_editar_balaustres),
@@ -147,8 +154,9 @@ export const colunasLegadoDoMapa = (mapa = {}) => {
 // Página → [módulo, nível mínimo]. Página fora da lista = livre (dashboard, meu cadastro, etc.)
 export const PAGINAS = {
   'cadastro': ['cadastro_irmaos', 'editar'],
-  'quadro': ['cadastro_irmaos', 'ver'],
-  'licencas-situacoes': ['cadastro_irmaos', 'ver'],
+  'licencas-situacoes': ['licencas', 'ver'],
+  'eleicao-posse': ['eleicao_posse', 'ver'],
+  'sindicancia': ['sindicancia', 'editar'],
   'gerenciar-graus': ['usuarios', 'editar'],
   'financas-loja': ['financeiro', 'ver'],
   'lancamentos-lote': ['financeiro', 'ver'],
@@ -156,19 +164,46 @@ export const PAGINAS = {
   'categorias-financeiras': ['financeiro', 'ver'],
   'relatorio-financeiro': ['financeiro', 'ver'],
   'conciliacao-bancaria': ['financeiro', 'editar'],
-  'dashboard-presenca': ['presenca', 'editar'],
   'cadastro-sessao': ['presenca', 'editar'],
   'lista-sessoes': ['presenca', 'editar'],
   'registro-presenca': ['presenca', 'editar'],
+  'recepcao-sessao': ['presenca', 'editar'],
   'visualizar-presenca': ['presenca', 'editar'],
   'gestao-sistema-usuarios': ['usuarios', 'editar'],
   'gestao-sistema-logs': ['usuarios', 'editar'],
   'acesso-cunhadas': ['usuarios', 'editar'],
   'usuarios': ['usuarios', 'editar'],
   'modelos-documentos': ['modelos', 'editar'],
+  'recursos-publicos': ['recursos_publicos', 'ver'],
 };
 
 export const podeAbrirPagina = (mapa, pagina) => {
   const regra = PAGINAS[pagina];
   return !regra || pode(mapa, regra[0], regra[1]);
+};
+
+// Liderança da Loja: Admin, Venerável Mestre, Secretário e Orador.
+// Usado em telas de acesso restrito por cargo (ex.: Comendas → Inelegíveis, Livro Negro).
+export const ehLiderancaLoja = (u) => {
+  if (!u) return false;
+  const c = normCargo(u.cargo);
+  return ehAdminTotal(u) || c === 'secretario' || c === 'orador';
+};
+
+// Lojas Maçônicas (cadastro de Lojas e irmãos visitantes): Admin, Venerável Mestre,
+// Orador, Chanceler, Secretário e Tesoureiro (inclui os adjuntos desses cargos).
+export const podeLojasMaconicas = (u) => {
+  if (!u) return false;
+  if (ehAdminTotal(u)) return true;
+  const c = normCargo(u.cargo);
+  return ['orador', 'chanceler', 'secretario', 'tesoureiro'].some(k => c.includes(k));
+};
+
+// Visitas a outras Lojas lançadas pelo celular (com comprovante): confirmam Admin,
+// Venerável Mestre e Secretário (inclui adjunto). Mesma regra da função SQL visita_externa_pode_confirmar().
+export const podeConfirmarVisitaExterna = (u) => {
+  if (!u) return false;
+  if (ehAdminTotal(u)) return true;
+  const c = normCargo(u.cargo);
+  return c === 'secretario' || c === 'secretario adjunto' || /^adjunto (de |do )?secretario$/.test(c);
 };
