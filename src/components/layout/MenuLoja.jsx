@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { pode, ehAdminTotal, ehTesoureiro } from '../../config/permissoes';
+import { pode, ehAdminTotal, ehTesoureiro, ehLiderancaLoja, podeLojasMaconicas } from '../../config/permissoes';
 
 // ════════════════════════════════════════════════════════════════════════
 // Menu do portal dos irmãos — gerado pelas permissões por módulo.
@@ -34,8 +34,8 @@ export default function MenuLoja({
     { tipo: 'grupo', chave: 'irmaos', icone: '👥', label: 'Controle de Irmãos', itens: [
       { pagina: 'cadastro', icone: '➕', label: 'Cadastrar', mostrar: editar('cadastro_irmaos') },
       { pagina: 'visualizar', icone: '👁️', label: 'Visualizar', mostrar: true },
-      { pagina: 'quadro', icone: '📋', label: 'Quadro', mostrar: ver('cadastro_irmaos') },
-      { pagina: 'licencas-situacoes', icone: '🗓️', label: 'Licenças e Situações', mostrar: ver('cadastro_irmaos') },
+      { pagina: 'quadro', icone: '📋', label: 'Quadro', mostrar: true },
+      { pagina: 'licencas-situacoes', icone: '🗓️', label: 'Licenças e Situações', mostrar: ver('licencas') },
       { pagina: 'comendas', icone: '🎖️', label: 'Comendas', mostrar: ver('comendas') },
       { pagina: 'altos-graus', icone: '🔺', label: 'Altos Graus', mostrar: true },
       { pagina: 'gerenciar-graus', icone: '⚙️', label: 'Gerenciar Graus', mostrar: editar('usuarios') },
@@ -63,6 +63,7 @@ export default function MenuLoja({
 
     { tipo: 'grupo', chave: 'filantropia', icone: '🤝', label: 'Filantropia', itens: [
       { pagina: 'comodatos', icone: '♿', label: 'Comodatos', mostrar: ver('comodatos') },
+      { pagina: 'recursos-publicos', icone: '🏛️', label: 'Recursos Públicos', mostrar: ver('recursos_publicos') },
       { pagina: 'caridade', icone: '❤️', label: 'Caridade', mostrar: ver('caridade') },
       { pagina: 'eventos', icone: '🎉', label: 'Eventos', mostrar: ver('eventos_filantropia') },
     ]},
@@ -74,7 +75,9 @@ export default function MenuLoja({
     { tipo: 'item', pagina: 'cronograma', icone: '📅', label: 'Cronograma', mostrar: ver('cronograma') },
     { tipo: 'item', pagina: 'email-irmaos', icone: '📧', label: 'Central E-Mail', mostrar: ver('email') },
     { tipo: 'item', pagina: 'estatisticas', icone: '📊', label: 'Estatísticas', mostrar: true },
-    { tipo: 'item', pagina: 'lojas-visitantes', icone: '🏛️', label: 'Lojas Maçônicas', mostrar: true },
+    { tipo: 'item', pagina: 'ler-qr-presenca', icone: '📷', label: 'Registrar Presença (QR)', mostrar: true },
+    { tipo: 'item', pagina: 'dashboard-presenca', icone: '✅', label: 'Dashboard de Presença', mostrar: !editar('presenca') },
+    { tipo: 'item', pagina: 'lojas-visitantes', icone: '🏛️', label: 'Lojas Maçônicas', mostrar: podeLojasMaconicas(userData) },
     { tipo: 'item', pagina: 'visao-geral', icone: '🗓️', label: 'Visão Geral', mostrar: true },
     { tipo: 'item', pagina: 'aniversariantes', icone: '🎉', label: 'Festividades', mostrar: true },
 
@@ -85,8 +88,9 @@ export default function MenuLoja({
     ]},
 
     { tipo: 'item', pagina: 'corpo-admin', icone: '👔', label: 'Administração', mostrar: ver('corpo_admin') },
-    { tipo: 'item', pagina: 'eleicao-posse', icone: '🗳️', label: 'Eleição e Posse', mostrar: ver('corpo_admin') },
-    { tipo: 'item', pagina: 'sindicancia', icone: '🔍', label: 'Sindicância', mostrar: true },
+    { tipo: 'item', pagina: 'eleicao-posse', icone: '🗳️', label: 'Eleição e Posse', mostrar: ver('eleicao_posse') },
+    { tipo: 'item', pagina: 'sindicancia', icone: '🔍', label: 'Sindicância', mostrar: editar('sindicancia') },
+    { tipo: 'item', pagina: 'livro-negro', icone: '⬛', label: 'Livro Negro', mostrar: ehLiderancaLoja(userData) },
 
     { tipo: 'grupo', chave: 'sistema', icone: '⚙️', label: 'Gestão do Sistema', itens: [
       { pagina: 'gestao-sistema-usuarios', icone: '👤', label: 'Gerenciar Usuários', mostrar: editar('usuarios') },
