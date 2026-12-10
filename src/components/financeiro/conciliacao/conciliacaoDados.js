@@ -1,5 +1,6 @@
 import { supabase } from '../../../supabaseClient';
 import { normalizarTexto } from '../utils/conciliacaoTexto';
+import { nomeBanco } from '../utils/extratoParsers';
 
 // ════════════════════════════════════════════════════════════════════════
 // Acesso ao banco — Conciliação Bancária
@@ -108,7 +109,87 @@ export const carregarConciliacao = async (id) => {
     if (e) throw e;
     (data || []).forEach(v => emOutras.add(v.lancamento_id));
   }
-  return { conciliacao: c, itens, vinculos, lancamentos: lancs.filter(l => !emOutras.has(l.id)) };
+  const [categorias, sugestoes, pendentesLoja, mesesFechados] = await Promise.all([buscarCategorias(), buscarSugestoes(), buscarPendentesLoja(), buscarMesesFechados()]);
+  return { conciliacao: c, itens, vinculos, lancamentos: lancs.filter(l => !emOutras.has(l.id)), categorias, sugestoes, pendentesLoja, mesesFechados };
+};
+
+// ── Importação para Finanças da Loja ─────────────────────────────────────
+export const buscarCategorias = async () => {
+  const { data, error } = await supabase.from('categorias_financeiras').select('id, nome, tipo, nivel, categoria_pai_id').order('nome');
+  if (error) throw error;
+  return data || [];
+};
+
+export const buscarMesesFechados = async () => {
+  const { data } = await supabase.from('meses_fechados').select('mes, ano');
+  return data || [];
+};
+
+// Categorias lembradas (se a tabela ainda não existir, a tela continua funcionando sem sugestão)
+export const buscarSugestoes = async () => {
+  const { data, error } = await supabase.from('conciliacao_sugestoes_categoria').select('chave, tipo, categoria_id, forma');
+  if (error) return [];
+  return data || [];
+};
+export const salvarSugestao = async ({ chave, tipo, categoriaId, forma }) => {
+  if (!chave) return;
+  await supabase.from('conciliacao_sugestoes_categoria')
+    .upsert([{ chave, tipo, categoria_id: categoriaId, forma, atualizado_em: new Date().toISOString() }], { onConflict: 'chave,tipo' });
+};
+
+// Lançamentos PENDENTES da própria Loja (sem irmão) que podem ser baixados por uma linha do extrato
+const buscarPendentesLoja = async () => {
+  const dados = await todasPaginas(() => supabase.from('lancamentos_loja')
+    .select('id, tipo, valor, descricao, observacoes, data_vencimento, eh_transferencia_interna, eh_pagamento_parcial, origem_irmao_id, categorias_financeiras(nome, tipo)')
+    .eq('status', 'pendente').is('origem_irmao_id', null).order('id'));
+  return dados.filter(l => !l.eh_pagamento_parcial && !l.eh_transferencia_interna).map(l => {
+    const tipo = l.categorias_financeiras?.tipo || l.tipo;
+    const valor = parseFloat(l.valor || 0);
+    return { id: l.id, data: l.data_vencimento, descricao: l.descricao || '', observacoes: l.observacoes || '', categoria: l.categorias_financeiras?.nome || '', valorAssinado: tipo === 'receita' ? valor : -valor };
+  });
+};
+
+const registrarLog = async (usuarioId, detalhes) => {
+  if (!usuarioId) return;
+  try { await supabase.from('logs_acesso').insert([{ usuario_id: usuarioId, acao: 'criar', detalhes, ip: 'Browser', user_agent: navigator.userAgent }]); }
+  catch (e) { console.warn('Log não registrado:', e.message); }
+};
+
+// Cria o lançamento (pago, na data do extrato) e já concilia a linha do extrato com ele
+export const criarLancamentoDoExtrato = async ({ conciliacaoId, banco, item, categoriaId, forma, descricao, usuarioId }) => {
+  const valor = Math.abs(Number(item.valor));
+  const tipo = Number(item.valor) < 0 ? 'despesa' : 'receita';
+  const { data, error } = await supabase.from('lancamentos_loja').insert([{
+    tipo, categoria_id: parseInt(categoriaId), descricao, valor, data_lancamento: item.data, data_vencimento: item.data,
+    tipo_pagamento: forma, data_pagamento: item.data, status: 'pago', comprovante_url: null,
+    observacoes: `Importado do extrato ${nomeBanco(banco)}`, origem_tipo: 'Loja', origem_irmao_id: null, evento_comemorativo_id: null, projeto_id: null,
+  }]).select();
+  if (error) throw error;
+  const lanc = data?.[0];
+  if (!lanc) throw new Error('O lançamento não foi criado (sem permissão?).');
+  try {
+    await vincular(conciliacaoId, [item.id], [lanc.id], 'importacao');
+  } catch (e) {
+    await supabase.from('lancamentos_loja').delete().eq('id', lanc.id).select(); // não deixa lançamento solto
+    throw e;
+  }
+  await registrarLog(usuarioId, `Criou lançamento financeiro (importação de extrato): ${descricao} - R$ ${valor.toFixed(2)}`);
+  return lanc;
+};
+
+// Baixa (quita) um lançamento pendente com a data do extrato e já concilia
+export const baixarPendenteComExtrato = async ({ conciliacaoId, item, lanc, forma, usuarioId }) => {
+  const { data, error } = await supabase.from('lancamentos_loja')
+    .update({ status: 'pago', data_pagamento: item.data, tipo_pagamento: forma }).eq('id', lanc.id).eq('status', 'pendente').select();
+  if (error) throw error;
+  if (!data?.length) throw new Error('Não foi possível baixar o lançamento (já foi baixado ou sem permissão).');
+  try {
+    await vincular(conciliacaoId, [item.id], [lanc.id], 'importacao');
+  } catch (e) {
+    await supabase.from('lancamentos_loja').update({ status: 'pendente', data_pagamento: null }).eq('id', lanc.id).select(); // desfaz a baixa
+    throw e;
+  }
+  await registrarLog(usuarioId, `Baixou lançamento pendente (importação de extrato): ${lanc.descricao} - R$ ${Math.abs(Number(item.valor)).toFixed(2)}`);
 };
 
 const novoGrupo = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
