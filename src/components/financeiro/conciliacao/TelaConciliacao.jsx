@@ -89,7 +89,11 @@ export default function TelaConciliacao({ conciliacaoId, autoAoAbrir, userData, 
   const der = useMemo(() => (dados ? montar(dados) : null), [dados]);
   const sug = useMemo(() => {
     if (!der) return new Map();
-    return identificar(der.pendItens, der.pendLancs).sugestoes;
+    // certezas ainda não vinculadas (ex.: depois de "Desfazer") também aparecem como sugestão, nunca ficam invisíveis
+    const { altas, sugestoes } = identificar(der.pendItens, der.pendLancs);
+    const todas = new Map(sugestoes);
+    altas.forEach(a => todas.set(a.itemId, a));
+    return todas;
   }, [der]);
   const sugestoesAtivas = useMemo(() => [...sug.entries()].filter(([id]) => !recusadas.has(id)), [sug, recusadas]);
 
