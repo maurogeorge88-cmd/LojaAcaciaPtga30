@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import ModalBase from '../components/ModalBase';
-import { identificar, centavos } from '../utils/conciliacaoMatch';
+import { identificar, centavos, chaveDescricao } from '../utils/conciliacaoMatch';
+import AbaLancarFinanceiro from './AbaLancarFinanceiro';
 import { nomeBanco } from '../utils/extratoParsers';
 import { normalizarTexto } from '../utils/conciliacaoTexto';
 import { safeConfirm } from '../../../utils/confirmHelper';
 import {
   carregarConciliacao, vincular, vincularVarios, desvincular, ignorarItens, criarRegra,
-  finalizarConciliacao, reabrirConciliacao,
+  finalizarConciliacao, reabrirConciliacao, criarLancamentoDoExtrato, baixarPendenteComExtrato, salvarSugestao,
 } from './conciliacaoDados';
 import { arred, btn, btnLeve, chip, cor, dataBR, dataHoraBR, inp, lab, moeda } from './estilos';
 
@@ -138,9 +139,33 @@ export default function TelaConciliacao({ conciliacaoId, autoAoAbrir, userData, 
     await vincularVarios(conciliacaoId, altas, 'auto', 'alta');
     showSuccess?.(`${altas.length} linha(s) vinculada(s) automaticamente.`);
   });
-  const acaoDesvincular = (grupo) => {
-    if (!safeConfirm('Desfazer este vínculo?')) return;
+  const acaoDesvincular = (grupo, importado) => {
+    if (!safeConfirm(importado ? 'Desfazer este vínculo? O lançamento criado/baixado continua em Finanças; só a conciliação é desfeita.' : 'Desfazer este vínculo?')) return;
     executar(() => desvincular(conciliacaoId, grupo), 'Vínculo desfeito.');
+  };
+
+  // ── Importação para Finanças da Loja ──────────────────────────────────
+  const checarMes = (iso) => {
+    const d = new Date(iso + 'T12:00:00');
+    if (dados.mesesFechados.some(m => m.mes === d.getMonth() + 1 && m.ano === d.getFullYear())) throw new Error(`🔒 O mês ${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()} está fechado em Finanças.`);
+  };
+  const lancarUm = async (item, f) => {
+    checarMes(item.data);
+    await criarLancamentoDoExtrato({ conciliacaoId, banco: c.banco, item, categoriaId: f.categoriaId, forma: f.forma, descricao: f.descricao, usuarioId: userData?.id });
+    try { await salvarSugestao({ chave: chaveDescricao(item.descricao), tipo: Number(item.valor) < 0 ? 'despesa' : 'receita', categoriaId: parseInt(f.categoriaId), forma: f.forma }); } catch { /* sugestão é opcional */ }
+  };
+  const lancarNovo = (item, f) => executar(() => lancarUm(item, f), 'Lançamento criado em Finanças e conciliado.');
+  const lancarVarios = (lista) => executar(async () => {
+    let ok = 0;
+    for (const x of lista) {
+      try { await lancarUm(x.item, x); ok++; }
+      catch (e) { throw new Error(`${ok} lançado(s). Parou em "${x.descricao}": ${e.message}`); }
+    }
+    showSuccess?.(`${ok} lançamento(s) criado(s) em Finanças e conciliado(s).`);
+  });
+  const baixarPendente = (item, lanc, forma) => {
+    if (!safeConfirm(`Baixar "${lanc.descricao || lanc.categoria}" (vencimento ${dataBR(lanc.data)}) como pago em ${dataBR(item.data)}?`)) return;
+    executar(async () => { checarMes(item.data); await baixarPendenteComExtrato({ conciliacaoId, item, lanc, forma, usuarioId: userData?.id }); }, 'Lançamento pendente baixado e conciliado.');
   };
 
   const abrirIgnorar = () => {
@@ -199,16 +224,16 @@ export default function TelaConciliacao({ conciliacaoId, autoAoAbrir, userData, 
     conc: der.grupos.length, sug: sugestoesAtivas.length, pendI: der.pendItens.length, pendL: der.pendLancs.length, ign: der.ignorados.length,
     valPendI: arred(der.pendItens.reduce((s, i) => s + i.valor, 0)), valPendL: arred(der.pendLancs.reduce((s, l) => s + l.valorAssinado, 0)),
   };
-  const abas = [['todos', 'Todos'], ['conferidos', `Conferidos (${totais.conc})`], ['sugestoes', `Sugestões (${totais.sug})`], ['pendentes', `Pendentes (${totais.pendI + totais.pendL})`], ['ignorados', `Ignorados (${totais.ign})`]];
+  const abas = [['todos', 'Todos'], ['conferidos', `Conferidos (${totais.conc})`], ['sugestoes', `Sugestões (${totais.sug})`], ['pendentes', `Pendentes (${totais.pendI + totais.pendL})`], ['lancar', `➕ Lançar no financeiro (${totais.pendI})`], ['ignorados', `Ignorados (${totais.ign})`]];
   const desab = finalizada || ocupado;
 
   const statusCentro = (r) => {
     if (r.tipo === 'grupo') {
       const auto = r.g.metodo === 'auto';
       return (<>
-        <span style={chip(auto ? cor.verde : cor.azul)}>{auto ? '✔ Automático' : r.g.metodo === 'sugestao' ? '✔ Sugestão aceita' : '🔗 Manual'}</span>
+        <span style={chip(auto ? cor.verde : cor.azul)}>{auto ? '✔ Automático' : r.g.metodo === 'sugestao' ? '✔ Sugestão aceita' : r.g.metodo === 'importacao' ? '➕ Importado' : '🔗 Manual'}</span>
         {r.its.length + r.ls.length > 2 && <span style={{ fontSize: '0.65rem', color: 'var(--color-text-muted)' }}>{r.its.length}×{r.ls.length}</span>}
-        {!desab && <button title="Desfazer vínculo" style={{ ...btnLeve, padding: '0.15rem 0.5rem', fontSize: '0.7rem' }} onClick={() => acaoDesvincular(r.g.grupo)}>Desfazer</button>}
+        {!desab && <button title="Desfazer vínculo" style={{ ...btnLeve, padding: '0.15rem 0.5rem', fontSize: '0.7rem' }} onClick={() => acaoDesvincular(r.g.grupo, r.g.metodo === 'importacao')}>Desfazer</button>}
       </>);
     }
     if (r.tipo === 'sug') {
@@ -268,7 +293,10 @@ export default function TelaConciliacao({ conciliacaoId, autoAoAbrir, userData, 
       </div>
 
       {/* Tabela: extrato (esquerda) × sistema (direita) */}
-      {aba === 'pendentes' ? (
+      {aba === 'lancar' ? (
+        <AbaLancarFinanceiro itens={pendI} categorias={dados.categorias} sugestoes={dados.sugestoes} pendentesLoja={dados.pendentesLoja} mesesFechados={dados.mesesFechados}
+          desabilitado={desab} onLancar={lancarNovo} onBaixar={baixarPendente} onLancarVarios={lancarVarios} />
+      ) : aba === 'pendentes' ? (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.8rem' }}>
           <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)', background: 'var(--color-surface)', overflow: 'hidden' }}>
             <div style={{ maxHeight: '60vh', overflow: 'auto' }}>
