@@ -7,8 +7,9 @@
  *   ADD COLUMN IF NOT EXISTS nivel INTEGER DEFAULT 1,
  *   ADD COLUMN IF NOT EXISTS ordem INTEGER DEFAULT 0;
  */
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../../supabaseClient';
+import ImportarExtratoCunhadas from './ImportarExtratoCunhadas';
 
 const fmtM = (v) => Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const fmtD = (d) => { if(!d)return'—'; const[y,m,dia]=d.split('-'); return`${dia}/${m}/${y}`; };
@@ -64,6 +65,7 @@ const renderOptsCategoria = (categorias, filtroTipo = '') => {
 
 export const FinanceiroCunhadas=({userData})=>{
   const[aba,setAba]=useState('lancamentos');
+  const sujoImport=useRef(false);
   const[lancamentos,setLancamentos]=useState([]);
   const[todos,setTodos]=useState([]);
   const[mensalidades,setMensalidades]=useState([]);
@@ -1568,8 +1570,8 @@ export const FinanceiroCunhadas=({userData})=>{
           <p style={{fontSize:'0.875rem',color:'var(--color-text-muted)',margin:'0.15rem 0 0'}}>{nomeGrupo}</p>
         </div>
         <div style={{display:'flex',gap:'0.5rem',flexWrap:'wrap'}}>
-          {[{id:'lancamentos',l:'📝 Lançamentos'},{id:'mensalidades',l:'📋 Mensalidades'},{id:'extrato',l:'📄 Extrato'},{id:'categorias',l:'🏷️ Categorias'}].map(a=>(
-            <button key={a.id} style={s.nb(aba===a.id)} onClick={()=>setAba(a.id)}>{a.l}</button>
+          {[{id:'lancamentos',l:'📝 Lançamentos'},{id:'mensalidades',l:'📋 Mensalidades'},{id:'extrato',l:'📄 Extrato'},{id:'importar',l:'📥 Importar extrato'},{id:'categorias',l:'🏷️ Categorias'}].map(a=>(
+            <button key={a.id} style={s.nb(aba===a.id)} onClick={()=>{setAba(a.id);if(sujoImport.current){sujoImport.current=false;carregarTudo();}}}>{a.l}</button>
           ))}
         </div>
       </div>
@@ -1581,6 +1583,7 @@ export const FinanceiroCunhadas=({userData})=>{
           {aba==='lancamentos'&&<><Cards/><Filtros/><Tabela/></>}
           {aba==='mensalidades'&&renderMens()}
           {aba==='extrato'&&renderExtrato()}
+          {aba==='importar'&&<ImportarExtratoCunhadas categorias={categorias} cunhadas={cunhadas} config={config} userData={userData} showMsg={showMsg} onLancado={()=>{sujoImport.current=true;}}/>}
           {aba==='categorias'&&renderCats()}
         </>
       )}
