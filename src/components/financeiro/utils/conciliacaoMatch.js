@@ -83,3 +83,19 @@ export const identificar = (itens, lancs) => {
   }
   return { altas, sugestoes };
 };
+
+// Chave para "lembrar a categoria": primeiros trechos úteis da descrição (sem números e sem palavras genéricas)
+export const chaveDescricao = (descricao) => [...tokens(descricao)].slice(0, 3).join(' ');
+
+// Forma de pagamento sugerida pelo texto do extrato
+export const formaSugerida = (descricao) => {
+  const t = semAcento(descricao).toUpperCase();
+  if (/\bPIX\b/.test(t)) return 'pix';
+  if (/DEBITO|DEB\.|CARTAO/.test(t)) return 'debito';
+  if (/DEPOSITO|\bDEP\b/.test(t)) return 'deposito';
+  return 'transferencia'; // TED, DOC, boleto e demais
+};
+
+// Descrição inicial do lançamento: texto do extrato sem números longos (CPF/CNPJ) e com espaços limpos
+export const descricaoLimpa = (descricao) =>
+  String(descricao || '').replace(/\d{8,}/g, ' ').replace(/\s*-\s*-\s*/g, ' - ').replace(/\s+/g, ' ').replace(/^[\s-]+|[\s-]+$/g, '').slice(0, 120);
