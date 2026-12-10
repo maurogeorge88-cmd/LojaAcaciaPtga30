@@ -30,43 +30,21 @@ const montar = (dados) => {
   return { itemPorId, lancPorId, grupos, pendItens, pendLancs, ignorados };
 };
 
-const cabCol = { fontSize: '0.7rem', fontWeight: 800, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' };
+// ── Tabela (mesmo padrão das telas de Finanças: cabeçalho cinza, linhas com divisória) ──
+const ALT = '1.9rem';
+const th = { padding: '0.6rem 0.6rem', textAlign: 'left', fontSize: '0.72rem', fontWeight: 800, color: 'var(--color-text-muted)', background: 'var(--color-surface-2)', position: 'sticky', top: 0, zIndex: 2, borderBottom: '2px solid var(--color-border)', whiteSpace: 'nowrap' };
+const td = { padding: '0.3rem 0.6rem', fontSize: '0.8rem', color: 'var(--color-text)', borderBottom: '1px solid var(--color-border)', verticalAlign: 'middle', overflow: 'hidden' };
+const lin = { height: ALT, lineHeight: ALT, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+const linChk = { height: ALT, display: 'flex', alignItems: 'center', justifyContent: 'center' };
+const divisor = { borderLeft: '2px solid var(--color-border)' };
+const COL_ITEM = [34, 100, null, 112];           // ☐ · Data · Descrição · Valor
+const COL_LANC = [34, 100, null, 130, 112];      // ☐ · Data · Descrição · Categoria · Valor
 
-function CelulaItem({ item, sel, onToggle, desabilitado, esmaecer }) {
-  const v = Number(item.valor);
-  return (
-    <div onClick={onToggle && !desabilitado ? () => onToggle(item.id) : undefined}
-      style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', padding: '0.4rem 0.55rem', borderRadius: 'var(--radius-md)', cursor: onToggle && !desabilitado ? 'pointer' : 'default',
-        background: sel ? `${cor.azul}22` : 'transparent', border: sel ? `1px solid ${cor.azul}` : '1px solid transparent', opacity: esmaecer ? 0.6 : 1 }}>
-      {onToggle && !desabilitado && <input type="checkbox" checked={!!sel} readOnly style={{ marginTop: '0.2rem' }} />}
-      <div style={{ minWidth: 0, flex: 1 }}>
-        <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>{dataBR(item.data)}{item.documento ? ` · ${String(item.documento).slice(0, 18)}` : ''}</div>
-        <div title={item.descricao} style={{ fontSize: '0.8rem', color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.descricao}</div>
-        {item.ignorado && <span style={chip(cor.cinza)}>ignorada{item.motivo_ignorar ? `: ${item.motivo_ignorar}` : ''}</span>}
-      </div>
-      <div style={{ fontWeight: 800, fontSize: '0.85rem', color: v < 0 ? cor.vermelho : cor.verde, whiteSpace: 'nowrap' }}>{moeda(v)}</div>
-    </div>
-  );
-}
-
-function CelulaLanc({ l, sel, onToggle, desabilitado }) {
-  const v = l.valorAssinado;
-  return (
-    <div onClick={onToggle && !desabilitado ? () => onToggle(l.id) : undefined}
-      style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', padding: '0.4rem 0.55rem', borderRadius: 'var(--radius-md)', cursor: onToggle && !desabilitado ? 'pointer' : 'default',
-        background: sel ? `${cor.azul}22` : 'transparent', border: sel ? `1px solid ${cor.azul}` : '1px solid transparent' }}>
-      {onToggle && !desabilitado && <input type="checkbox" checked={!!sel} readOnly style={{ marginTop: '0.2rem' }} />}
-      <div style={{ minWidth: 0, flex: 1 }}>
-        <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>{dataBR(l.data)} · {l.forma}{l.tronco ? ' · Tronco' : ''}</div>
-        <div title={`${l.descricao} ${l.observacoes}`} style={{ fontSize: '0.8rem', color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {l.irmaoNome ? `${l.irmaoNome} — ` : ''}{l.descricao || l.categoria}
-        </div>
-        {l.categoria && <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>{l.categoria}</div>}
-      </div>
-      <div style={{ fontWeight: 800, fontSize: '0.85rem', color: v < 0 ? cor.vermelho : cor.verde, whiteSpace: 'nowrap' }}>{moeda(v)}</div>
-    </div>
-  );
-}
+const descItem = (i) => (i.documento ? `${i.descricao}` : i.descricao);
+const descLanc = (l) => `${l.irmaoNome ? l.irmaoNome + ' — ' : ''}${l.descricao || l.categoria}${l.tronco ? ' (Tronco)' : ''}`;
+const Valor = ({ v }) => <span style={{ fontWeight: 800, color: v < 0 ? cor.vermelho : cor.verde }}>{moeda(v)}</span>;
+const Chk = ({ marcado, onChange, desabilitado }) => <div style={linChk}>{!desabilitado && <input type="checkbox" checked={!!marcado} onChange={onChange} style={{ cursor: 'pointer' }} />}</div>;
+const Pilha = ({ lista, render, style }) => <div>{lista.map((x, k) => <div key={x.id ?? k} style={{ ...style, borderTop: k ? '1px dashed var(--color-border)' : 'none' }}>{render(x)}</div>)}</div>;
 
 export default function TelaConciliacao({ conciliacaoId, autoAoAbrir, userData, onVoltar, showSuccess, showError }) {
   const [dados, setDados] = useState(null);
@@ -289,35 +267,100 @@ export default function TelaConciliacao({ conciliacaoId, autoAoAbrir, userData, 
         <input style={{ ...inp, maxWidth: '260px' }} placeholder="🔎 Buscar texto ou valor" value={busca} onChange={e => setBusca(e.target.value)} />
       </div>
 
-      {/* Grade em duas colunas */}
+      {/* Tabela: extrato (esquerda) × sistema (direita) */}
       {aba === 'pendentes' ? (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.8rem' }}>
-          {[['EXTRATO DO BANCO', pendI, 'i'], ['SISTEMA (LANÇAMENTOS)', pendL, 'l']].map(([titulo, lista, k]) => (
-            <div key={k} style={{ ...{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)' }, padding: '0.6rem' }}>
-              <div style={{ ...cabCol, padding: '0.2rem 0.4rem 0.5rem' }}>{titulo} — {lista.length} sem par</div>
-              <div style={{ maxHeight: '58vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-                {lista.length === 0 && <div style={{ padding: '1rem', color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>Nada pendente aqui. 🎉</div>}
-                {k === 'i' ? lista.map(i => <CelulaItem key={i.id} item={i} sel={selI.has(i.id)} onToggle={toggle(setSelI)} desabilitado={desab} />)
-                  : lista.map(l => <CelulaLanc key={l.id} l={l} sel={selL.has(l.id)} onToggle={toggle(setSelL)} desabilitado={desab} />)}
-              </div>
+          <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)', background: 'var(--color-surface)', overflow: 'hidden' }}>
+            <div style={{ maxHeight: '60vh', overflow: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed' }}>
+                <colgroup>{COL_ITEM.map((w, k) => <col key={k} style={w ? { width: w } : {}} />)}</colgroup>
+                <thead><tr><th style={th} /><th style={th}>Data</th><th style={th}>Extrato do banco — {pendI.length} sem par</th><th style={{ ...th, textAlign: 'right' }}>Valor</th></tr></thead>
+                <tbody>
+                  {pendI.length === 0 && <tr><td style={{ ...td, textAlign: 'center', color: 'var(--color-text-muted)' }} colSpan={4}>Nada pendente aqui. 🎉</td></tr>}
+                  {pendI.map(i => (
+                    <tr key={i.id} style={{ background: selI.has(i.id) ? `${cor.azul}22` : 'transparent', cursor: desab ? 'default' : 'pointer' }} onClick={desab ? undefined : () => toggle(setSelI)(i.id)}>
+                      <td style={td}><Chk marcado={selI.has(i.id)} onChange={() => {}} desabilitado={desab} /></td>
+                      <td style={{ ...td, color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}><div style={lin}>{dataBR(i.data)}</div></td>
+                      <td style={td} title={i.descricao}><div style={lin}>{i.descricao}</div></td>
+                      <td style={{ ...td, textAlign: 'right' }}><div style={lin}><Valor v={Number(i.valor)} /></div></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ))}
+          </div>
+          <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)', background: 'var(--color-surface)', overflow: 'hidden' }}>
+            <div style={{ maxHeight: '60vh', overflow: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed' }}>
+                <colgroup>{COL_LANC.map((w, k) => <col key={k} style={w ? { width: w } : {}} />)}</colgroup>
+                <thead><tr><th style={th} /><th style={th}>Data</th><th style={th}>Sistema — {pendL.length} sem par</th><th style={th}>Categoria</th><th style={{ ...th, textAlign: 'right' }}>Valor</th></tr></thead>
+                <tbody>
+                  {pendL.length === 0 && <tr><td style={{ ...td, textAlign: 'center', color: 'var(--color-text-muted)' }} colSpan={5}>Nada pendente aqui. 🎉</td></tr>}
+                  {pendL.map(l => (
+                    <tr key={l.id} style={{ background: selL.has(l.id) ? `${cor.azul}22` : 'transparent', cursor: desab ? 'default' : 'pointer' }} onClick={desab ? undefined : () => toggle(setSelL)(l.id)}>
+                      <td style={td}><Chk marcado={selL.has(l.id)} onChange={() => {}} desabilitado={desab} /></td>
+                      <td style={{ ...td, color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}><div style={lin}>{dataBR(l.data)}</div></td>
+                      <td style={td} title={`${l.descricao} ${l.observacoes}`}><div style={lin}>{descLanc(l)}</div></td>
+                      <td style={{ ...td, color: 'var(--color-text-muted)' }}><div style={lin}>{l.categoria}</div></td>
+                      <td style={{ ...td, textAlign: 'right' }}><div style={lin}><Valor v={l.valorAssinado} /></div></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       ) : (
-        <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)', padding: '0.6rem' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px 1fr', gap: '0.5rem', padding: '0.2rem 0.4rem 0.5rem' }}>
-            <div style={cabCol}>Extrato do banco ({nomeBanco(c.banco)})</div><div style={{ ...cabCol, textAlign: 'center' }}>Situação</div><div style={cabCol}>Sistema (lançamentos)</div>
-          </div>
-          <div style={{ maxHeight: '62vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-            {visiveis.length === 0 && <div style={{ padding: '1.2rem', color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>Nenhum registro nesta visão.</div>}
-            {visiveis.map((r, idx) => (
-              <div key={`${r.tipo}-${r.g?.grupo || r.its[0]?.id || r.ls[0]?.id}-${idx}`}
-                style={{ display: 'grid', gridTemplateColumns: '1fr 120px 1fr', gap: '0.5rem', alignItems: 'center', background: fundo[r.tipo], borderLeft: `3px solid ${borda[r.tipo]}`, borderRadius: 'var(--radius-md)', padding: '0.15rem 0' }}>
-                <div>{r.its.map(i => <CelulaItem key={i.id} item={i} sel={selI.has(i.id)} onToggle={r.tipo === 'item' ? toggle(setSelI) : null} desabilitado={desab} esmaecer={r.tipo === 'ign'} />)}</div>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.25rem' }}>{statusCentro(r)}</div>
-                <div>{r.ls.map(l => <CelulaLanc key={l.id} l={l} sel={selL.has(l.id)} onToggle={r.tipo === 'lanc' ? toggle(setSelL) : null} desabilitado={desab} />)}</div>
-              </div>
-            ))}
+        <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)', background: 'var(--color-surface)', overflow: 'hidden' }}>
+          <div style={{ maxHeight: '64vh', overflow: 'auto' }}>
+            <table style={{ width: '100%', minWidth: '1120px', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed' }}>
+              <colgroup>
+                {COL_ITEM.map((w, k) => <col key={`a${k}`} style={w ? { width: w } : {}} />)}
+                <col style={{ width: 132 }} />
+                {COL_LANC.map((w, k) => <col key={`b${k}`} style={w ? { width: w } : {}} />)}
+              </colgroup>
+              <thead>
+                <tr>
+                  <th style={th} /><th style={th}>Data</th><th style={th}>Extrato do banco ({nomeBanco(c.banco)})</th><th style={{ ...th, textAlign: 'right' }}>Valor</th>
+                  <th style={{ ...th, textAlign: 'center', ...divisor }}>Situação</th>
+                  <th style={{ ...th, ...divisor }} /><th style={th}>Data</th><th style={th}>Sistema (lançamentos)</th><th style={th}>Categoria</th><th style={{ ...th, textAlign: 'right' }}>Valor</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visiveis.length === 0 && <tr><td style={{ ...td, textAlign: 'center', color: 'var(--color-text-muted)', padding: '1.2rem' }} colSpan={10}>Nenhum registro nesta visão.</td></tr>}
+                {visiveis.map((r, idx) => {
+                  const marcavelI = r.tipo === 'item', marcavelL = r.tipo === 'lanc';
+                  const selRow = (marcavelI && selI.has(r.its[0].id)) || (marcavelL && selL.has(r.ls[0].id));
+                  const fundoLinha = selRow ? `${cor.azul}22` : fundo[r.tipo];
+                  const tdL = { ...td, background: fundoLinha };
+                  const aoClicar = desab ? undefined : marcavelI ? () => toggle(setSelI)(r.its[0].id) : marcavelL ? () => toggle(setSelL)(r.ls[0].id) : undefined;
+                  return (
+                    <tr key={`${r.tipo}-${r.g?.grupo || r.its[0]?.id || r.ls[0]?.id}-${idx}`} onClick={aoClicar} style={{ cursor: aoClicar ? 'pointer' : 'default' }}>
+                      {r.its.length ? (<>
+                        <td style={{ ...tdL, borderLeft: `3px solid ${borda[r.tipo]}` }}>{marcavelI ? <Chk marcado={selI.has(r.its[0].id)} onChange={() => {}} desabilitado={desab} /> : <div style={linChk} />}</td>
+                        <td style={{ ...tdL, color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}><Pilha lista={r.its} style={lin} render={i => dataBR(i.data)} /></td>
+                        <td style={{ ...tdL, opacity: r.tipo === 'ign' ? 0.6 : 1 }}><Pilha lista={r.its} style={lin} render={i => <span title={i.descricao}>{i.descricao}{i.ignorado && i.motivo_ignorar ? ` · ${i.motivo_ignorar}` : ''}</span>} /></td>
+                        <td style={{ ...tdL, textAlign: 'right' }}><Pilha lista={r.its} style={lin} render={i => <Valor v={Number(i.valor)} />} /></td>
+                      </>) : (
+                        <td style={{ ...tdL, borderLeft: `3px solid ${borda[r.tipo]}`, color: 'var(--color-text-muted)', textAlign: 'center', fontStyle: 'italic' }} colSpan={4}><div style={lin}>— sem lançamento no extrato —</div></td>
+                      )}
+                      <td style={{ ...tdL, ...divisor, textAlign: 'center' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem', padding: '0.15rem 0' }}>{statusCentro(r)}</div>
+                      </td>
+                      {r.ls.length ? (<>
+                        <td style={{ ...tdL, ...divisor }}>{marcavelL ? <Chk marcado={selL.has(r.ls[0].id)} onChange={() => {}} desabilitado={desab} /> : <div style={linChk} />}</td>
+                        <td style={{ ...tdL, color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}><Pilha lista={r.ls} style={lin} render={l => dataBR(l.data)} /></td>
+                        <td style={tdL}><Pilha lista={r.ls} style={lin} render={l => <span title={`${l.descricao} ${l.observacoes}`}>{descLanc(l)}</span>} /></td>
+                        <td style={{ ...tdL, color: 'var(--color-text-muted)' }}><Pilha lista={r.ls} style={lin} render={l => l.categoria} /></td>
+                        <td style={{ ...tdL, textAlign: 'right' }}><Pilha lista={r.ls} style={lin} render={l => <Valor v={l.valorAssinado} />} /></td>
+                      </>) : (
+                        <td style={{ ...tdL, ...divisor, color: 'var(--color-text-muted)', textAlign: 'center', fontStyle: 'italic' }} colSpan={5}><div style={lin}>— sem lançamento no sistema —</div></td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
@@ -325,7 +368,7 @@ export default function TelaConciliacao({ conciliacaoId, autoAoAbrir, userData, 
 
       {/* Barra de vínculo manual */}
       {!finalizada && (selI.size + selL.size > 0) && (
-        <div style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: '1rem', zIndex: 40, background: 'var(--color-surface)', border: '1px solid var(--color-accent)', borderRadius: 'var(--radius-xl)', padding: '0.7rem 1rem', boxShadow: '0 12px 40px rgba(0,0,0,0.45)', display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap', maxWidth: '95vw' }}>
+        <div style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: '1rem', zIndex: 40, background: 'var(--color-surface)', border: '1px solid var(--color-accent)', borderRadius: 'var(--radius-xl)', padding: '0.7rem 1rem', boxShadow: '0 12px 40px rgba(0,0,0,0.45)', color: 'var(--color-text)', display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap', maxWidth: '95vw' }}>
           <span style={{ fontSize: '0.82rem' }}>Extrato: <b>{selI.size}</b> = <b>{moeda(somaI)}</b></span>
           <span style={{ fontSize: '0.82rem' }}>Sistema: <b>{selL.size}</b> = <b>{moeda(somaL)}</b></span>
           <span style={{ fontSize: '0.82rem', color: selI.size && selL.size ? (centavos(diferenca) === 0 ? cor.verde : cor.vermelho) : 'var(--color-text-muted)', fontWeight: 800 }}>Diferença {moeda(diferenca)}</span>
