@@ -127,20 +127,32 @@ export default function Comunicados({ showSuccess = () => {}, showError = () => 
   const chip = (on, off) => ({ padding: '0.4rem 0.8rem', minHeight: mobile ? '2.4rem' : '2rem', borderRadius: 999, fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer', border: `1px solid ${on ? OURO : BRD}`, background: on ? OURO : 'transparent', color: on ? '#fff' : 'inherit', opacity: off ? 0.5 : 1, textDecoration: off ? 'line-through' : 'none' })
   const btn = { minHeight: mobile ? '2.6rem' : '2.2rem', padding: '0 1rem', borderRadius: 9, fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer', border: `1px solid ${BRD}`, background: 'transparent', color: 'inherit' }
   const card = { border: `1px solid ${BRD}`, borderRadius: 10, padding: '0.75rem 0.85rem', marginTop: 8 }
+  const gridLista = mobile ? undefined : { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(420px, 1fr))', columnGap: 10, alignItems: 'start' }
+  const colPc = mobile ? undefined : { border: `1px solid ${BRD}`, borderRadius: 12, padding: '0.5rem 1rem 1rem' }
   const pill = { fontSize: '0.7rem', padding: '0.12rem 0.55rem', borderRadius: 999, border: `1px solid ${BRD}`, marginRight: 5 }
 
   if (carregando) return <div style={{ padding: '1rem', opacity: 0.7 }}>Carregando…</div>
   if (erro) return <div style={{ ...card, color: '#d97706' }}>{erro}</div>
 
   return (
-    <div style={{ maxWidth: mobile ? undefined : 720 }}>
+    <div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
         {[['recebidos', 'Recebidos'], ...(podeEnviar ? [['novo', 'Novo'], ['enviados', 'Enviados']] : [])].map(([k, t]) => <button key={k} type="button" onClick={() => setAba(k)} style={{ ...chip(aba === k), flex: 1 }}>{t}</button>)}
+        {!mobile && aba !== 'novo' && (
+          <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+            <select style={{ ...campo, width: 'auto', minWidth: 150 }} value={mes} onChange={(e) => setMes(e.target.value)}>
+              <option value="atual">Mês atual</option>
+              <option value="anterior">Mês anterior</option>
+            </select>
+            <button type="button" style={btn} onClick={carregar}>↻</button>
+            {aba === 'enviados' && <button type="button" style={{ ...btn, color: '#ef4444', borderColor: '#ef4444' }} onClick={limpar}>🧹 Limpar antigas</button>}
+          </div>
+        )}
       </div>
 
       {aba === 'recebidos' && (
         <div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
+          <div style={{ display: mobile ? 'flex' : 'none', gap: 8, alignItems: 'center', marginTop: 6 }}>
             <select style={{ ...campo, width: 'auto', flex: 1 }} value={mes} onChange={(e) => setMes(e.target.value)}>
               <option value="atual">Mês atual</option>
               <option value="anterior">Mês anterior</option>
@@ -148,6 +160,7 @@ export default function Comunicados({ showSuccess = () => {}, showError = () => 
             <button type="button" style={btn} onClick={carregar}>↻</button>
           </div>
           {!recebidos.filter((c) => mesDe(c.criado_em) === alvo).length && <div style={{ ...card, opacity: 0.7, textAlign: 'center' }}>Nenhum comunicado recebido neste mês.</div>}
+          <div style={gridLista}>
           {recebidos.filter((c) => mesDe(c.criado_em) === alvo).map((c) => (
             <div key={c.id} style={card}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
@@ -158,20 +171,22 @@ export default function Comunicados({ showSuccess = () => {}, showError = () => 
               {c.mensagem && <div style={{ marginTop: 4, fontSize: '0.88rem', whiteSpace: 'pre-wrap' }}>{c.mensagem}</div>}
             </div>
           ))}
+          </div>
         </div>
       )}
 
       {aba === 'novo' && (
-        <div>
+        <div style={mobile ? undefined : { display: 'grid', gridTemplateColumns: 'minmax(0, 1.15fr) minmax(0, 1fr)', gap: 16, alignItems: 'start', marginTop: 8 }}>
+         <div style={colPc}>
           <span style={rot}>Para quem</span>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {GRUPOS.map(([k, t]) => <button key={k} type="button" onClick={() => trocarGrupo(k)} style={chip(f.grupo === k)}>{t}</button>)}
           </div>
           {f.grupo !== 'todos' && (
             <>
-              {f.grupo === 'escolhidos' && <input style={{ ...campo, marginTop: 8 }} placeholder="Buscar irmão" value={busca} onChange={(e) => setBusca(e.target.value)} />}
-              <div style={{ marginTop: 8, border: `1px solid ${BRD}`, borderRadius: 10, padding: 6, maxHeight: 260, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+              {(f.grupo === 'escolhidos' || !mobile) && <input style={{ ...campo, marginTop: 8 }} placeholder="Buscar irmão" value={busca} onChange={(e) => setBusca(e.target.value)} />}
+              <div style={{ marginTop: 8, border: `1px solid ${BRD}`, borderRadius: 10, padding: 6, maxHeight: mobile ? 260 : 380, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr 1fr' : 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
                   {visiveis.map((p) => {
                     const on = selecionados.has(p.email)
                     return (
@@ -194,16 +209,22 @@ export default function Comunicados({ showSuccess = () => {}, showError = () => 
             {semAp.length > 0 && <span style={{ color: '#d97706' }}> · sem aparelho: {semAp.slice(0, 4).map((e) => primeiroNome(porEmail[e]?.nome || e)).join(', ')}{semAp.length > 4 ? '…' : ''}</span>}
           </div>
 
+         </div>
+         <div style={colPc}>
           <span style={rot}>Assunto</span>
           <input style={campo} placeholder="Ex.: Reunião da Administração" value={f.titulo} maxLength={80} onChange={(e) => setF({ ...f, titulo: e.target.value })} />
           <span style={rot}>Mensagem</span>
           <textarea style={{ ...campo, minHeight: '5rem', resize: 'vertical' }} placeholder="Pauta, local, o que levar…" value={f.mensagem} maxLength={250} onChange={(e) => setF({ ...f, mensagem: e.target.value })} />
 
+          <div style={mobile ? undefined : { display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 14 }}>
+          <div style={mobile ? undefined : { gridColumn: 1, gridRow: 1 }}>
           <span style={rot}>Reunião (opcional)</span>
           <div style={{ display: 'flex', gap: 8 }}>
             <input type="date" style={campo} value={f.rData} onChange={(e) => setF({ ...f, rData: e.target.value })} />
             <input type="time" style={{ ...campo, maxWidth: '8.5rem' }} value={f.rHora} onChange={(e) => setF({ ...f, rHora: e.target.value })} />
           </div>
+          </div>
+          <div style={mobile ? undefined : { gridColumn: '1 / span 2', gridRow: 2 }}>
           {f.rData && (
             <>
               <span style={rot}>Lembrete automático</span>
@@ -213,6 +234,8 @@ export default function Comunicados({ showSuccess = () => {}, showError = () => 
             </>
           )}
 
+          </div>
+          <div style={mobile ? undefined : { gridColumn: 2, gridRow: 1 }}>
           <span style={rot}>Quando enviar</span>
           <div style={{ display: 'flex', gap: 6 }}>
             <button type="button" style={{ ...chip(!f.agendar), flex: 1 }} onClick={() => setF({ ...f, agendar: false })}>Agora</button>
@@ -225,15 +248,19 @@ export default function Comunicados({ showSuccess = () => {}, showError = () => 
             </div>
           )}
 
-          <button type="button" onClick={enviar} disabled={enviando} style={{ ...btn, width: '100%', marginTop: 16, background: OURO, color: '#fff', borderColor: OURO, minHeight: mobile ? '3rem' : '2.6rem', fontSize: '0.95rem' }}>
+          </div>
+          </div>
+
+          <button type="button" onClick={enviar} disabled={enviando} style={{ ...btn, width: mobile ? '100%' : 'auto', padding: mobile ? btn.padding : '0 2.2rem', display: 'block', marginLeft: mobile ? undefined : 'auto', marginTop: 16, background: OURO, color: '#fff', borderColor: OURO, minHeight: mobile ? '3rem' : '2.6rem', fontSize: '0.95rem' }}>
             {enviando ? 'Enviando…' : f.agendar ? 'Agendar envio' : 'Enviar agora'}
           </button>
+         </div>
         </div>
       )}
 
       {aba === 'enviados' && (
         <div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' }}>
+          <div style={{ display: mobile ? 'flex' : 'none', gap: 8, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' }}>
             <select style={{ ...campo, width: 'auto', flex: 1 }} value={mes} onChange={(e) => setMes(e.target.value)}>
               <option value="atual">Mês atual</option>
               <option value="anterior">Mês anterior</option>
@@ -244,6 +271,7 @@ export default function Comunicados({ showSuccess = () => {}, showError = () => 
           <div style={{ fontSize: '0.7rem', opacity: 0.65, margin: '6px 2px 0' }}>Ficam guardados o mês atual e o anterior; o restante é apagado todo dia 1º.</div>
 
           {!doMes.length && <div style={{ ...card, opacity: 0.7, textAlign: 'center' }}>Nenhum comunicado neste mês.</div>}
+          <div style={gridLista}>
           {doMes.map((c) => {
             const es = envios.filter((e) => e.comunicado_id === c.id)
             const princ = es.find((e) => e.tipo === 'principal')
@@ -277,6 +305,7 @@ export default function Comunicados({ showSuccess = () => {}, showError = () => 
               </div>
             )
           })}
+          </div>
         </div>
       )}
       <div style={{ fontSize: '0.7rem', opacity: 0.6, marginTop: 14 }}>Só recebe quem ativou as notificações no celular (⚠ = sem aparelho).</div>
