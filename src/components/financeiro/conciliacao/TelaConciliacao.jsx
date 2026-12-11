@@ -29,6 +29,7 @@ export default function TelaConciliacao({ conciliacaoId, userData, onVoltar, sho
   const [aba, setAba] = useState('tratar');
   const [busca, setBusca] = useState('');
   const [sel, setSel] = useState(new Set());
+  const [descs, setDescs] = useState({}); // descrição editada direto na linha: itemId → texto
   const [editando, setEditando] = useState(null); // { itemId, categoriaId, forma, descricao, pendenteId? }
 
   const carregar = useCallback(async () => {
@@ -65,8 +66,7 @@ export default function TelaConciliacao({ conciliacaoId, userData, onVoltar, sho
 
   const lista = useMemo(() => {
     if (!der) return [];
-    let l = aba === 'tratar' ? der.pendentes.filter(i => !der.rep.has(i.id))
-      : aba === 'repetido' ? der.pendentes.filter(i => der.rep.has(i.id))
+    let l = aba === 'tratar' ? [...der.pendentes.filter(i => der.rep.has(i.id)), ...der.pendentes.filter(i => !der.rep.has(i.id))]
       : aba === 'vinculadas' ? der.vinculadas : der.ignoradas;
     const q = busca.trim().toLowerCase();
     if (q) l = l.filter(i => i.descricao.toLowerCase().includes(q) || String(i.valor).includes(q));
@@ -76,7 +76,7 @@ export default function TelaConciliacao({ conciliacaoId, userData, onVoltar, sho
   const sugestaoPara = (i) => {
     const ch = chaveDescricao(i.descricao);
     const s = (dados?.sugestoes || []).find(x => x.chave === ch && x.tipo === 'despesa');
-    return { categoriaId: s?.categoria_id ? String(s.categoria_id) : '', forma: s?.forma || formaSugerida(i.descricao) };
+    return { categoriaId: s?.categoria_id ? String(s.categoria_id) : '', forma: s?.forma || formaSugerida(i.descricao), descricao: s?.descricao || '' };
   };
 
   const categoriasDespesa = useMemo(() => {
@@ -96,7 +96,7 @@ export default function TelaConciliacao({ conciliacaoId, userData, onVoltar, sho
 
   const abrirEditor = (i, pendenteId = null) => {
     const s = sugestaoPara(i);
-    setEditando({ itemId: i.id, categoriaId: s.categoriaId, forma: s.forma, descricao: descricaoLimpa(i.descricao), pendenteId });
+    setEditando({ itemId: i.id, categoriaId: s.categoriaId, forma: s.forma, descricao: descs[i.id] ?? (s.descricao || descricaoLimpa(i.descricao)), pendenteId });
   };
 
   const lancar = (i, ed, confirmarRepetido) => {
@@ -107,7 +107,7 @@ export default function TelaConciliacao({ conciliacaoId, userData, onVoltar, sho
     if (confirmarRepetido && !safeConfirm('O sistema encontrou um lançamento parecido. Lançar assim mesmo, como um novo registro?')) return;
     executar(async () => {
       await criarLancamentoDoExtrato({ conciliacaoId, banco: c.banco, item: i, categoriaId: ed.categoriaId, forma: ed.forma, descricao: ed.descricao.trim(), usuarioId: userData?.id });
-      await salvarSugestao({ chave: chaveDescricao(i.descricao), tipo: 'despesa', categoriaId: parseInt(ed.categoriaId), forma: ed.forma }).catch(() => {});
+      await salvarSugestao({ chave: chaveDescricao(i.descricao), tipo: 'despesa', categoriaId: parseInt(ed.categoriaId), forma: ed.forma, descricao: ed.descricao.trim() }).catch(() => {});
       setEditando(null);
     }, 'Despesa lançada.');
   };
@@ -139,7 +139,7 @@ export default function TelaConciliacao({ conciliacaoId, userData, onVoltar, sho
     const travadas = prontas.filter(x => travada(x.i.data)).length;
     if (!safeConfirm(`Lançar ${prontas.length} despesa(s) com a categoria lembrada?${travadas ? `\n${travadas} delas estão em período já conferido.` : ''}${puladas ? `\n${puladas} ficarão de fora (sem categoria lembrada ou mês fechado).` : ''}`)) return;
     executar(async () => {
-      for (const { i, s } of prontas) await criarLancamentoDoExtrato({ conciliacaoId, banco: c.banco, item: i, categoriaId: s.categoriaId, forma: s.forma, descricao: descricaoLimpa(i.descricao), usuarioId: userData?.id });
+      for (const { i, s } of prontas) await criarLancamentoDoExtrato({ conciliacaoId, banco: c.banco, item: i, categoriaId: s.categoriaId, forma: s.forma, descricao: (descs[i.id] ?? s.descricao) || descricaoLimpa(i.descricao), usuarioId: userData?.id });
       setSel(new Set());
     }, `${prontas.length} despesa(s) lançada(s).`);
   };
@@ -153,8 +153,8 @@ export default function TelaConciliacao({ conciliacaoId, userData, onVoltar, sho
   if (carregando && !dados) return <div style={{ color: 'var(--color-text-muted)', padding: '1rem' }}>⏳ Carregando…</div>;
   if (!dados || !der) return <div style={{ padding: '1rem' }}><button style={btnLeve} onClick={onVoltar}>← Voltar</button></div>;
 
-  const abas = [['tratar', 'A tratar', der.pendentes.filter(i => !der.rep.has(i.id)).length], ['repetido', 'Com repetido', der.pendentes.filter(i => der.rep.has(i.id)).length], ['vinculadas', 'Vinculadas', der.vinculadas.length], ['ignoradas', 'Ignoradas', der.ignoradas.length]];
-  const marcaveis = lista.filter(i => aba === 'tratar' || aba === 'repetido' || aba === 'ignoradas');
+  const abas = [['tratar', 'A tratar', der.pendentes.length], ['vinculadas', 'Vinculadas', der.vinculadas.length], ['ignoradas', 'Ignoradas', der.ignoradas.length]];
+  const marcaveis = lista.filter(i => aba === 'tratar' || aba === 'ignoradas');
   const todosMarcados = marcaveis.length > 0 && marcaveis.every(i => sel.has(i.id));
   const alternarTodos = () => setSel(todosMarcados ? new Set() : new Set(marcaveis.map(i => i.id)));
   const alternar = (id) => setSel(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -171,7 +171,7 @@ export default function TelaConciliacao({ conciliacaoId, userData, onVoltar, sho
           <div style={{ ...celula, textAlign: 'center' }}>{aba !== 'vinculadas' && <input type="checkbox" checked={sel.has(i.id)} onChange={() => alternar(i.id)} />}</div>
 
           {/* ESQUERDA — sistema */}
-          <div style={{ ...celula, borderRight: '2px solid var(--color-border)' }}>
+          <div style={{ ...celula, borderRight: '2px solid var(--color-border)', borderLeft: r ? `4px solid ${cor.ambar}` : undefined }}>
             {aba === 'vinculadas' ? (
               lancVinc ? <><div style={{ fontWeight: 700 }} title={lancVinc.descricao}>{corte(lancVinc.descricao || lancVinc.categoria, 46)}</div><div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>{dataBR(lancVinc.data)} · {lancVinc.categoria} · {moeda(Math.abs(lancVinc.valorAssinado))}</div></>
                 : <span style={{ fontSize: '0.74rem', color: 'var(--color-text-muted)' }}>{v?.metodo === 'importacao' ? 'Lançado por esta importação' : 'Lançamento do sistema'}</span>
@@ -191,7 +191,11 @@ export default function TelaConciliacao({ conciliacaoId, userData, onVoltar, sho
           <div style={celula}>
             <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'baseline', justifyContent: 'space-between' }}>
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontWeight: 700 }} title={i.descricao}>{corte(i.descricao, 52)}</div>
+                {aba === 'tratar' && !finalizada ? (
+                  <input style={{ ...inp, fontWeight: 700, padding: '0.25rem 0.5rem' }} title={`Extrato: ${i.descricao}`}
+                    value={descs[i.id] ?? (sugestaoPara(i).descricao || descricaoLimpa(i.descricao))}
+                    onChange={e => { setDescs(p => ({ ...p, [i.id]: e.target.value })); if (ed) setEditando({ ...ed, descricao: e.target.value }); }} />
+                ) : <div style={{ fontWeight: 700 }} title={i.descricao}>{corte(i.descricao, 52)}</div>}
                 <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
                   {dataBR(i.data)} {bloqueada && <span style={chip(cor.ambar)}>🔒 Período conferido</span>} {i.ignorado && i.motivo_ignorar ? `· ${i.motivo_ignorar}` : ''}
                 </div>
@@ -202,8 +206,8 @@ export default function TelaConciliacao({ conciliacaoId, userData, onVoltar, sho
 
           {/* AÇÕES */}
           <div style={{ ...celula, display: 'flex', gap: '0.35rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-            {!finalizada && aba === 'tratar' && <><button style={btn(cor.verde)} disabled={ocupado} onClick={() => abrirEditor(i)}>Lançar</button><button style={btnLeve} disabled={ocupado} onClick={() => ignorar([i.id])}>Ignorar</button></>}
-            {!finalizada && aba === 'repetido' && r && <>
+            {!finalizada && aba === 'tratar' && !r && <><button style={btn(cor.verde)} disabled={ocupado} onClick={() => abrirEditor(i)}>Lançar</button><button style={btnLeve} disabled={ocupado} onClick={() => ignorar([i.id])}>Ignorar</button></>}
+            {!finalizada && aba === 'tratar' && r && <>
               <button style={btn(cor.azul)} disabled={ocupado} onClick={() => mesmoRegistro(i, r)}>É o mesmo, vincular</button>
               <button style={btnLeve} disabled={ocupado} onClick={() => abrirEditor(i)}>Lançar assim mesmo</button>
               <button style={btnLeve} disabled={ocupado} onClick={() => ignorar([i.id])}>Ignorar</button></>}
@@ -214,16 +218,15 @@ export default function TelaConciliacao({ conciliacaoId, userData, onVoltar, sho
         </div>
 
         {ed && (
-          <div style={{ background: 'var(--color-surface-2)', padding: '0.7rem 0.9rem', display: 'grid', gridTemplateColumns: '2fr 1fr 2fr auto', gap: '0.6rem', alignItems: 'end' }}>
+          <div style={{ background: 'var(--color-surface-2)', padding: '0.7rem 0.9rem', display: 'grid', gridTemplateColumns: '2fr 1fr auto', gap: '0.6rem', alignItems: 'end' }}>
             <div><label style={lab}>Categoria / subcategoria</label>
               <select style={inp} value={ed.categoriaId} onChange={e => setEditando({ ...ed, categoriaId: e.target.value })}>
                 <option value="">Selecione…</option>{categoriasDespesa.map(x => <option key={x.id} value={x.id}>{x.rotulo}</option>)}
               </select></div>
             <div><label style={lab}>Forma</label>
               <select style={inp} value={ed.forma} onChange={e => setEditando({ ...ed, forma: e.target.value })}>{FORMAS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></div>
-            <div><label style={lab}>Descrição</label><input style={inp} value={ed.descricao} onChange={e => setEditando({ ...ed, descricao: e.target.value })} /></div>
             <div style={{ display: 'flex', gap: '0.4rem' }}>
-              <button style={btn(cor.verde, ocupado)} disabled={ocupado} onClick={() => lancar(i, ed, aba === 'repetido')}>Confirmar</button>
+              <button style={btn(cor.verde, ocupado)} disabled={ocupado} onClick={() => lancar(i, ed, der.rep.has(i.id))}>Confirmar</button>
               <button style={btnLeve} onClick={() => setEditando(null)}>Cancelar</button>
             </div>
           </div>
@@ -272,12 +275,12 @@ export default function TelaConciliacao({ conciliacaoId, userData, onVoltar, sho
         </div>
         <div style={{ maxHeight: '62vh', overflowY: 'auto' }}>
           {lista.length === 0 && <div style={{ padding: '1.2rem', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
-            {aba === 'tratar' ? 'Nada a tratar aqui.' : aba === 'repetido' ? 'Nenhuma linha com repetido no sistema.' : aba === 'vinculadas' ? 'Nenhuma linha vinculada ainda.' : 'Nenhuma linha ignorada.'}</div>}
+            {aba === 'tratar' ? 'Nada a tratar aqui.' : aba === 'vinculadas' ? 'Nenhuma linha vinculada ainda.' : 'Nenhuma linha ignorada.'}</div>}
           {lista.map(i => <div key={i.id}>{renderLinha(i)}</div>)}
         </div>
       </div>
       <div style={{ fontSize: '0.74rem', color: 'var(--color-text-muted)' }}>
-        Só despesas pagas pelo banco aparecem aqui (pagamentos em dinheiro não). Repetido = mesmo valor e data com até 3 dias de diferença.
+        Só despesas pagas pelo banco aparecem aqui (pagamentos em dinheiro não). Linhas com borda laranja têm possível repetido no sistema e aparecem primeiro. Repetido = mesmo valor e data com até 3 dias de diferença. A descrição pode ser editada direto na linha.
       </div>
     </div>
   );
