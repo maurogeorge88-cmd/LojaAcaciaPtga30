@@ -13,6 +13,30 @@ import React, { useState, useEffect } from 'react';
 import { supabase } from '../../supabaseClient';
 import EntePublicoAcessos from '../entepublico/EntePublicoAcessos';
 
+// Dispositivo a partir do user_agent gravado no log (celular/tablet = 'celular')
+const detectarDispositivo = (ua) => {
+  if (!ua) return { tipo: null, navegador: '', sistema: '' };
+  const celular = /Android|iPhone|iPod|iPad|Mobile|Windows Phone/i.test(ua);
+  const navegador = /Edg\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /FxiOS|Firefox/.test(ua) ? 'Firefox'
+    : /CriOS|Chrome/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'Outro';
+  const sistema = /Android/.test(ua) ? 'Android' : /iPhone|iPad|iPod/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows'
+    : /Mac OS X|Macintosh/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
+  return { tipo: celular ? 'celular' : 'pc', navegador, sistema };
+};
+
+const CelulaDispositivo = ({ ua }) => {
+  const d = detectarDispositivo(ua);
+  if (!d.tipo) return <span title="Sem informação do navegador">—</span>;
+  return (
+    <div title={ua}>
+      <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${d.tipo === 'celular' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}`}>
+        {d.tipo === 'celular' ? '📱 Celular' : '💻 PC'}
+      </span>
+      <div className="text-xs text-gray-500 mt-0.5">{d.navegador}{d.sistema ? ` · ${d.sistema}` : ''}</div>
+    </div>
+  );
+};
+
 export default function ControleAcesso({ userData, showSuccess, showError, embedded = false, escopo = null }) {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -21,7 +45,8 @@ export default function ControleAcesso({ userData, showSuccess, showError, embed
     acao: '',
     dataInicio: '',
     dataFim: '',
-    busca: ''
+    busca: '',
+    dispositivo: ''
   });
   const [logsSelecionados, setLogsSelecionados] = useState([]);
   const [todosLogs, setTodosLogs] = useState(false);
@@ -299,9 +324,10 @@ export default function ControleAcesso({ userData, showSuccess, showError, embed
   const ACOES_SIMPLES = ['acesso_sistema', 'login', 'logout', 'acessar_tela'];
 
   // Logs efetivamente exibidos, respeitando o toggle "ocultar acessos simples"
-  const logsExibidos = ocultarAcessosSimples
+  const logsExibidos = (ocultarAcessosSimples
     ? logs.filter(log => !ACOES_SIMPLES.includes(log.acao))
-    : logs;
+    : logs
+  ).filter(log => !filtros.dispositivo || detectarDispositivo(log.user_agent).tipo === filtros.dispositivo);
 
   // Agrupar logs exibidos por usuário (mais recente primeiro)
   const gruposPorUsuario = (() => {
@@ -418,7 +444,7 @@ export default function ControleAcesso({ userData, showSuccess, showError, embed
       {/* Filtros */}
       <div className="card mb-6">
         <h3 className="text-lg font-semibold mb-4" style={{ color: 'var(--color-text)' }}>🔍 Filtros</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4">
           <div>
             <label className="form-label">Usuário</label>
             <select
@@ -451,6 +477,20 @@ export default function ControleAcesso({ userData, showSuccess, showError, embed
               <option value="visualizar">Visualizar</option>
               <option value="exportar">Exportar</option>
               <option value="acessar_tela">Acessar Tela</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="form-label">Dispositivo</label>
+            <select
+              value={filtros.dispositivo}
+              onChange={(e) => setFiltros({ ...filtros, dispositivo: e.target.value })}
+              className="form-input"
+              style={{ cursor: 'pointer' }}
+            >
+              <option value="">Todos</option>
+              <option value="pc">💻 PC</option>
+              <option value="celular">📱 Celular</option>
             </select>
           </div>
 
@@ -493,7 +533,8 @@ export default function ControleAcesso({ userData, showSuccess, showError, embed
               acao: '',
               dataInicio: '',
               dataFim: '',
-              busca: ''
+              busca: '',
+              dispositivo: ''
             })}
             className="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition"
           >
@@ -614,7 +655,7 @@ export default function ControleAcesso({ userData, showSuccess, showError, embed
                     IP
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Navegador
+                    Dispositivo
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Ações
@@ -668,9 +709,7 @@ export default function ControleAcesso({ userData, showSuccess, showError, embed
                         {log.ip || '-'}
                       </td>
                       <td className="px-2 py-3 text-xs text-gray-500 max-w-xs">
-                        <div className="truncate" title={log.user_agent || '-'}>
-                          {log.user_agent?.substring(0, 30) || '-'}...
-                        </div>
+                        <CelulaDispositivo ua={log.user_agent} />
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap text-sm">
                         <button
@@ -768,7 +807,7 @@ export default function ControleAcesso({ userData, showSuccess, showError, embed
                               <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ação</th>
                               <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Detalhes</th>
                               <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">IP</th>
-                              <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Navegador</th>
+                              <th className="px-2 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Dispositivo</th>
                               <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ações</th>
                             </tr>
                           </thead>
@@ -801,9 +840,7 @@ export default function ControleAcesso({ userData, showSuccess, showError, embed
                                   {log.ip || '-'}
                                 </td>
                                 <td className="px-2 py-2 text-xs text-gray-500 max-w-xs">
-                                  <div className="truncate" title={log.user_agent || '-'}>
-                                    {log.user_agent?.substring(0, 30) || '-'}...
-                                  </div>
+                                  <CelulaDispositivo ua={log.user_agent} />
                                 </td>
                                 <td className="px-3 py-2 whitespace-nowrap text-sm">
                                   <button
