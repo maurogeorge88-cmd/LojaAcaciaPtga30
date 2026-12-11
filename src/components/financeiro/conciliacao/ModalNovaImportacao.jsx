@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import ModalBase from '../components/ModalBase';
 import { BANCOS, lerExtrato, nomeBanco } from '../utils/extratoParsers';
 import { normalizarTexto } from '../utils/conciliacaoTexto';
+import { buscarUltimoFechamento } from '../utils/conferencia';
 import { buscarRegras, chavesJaImportadas, criarConciliacao } from './conciliacaoDados';
 import { btn, btnLeve, cor, dataBR, inp, lab, moeda, arred } from './estilos';
 
@@ -18,13 +19,18 @@ export default function ModalNovaImportacao({ aberto, onFechar, userData, onCria
   const [repetidas, setRepetidas] = useState(new Set());
   const [pularRepetidas, setPularRepetidas] = useState(true);
   const [importando, setImportando] = useState(false);
+  const [corte, setCorte] = useState(null);          // data_corte da última conferência (ou null)
+  const [alertaConf, setAlertaConf] = useState(false); // alerta "Importação em Período já Conferido"
+  const [info, setInfo] = useState('');
 
-  const info = BANCOS.find(b => b.id === banco);
+  const infoBanco = BANCOS.find(b => b.id === banco);
 
   useEffect(() => {
     if (!aberto) return;
     setBanco('sicredi'); setArquivo(null); setLeitura(null); setIni(''); setFim(''); setErro(''); setRepetidas(new Set()); setPularRepetidas(true);
+    setAlertaConf(false); setInfo('');
     buscarRegras().then(setRegras).catch(() => setRegras([]));
+    buscarUltimoFechamento().then(f => setCorte(f?.data_corte || null)).catch(() => setCorte(null));
   }, [aberto]);
 
   const trocarBanco = (b) => { setBanco(b); setArquivo(null); setLeitura(null); setErro(''); setIni(''); setFim(''); };
@@ -35,7 +41,7 @@ export default function ModalNovaImportacao({ aberto, onFechar, userData, onCria
     setArquivo(f); setLeitura(null); setErro(''); setLendo(true);
     try {
       const r = await lerExtrato(banco, f);
-      setLeitura(r); setIni(r.periodoArquivo.ini || ''); setFim(r.periodoArquivo.fim || '');
+      setLeitura(r); setInfo(''); setIni(r.periodoArquivo.ini || ''); setFim(r.periodoArquivo.fim || '');
     } catch (err) {
       console.error(err); setErro(err.message || 'Não consegui ler o arquivo.');
     } finally { setLendo(false); }
@@ -45,7 +51,7 @@ export default function ModalNovaImportacao({ aberto, onFechar, userData, onCria
   const linhas = useMemo(() => {
     if (!leitura || !ini || !fim) return [];
     const regrasBanco = regras.filter(r => r.banco === banco);
-    return leitura.linhas.filter(l => l.data >= ini && l.data <= fim).map(l => {
+    return leitura.linhas.filter(l => l.valor < 0 && l.data >= ini && l.data <= fim).map(l => {
       if (l.ignorar) return l;
       const norm = normalizarTexto(l.descricao);
       const r = regrasBanco.find(x => x.texto && norm.includes(x.texto));
@@ -71,7 +77,23 @@ export default function ModalNovaImportacao({ aberto, onFechar, userData, onCria
     };
   }, [linhas, repetidas, pularRepetidas]);
 
+  const somaDia = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().substring(0, 10); };
+  const dentroConferido = !!corte && !!ini && ini <= corte;
+
+  const tentarImportar = () => {
+    if (dentroConferido && !alertaConf) { setAlertaConf(true); return; }
+    importar();
+  };
+  const recusarConferido = () => {
+    setAlertaConf(false);
+    const sug = somaDia(corte, 1);
+    if (fim && sug > fim) { setErro(`Todo o período escolhido já foi conferido (conferido até ${dataBR(corte)}). Escolha datas a partir de ${dataBR(sug)}.`); setInfo(''); return; }
+    setIni(sug); setErro('');
+    setInfo(`Período ajustado para começar em ${dataBR(sug)}, o dia seguinte à última conferência (${dataBR(corte)}).`);
+  };
+
   const importar = async () => {
+    setAlertaConf(false);
     if (!resumo.importar.length) { setErro('Nenhuma linha para importar neste período.'); return; }
     setImportando(true); setErro('');
     try {
@@ -85,7 +107,7 @@ export default function ModalNovaImportacao({ aberto, onFechar, userData, onCria
   const podeImportar = leitura && ini && fim && ini <= fim && resumo.importar.length > 0 && !importando;
 
   return (
-    <ModalBase aberto={aberto} onFechar={importando ? () => {} : onFechar} titulo="📥 Nova importação de extrato" tamanho="3xl">
+    <ModalBase aberto={aberto} onFechar={importando ? () => {} : onFechar} titulo="📥 Importar extrato — despesas" tamanho="3xl">
       <div style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '0.8rem' }}>
           <div>
@@ -95,8 +117,8 @@ export default function ModalNovaImportacao({ aberto, onFechar, userData, onCria
             </select>
           </div>
           <div>
-            <label style={lab}>Arquivo do extrato ({info?.aceita})</label>
-            <input key={banco} type="file" accept={info?.aceita} onChange={escolherArquivo} style={{ ...inp, padding: '0.35rem 0.6rem' }} />
+            <label style={lab}>Arquivo do extrato ({infoBanco?.aceita})</label>
+            <input key={banco} type="file" accept={infoBanco?.aceita} onChange={escolherArquivo} style={{ ...inp, padding: '0.35rem 0.6rem' }} />
           </div>
         </div>
 
@@ -112,12 +134,25 @@ export default function ModalNovaImportacao({ aberto, onFechar, userData, onCria
                 O arquivo vai de {dataBR(leitura.periodoArquivo.ini)} a {dataBR(leitura.periodoArquivo.fim)}. Só as linhas do período escolhido são importadas.
               </div>
             </div>
+            {info && <div style={{ background: `${cor.azul}22`, border: `1px solid ${cor.azul}`, color: 'var(--color-text)', borderRadius: 'var(--radius-lg)', padding: '0.55rem 0.8rem', fontSize: '0.82rem' }}>ℹ️ {info}</div>}
+            {dentroConferido && !alertaConf && <div style={{ fontSize: '0.78rem', color: cor.ambar }}>⚠️ Este período começa dentro do período já conferido (até {dataBR(corte)}).</div>}
+            {alertaConf && (
+              <div style={{ background: `${cor.ambar}22`, border: `2px solid ${cor.ambar}`, borderRadius: 'var(--radius-lg)', padding: '0.9rem 1rem' }}>
+                <div style={{ fontWeight: 800, color: 'var(--color-text)', marginBottom: '0.3rem' }}>⚠️ Importação em Período já Conferido</div>
+                <div style={{ fontSize: '0.85rem', color: 'var(--color-text)', marginBottom: '0.7rem' }}>
+                  O sistema está conferido até <b>{dataBR(corte)}</b> e a importação começa em <b>{dataBR(ini)}</b>. Deseja continuar? Se sim, o sistema vai procurar lançamentos repetidos para você não lançar duas vezes.
+                </div>
+                <div style={{ display: 'flex', gap: '0.6rem' }}>
+                  <button style={btn(cor.ambar)} onClick={importar}>Sim, continuar</button>
+                  <button style={btnLeve} onClick={recusarConferido}>Não</button>
+                </div>
+              </div>
+            )}
             {ini && fim && ini > fim && <div style={{ color: cor.vermelho, fontSize: '0.82rem' }}>A data inicial não pode ser maior que a final.</div>}
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', fontSize: '0.85rem', background: 'var(--color-surface-2)', borderRadius: 'var(--radius-lg)', padding: '0.7rem 0.9rem' }}>
-              <span><b>{resumo.importar.length}</b> linhas</span>
-              <span style={{ color: cor.verde }}>Entradas {moeda(resumo.cred)}</span>
-              <span style={{ color: cor.vermelho }}>Saídas {moeda(Math.abs(resumo.deb))}</span>
+              <span><b>{resumo.importar.length}</b> despesas (entradas não são importadas)</span>
+                            <span style={{ color: cor.vermelho }}>Despesas {moeda(Math.abs(resumo.deb))}</span>
               {resumo.ign > 0 && <span style={{ color: 'var(--color-text-muted)' }}>{resumo.ign} já entram como ignoradas</span>}
             </div>
 
@@ -150,7 +185,7 @@ export default function ModalNovaImportacao({ aberto, onFechar, userData, onCria
 
         <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end' }}>
           <button style={btnLeve} onClick={onFechar} disabled={importando}>Cancelar</button>
-          <button style={btn(cor.verde, !podeImportar)} disabled={!podeImportar} onClick={importar}>{importando ? '⏳ Importando…' : '📥 Importar e conciliar'}</button>
+          <button style={btn(cor.verde, !podeImportar)} disabled={!podeImportar} onClick={tentarImportar}>{importando ? '⏳ Importando…' : '📥 Importar despesas'}</button>
         </div>
       </div>
     </ModalBase>
