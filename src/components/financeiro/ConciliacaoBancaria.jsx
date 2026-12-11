@@ -8,7 +8,7 @@ import { safeConfirm } from '../../utils/confirmHelper';
 import { btn, btnLeve, card, chip, cor, dataBR, dataHoraBR, inp, lab } from './conciliacao/estilos';
 
 // ════════════════════════════════════════════════════════════════════════
-// CONCILIAÇÃO BANCÁRIA (só versão PC) — lista de conciliações + tela de conferência
+// IMPORTAR EXTRATO (só versão PC) — importa as DESPESAS do extrato para as Finanças da Loja
 // Acesso: quem edita o financeiro (Admin, Venerável e Tesoureiro).
 // ════════════════════════════════════════════════════════════════════════
 
@@ -66,22 +66,22 @@ export default function ConciliacaoBancaria({ userData, permissoes, showSuccess,
 
   const carregar = useCallback(async () => {
     try { setLoading(true); setLista(await listarConciliacoes()); }
-    catch (e) { console.error(e); showError?.('Erro ao carregar conciliações: ' + e.message); }
+    catch (e) { console.error(e); showError?.('Erro ao carregar importações: ' + e.message); }
     finally { setLoading(false); }
   }, [showError]);
 
   useEffect(() => { if (podeEditar && !abertaId) carregar(); }, [podeEditar, abertaId, carregar]);
 
-  if (!podeEditar) return <div style={{ padding: '2rem', color: 'var(--color-text-muted)' }}>Você não tem permissão para a Conciliação Bancária.</div>;
+  if (!podeEditar) return <div style={{ padding: '2rem', color: 'var(--color-text-muted)' }}>Você não tem permissão para importar extratos.</div>;
 
   if (abertaId) {
-    return <TelaConciliacao conciliacaoId={abertaId} autoAoAbrir={primeiraVez} userData={userData}
+    return <TelaConciliacao conciliacaoId={abertaId} userData={userData}
       onVoltar={() => { setAbertaId(null); setPrimeiraVez(false); }} showSuccess={showSuccess} showError={showError} />;
   }
 
   const excluir = async (c) => {
-    if (!safeConfirm(`Excluir a conciliação ${nomeBanco(c.banco)} (${dataBR(c.periodo_ini)} a ${dataBR(c.periodo_fim)})? Os vínculos feitos nela serão desfeitos. Os lançamentos do sistema NÃO são alterados.`)) return;
-    try { await excluirConciliacao(c.id); showSuccess?.('Conciliação excluída.'); await carregar(); }
+    if (!safeConfirm(`Excluir a importação ${nomeBanco(c.banco)} (${dataBR(c.periodo_ini)} a ${dataBR(c.periodo_fim)})? As linhas importadas serão apagadas; os lançamentos do sistema NÃO são alterados.`)) return;
+    try { await excluirConciliacao(c.id); showSuccess?.('Importação excluída.'); await carregar(); }
     catch (e) { showError?.(e.message); }
   };
 
@@ -100,7 +100,7 @@ export default function ConciliacaoBancaria({ userData, permissoes, showSuccess,
         <div style={{ fontSize: '0.85rem', color: 'var(--color-text)' }}>{dataBR(c.periodo_ini)} a {dataBR(c.periodo_fim)}</div>
         <div>
           <div style={{ height: '6px', background: 'var(--color-surface-2)', borderRadius: '999px', overflow: 'hidden' }}><div style={{ width: `${pct}%`, height: '100%', background: cor.verde }} /></div>
-          <div style={{ fontSize: '0.74rem', color: 'var(--color-text-muted)', marginTop: '0.25rem' }}>{conc} de {total} linhas conferidas{Number(c.total_ignorados) ? ` · ${c.total_ignorados} ignoradas` : ''}</div>
+          <div style={{ fontSize: '0.74rem', color: 'var(--color-text-muted)', marginTop: '0.25rem' }}>{conc} de {total} despesas tratadas{Number(c.total_ignorados) ? ` · ${c.total_ignorados} ignoradas` : ''}</div>
         </div>
         <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
           {c.status === 'finalizada' ? `Finalizada em ${dataHoraBR(c.finalizado_em)}` : `Última atividade ${dataHoraBR(c.atualizado_em)}`}
@@ -117,11 +117,11 @@ export default function ConciliacaoBancaria({ userData, permissoes, showSuccess,
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
         <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', maxWidth: '640px' }}>
-          Importe o extrato do banco e confira lado a lado com os lançamentos do sistema. A conferência fica salva: pode sair e continuar depois. Nada é alterado nos lançamentos.
+          Importe as despesas do extrato do banco para as Finanças da Loja. À esquerda aparece o que já existe no sistema (só quando parece repetido); à direita, o extrato. O trabalho fica salvo: pode sair e continuar depois.
         </div>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
           <button style={btnLeve} onClick={() => setModalRegras(true)}>🚫 Regras de ignorar</button>
-          <button style={btn(cor.verde)} onClick={() => setModalNova(true)}>📥 Nova importação</button>
+          <button style={btn(cor.verde)} onClick={() => setModalNova(true)}>📥 Importar extrato</button>
         </div>
       </div>
 
@@ -131,12 +131,12 @@ export default function ConciliacaoBancaria({ userData, permissoes, showSuccess,
         <>
           <div>
             <div style={{ fontWeight: 800, color: 'var(--color-text)', marginBottom: '0.5rem' }}>Em andamento ({andamento.length})</div>
-            {andamento.length === 0 ? <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Nenhuma conciliação em andamento.</div>
+            {andamento.length === 0 ? <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Nenhuma importação em andamento.</div>
               : <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '0.8rem' }}>{andamento.map(c => <Cartao key={c.id} c={c} />)}</div>}
           </div>
           <div>
             <div style={{ fontWeight: 800, color: 'var(--color-text)', marginBottom: '0.5rem' }}>Finalizadas ({finalizadas.length})</div>
-            {finalizadas.length === 0 ? <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Ainda não há conciliações finalizadas.</div>
+            {finalizadas.length === 0 ? <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Ainda não há importações finalizadas.</div>
               : <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '0.8rem' }}>{finalizadas.map(c => <Cartao key={c.id} c={c} />)}</div>}
           </div>
         </>
