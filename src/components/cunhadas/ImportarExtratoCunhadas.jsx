@@ -46,6 +46,7 @@ export default function ImportarExtratoCunhadas({ categorias, cunhadas, config, 
   const [ocupado, setOcupado] = useState(false);
   const [modal, setModal] = useState(false);
   const [busca, setBusca] = useState('');
+  const [filtro, setFiltro] = useState('todas');   // todas | credito | debito
 
   const usuario = userData?.email || userData?.nome || null;
 
@@ -71,8 +72,13 @@ export default function ImportarExtratoCunhadas({ categorias, cunhadas, config, 
   const lanc = itens.filter(i => i.lancamento_id);
   const ign = itens.filter(i => i.ignorado && !i.lancamento_id);
   const termo = busca.trim().toLowerCase();
-  const lista = (aba === 'pendentes' ? pend : aba === 'lancados' ? lanc : ign)
-    .filter(i => !termo || i.descricao.toLowerCase().includes(termo) || String(i.valor).includes(termo) || moeda(i.valor).includes(termo));
+  const baseAba = aba === 'pendentes' ? pend : aba === 'lancados' ? lanc : ign;
+  const porBusca = baseAba.filter(i => !termo || i.descricao.toLowerCase().includes(termo) || String(i.valor).includes(termo) || moeda(i.valor).includes(termo));
+  const creditos = porBusca.filter(i => Number(i.valor) > 0);
+  const debitos = porBusca.filter(i => Number(i.valor) < 0);
+  const somaC = arred(creditos.reduce((t, i) => t + Number(i.valor), 0));
+  const somaD = arred(debitos.reduce((t, i) => t + Number(i.valor), 0));
+  const lista = filtro === 'credito' ? creditos : filtro === 'debito' ? debitos : porBusca;
 
   const principais = (tipo) => categorias.filter(c => c.tipo === tipo && !c.categoria_pai_id).sort((a, b) => a.nome.localeCompare(b.nome));
   const subs = (catId) => categorias.filter(c => String(c.categoria_pai_id) === String(catId)).sort((a, b) => a.nome.localeCompare(b.nome));
@@ -155,6 +161,18 @@ export default function ImportarExtratoCunhadas({ categorias, cunhadas, config, 
     if (!data?.length) throw new Error('Sem permissão para alterar.');
     setMarcados(new Set());
   }, ignorarSim ? 'Linha(s) ignorada(s).' : 'Linha(s) restaurada(s).');
+  const excluir = (ids) => {
+    if (!ids.length) return;
+    const lancadas = itens.filter(i => ids.includes(i.id) && i.lancamento_id).length;
+    const aviso = lancadas ? `\n\n${lancadas} delas já foram lançadas: o lançamento continua no financeiro (só a linha do extrato é removida).` : '';
+    if (!window.confirm(`Excluir ${ids.length} linha(s) do extrato importado? Depois você pode importar de novo.${aviso}`)) return;
+    rodar(async () => {
+      const { data, error } = await supabase.from('cunhadas_extrato_itens').delete().in('id', ids).select('id');
+      if (error) throw error;
+      if (!data?.length) throw new Error('Sem permissão para excluir.');
+      setMarcados(new Set());
+    }, `${ids.length} linha(s) excluída(s).`);
+  };
   const soltar = (item) => {
     if (!window.confirm('Desfazer a marca de "lançado"? O lançamento continua no financeiro; se quiser removê-lo, exclua lá.')) return;
     rodar(async () => {
@@ -189,12 +207,18 @@ export default function ImportarExtratoCunhadas({ categorias, cunhadas, config, 
         {tabBtn('pendentes', `Pendentes (${pend.length})`)}
         {tabBtn('lancados', `Lançadas (${lanc.length})`)}
         {tabBtn('ignorados', `Ignoradas (${ign.length})`)}
+        <span style={{ width: '1px', alignSelf: 'stretch', background: 'var(--color-border)', margin: '0 0.2rem' }} />
+        {[['todas', `Todas (${porBusca.length})`], ['credito', `⬆ Créditos (${creditos.length}) ${moeda(somaC)}`], ['debito', `⬇ Despesas (${debitos.length}) ${moeda(Math.abs(somaD))}`]].map(([id, r]) => (
+          <button key={id} onClick={() => { setFiltro(id); setMarcados(new Set()); }}
+            style={{ ...btnLeve, ...(filtro === id ? { background: id === 'debito' ? cor.vermelho : id === 'credito' ? cor.verde : 'var(--color-accent)', color: '#fff' } : {}) }}>{r}</button>
+        ))}
         <input style={{ ...inp, maxWidth: '260px', marginLeft: 'auto' }} placeholder="🔎 Buscar texto ou valor" value={busca} onChange={e => setBusca(e.target.value)} />
         {aba === 'pendentes' && <>
           <button style={btnLeve} disabled={ocupado || marcados.size === 0} onClick={() => ignorar([...marcados], true)}>🚫 Ignorar ({marcados.size})</button>
           <button style={btn(cor.verde, ocupado || prontos.length === 0)} disabled={ocupado || prontos.length === 0} onClick={lancarSelecionados}>➕ Lançar selecionadas ({prontos.length})</button>
         </>}
         {aba === 'ignorados' && <button style={btnLeve} disabled={ocupado || marcados.size === 0} onClick={() => ignorar([...marcados], false)}>↩ Restaurar ({marcados.size})</button>}
+        <button style={btn(cor.vermelho, ocupado || marcados.size === 0)} disabled={ocupado || marcados.size === 0} onClick={() => excluir([...marcados])}>🗑 Excluir ({marcados.size})</button>
       </div>
 
       <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)', background: 'var(--color-surface)', overflow: 'hidden' }}>
@@ -220,7 +244,7 @@ export default function ImportarExtratoCunhadas({ categorias, cunhadas, config, 
                         {mens
                           ? <div style={{ fontSize: '0.8rem', fontWeight: 700, padding: '0.3rem 0' }}>📅 Mensalidade</div>
                           : <input style={sel} value={f.desc} onChange={e => mudar(item.id, { desc: e.target.value })} title={item.descricao} />}
-                        <div style={{ fontSize: '0.68rem', color: 'var(--color-text-muted)', marginTop: '0.15rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.descricao}>Extrato: {item.descricao}</div>
+                        {mens && <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', marginTop: '0.1rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.descricao}>{item.descricao}</div>}
                         {tipo === 'receita' && (
                           <div style={{ display: 'flex', gap: '0.35rem', marginTop: '0.3rem', flexWrap: 'wrap', alignItems: 'center' }}>
                             <select style={{ ...sel, width: '190px', borderColor: mens && !f.cunhada ? cor.vermelho : undefined }} value={f.cunhada} onChange={e => mudar(item.id, { cunhada: e.target.value })}>
@@ -264,9 +288,9 @@ export default function ImportarExtratoCunhadas({ categorias, cunhadas, config, 
             </table>
           ) : (
             <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed' }}>
-              <colgroup>{aba === 'ignorados' && <col style={{ width: 34 }} />}<col style={{ width: 100 }} /><col /><col style={{ width: 120 }} /><col style={{ width: 230 }} />{aba === 'lancados' && <col style={{ width: 120 }} />}</colgroup>
+              <colgroup><col style={{ width: 34 }} /><col style={{ width: 100 }} /><col /><col style={{ width: 120 }} /><col style={{ width: 230 }} />{aba === 'lancados' && <col style={{ width: 120 }} />}</colgroup>
               <thead><tr>
-                {aba === 'ignorados' && <th style={th}><input type="checkbox" checked={todosMarcados} onChange={() => setMarcados(todosMarcados ? new Set() : new Set(lista.map(i => i.id)))} /></th>}
+                <th style={th}><input type="checkbox" checked={todosMarcados} onChange={() => setMarcados(todosMarcados ? new Set() : new Set(lista.map(i => i.id)))} /></th>
                 <th style={th}>Data</th><th style={th}>Descrição</th><th style={{ ...th, textAlign: 'right' }}>Valor</th><th style={th}>{aba === 'lancados' ? 'Lançado' : 'Motivo'}</th>
                 {aba === 'lancados' && <th style={{ ...th, textAlign: 'center' }}>Ação</th>}
               </tr></thead>
@@ -274,7 +298,7 @@ export default function ImportarExtratoCunhadas({ categorias, cunhadas, config, 
                 {!carregando && lista.length === 0 && <tr><td colSpan={6} style={{ ...td, textAlign: 'center', color: 'var(--color-text-muted)', padding: '1.2rem' }}>Nenhuma linha.</td></tr>}
                 {lista.map(item => (
                   <tr key={item.id}>
-                    {aba === 'ignorados' && <td style={td}><input type="checkbox" checked={marcados.has(item.id)} onChange={() => alternar(item.id)} /></td>}
+                    <td style={td}><input type="checkbox" checked={marcados.has(item.id)} onChange={() => alternar(item.id)} /></td>
                     <td style={{ ...td, whiteSpace: 'nowrap', color: 'var(--color-text-muted)' }}>{dataBR(item.data)}</td>
                     <td style={{ ...td, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.descricao}>{item.descricao}</td>
                     <td style={{ ...td, textAlign: 'right', fontWeight: 800, color: Number(item.valor) < 0 ? cor.vermelho : cor.verde }}>{moeda(item.valor)}</td>
