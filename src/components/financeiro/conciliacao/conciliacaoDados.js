@@ -127,14 +127,15 @@ export const buscarMesesFechados = async () => {
 
 // Categorias lembradas (se a tabela ainda não existir, a tela continua funcionando sem sugestão)
 export const buscarSugestoes = async () => {
-  const { data, error } = await supabase.from('conciliacao_sugestoes_categoria').select('chave, tipo, categoria_id, forma');
+  const { data, error } = await supabase.from('conciliacao_sugestoes_categoria').select('*');
   if (error) return [];
   return data || [];
 };
-export const salvarSugestao = async ({ chave, tipo, categoriaId, forma }) => {
+export const salvarSugestao = async ({ chave, tipo, categoriaId, forma, descricao }) => {
   if (!chave) return;
-  await supabase.from('conciliacao_sugestoes_categoria')
-    .upsert([{ chave, tipo, categoria_id: categoriaId, forma, atualizado_em: new Date().toISOString() }], { onConflict: 'chave,tipo' });
+  const base = { chave, tipo, categoria_id: categoriaId, forma, atualizado_em: new Date().toISOString() };
+  const { error } = await supabase.from('conciliacao_sugestoes_categoria').upsert([{ ...base, descricao: descricao || null }], { onConflict: 'chave,tipo' });
+  if (error) await supabase.from('conciliacao_sugestoes_categoria').upsert([base], { onConflict: 'chave,tipo' }); // coluna "descricao" ainda não criada
 };
 
 // Lançamentos PENDENTES da própria Loja (sem irmão) que podem ser baixados por uma linha do extrato
