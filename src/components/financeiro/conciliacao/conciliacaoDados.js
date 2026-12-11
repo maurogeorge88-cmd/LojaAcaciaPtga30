@@ -234,6 +234,15 @@ export const ignorarItens = async (itemIds, motivo, ignorar = true) => {
   }
 };
 
+// Remove linhas do extrato importado (os vínculos delas somem junto; lançamentos do sistema NÃO são alterados)
+export const excluirItens = async (itemIds) => {
+  for (const bloco of emBlocos(itemIds, 200)) {
+    const { data, error } = await supabase.from('conciliacao_itens').delete().in('id', bloco).select('id');
+    if (error) throw error;
+    if (!data?.length) throw new Error('Não foi possível excluir as linhas (sem permissão?).');
+  }
+};
+
 const atualizar = async (id, campos) => {
   const { data, error } = await supabase.from('conciliacoes').update({ ...campos, atualizado_em: new Date().toISOString() }).eq('id', id).select();
   if (error) throw error;
