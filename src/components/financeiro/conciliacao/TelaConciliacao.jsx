@@ -14,12 +14,12 @@ import { btn, btnLeve, chip, cor, dataBR, dataHoraBR, inp, lab, moeda } from './
 // ════════════════════════════════════════════════════════════════════════
 
 // colunas: ☐ · Sistema (só repetido) · Data · Descrição · Categoria · Subcategoria · Valor · Ações
-const GRADE = '34px minmax(230px,1.2fr) 86px minmax(300px,2.4fr) 190px 190px 108px 200px';
-const LARGURA_MIN = '1480px';
+const GRADE = '34px minmax(340px,1.6fr) 92px minmax(240px,1.1fr) 150px 150px 104px 200px';
+const LARGURA_MIN = '1400px';
 const th = { padding: '0.55rem 0.6rem', textAlign: 'left', fontSize: '0.72rem', fontWeight: 800, color: 'var(--color-text-muted)', background: 'var(--color-surface-2)', position: 'sticky', top: 0, zIndex: 2, borderBottom: '1px solid var(--color-border)' };
 const celula = { padding: '0.4rem 0.6rem', fontSize: '0.8rem', color: 'var(--color-text)', minWidth: 0 };
 const corte = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + '…' : s || '');
-const campo = { ...inp, padding: '0.3rem 0.5rem', fontSize: '0.8rem' };
+const campo = { ...inp, padding: '0.3rem 0.4rem', fontSize: '0.74rem' };
 
 const mesFechado = (data, meses) => { const [a, m] = String(data).split('-').map(Number); return (meses || []).some(x => Number(x.ano) === a && Number(x.mes) === m); };
 
@@ -204,7 +204,7 @@ export default function TelaConciliacao({ conciliacaoId, userData, onVoltar, sho
         {/* Descrição */}
         <div style={celula}>
           {editavel
-            ? <input style={{ ...campo, fontWeight: 700 }} title={`Extrato: ${i.descricao}`} value={vl.descricao} onChange={e => mudar(i.id, { descricao: e.target.value })} />
+            ? <input style={{ ...campo, fontWeight: 700, fontSize: '0.72rem' }} title={`Extrato: ${i.descricao}`} value={vl.descricao} onChange={e => mudar(i.id, { descricao: e.target.value })} />
             : <div style={{ fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={i.descricao}>{i.descricao}{aba === 'ignoradas' && i.motivo_ignorar ? ` · ${i.motivo_ignorar}` : ''}</div>}
         </div>
 
@@ -231,9 +231,9 @@ export default function TelaConciliacao({ conciliacaoId, userData, onVoltar, sho
         <div style={{ ...celula, textAlign: 'right', fontWeight: 800, color: cor.vermelho, whiteSpace: 'nowrap' }}>{moeda(Math.abs(i.valor))}</div>
 
         {/* Ações */}
-        <div style={{ ...celula, display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
+        <div style={{ ...celula, display: 'flex', gap: '0.35rem', justifyContent: 'flex-end', alignItems: 'center' }}>
           {editavel && <>
-            <button style={btn(r ? cor.azul : cor.verde, ocupado)} disabled={ocupado} onClick={() => lancar(i, !!r)}>{r ? 'Lançar Novamente' : 'Lançar'}</button>
+            <button style={r ? { ...btn(cor.azul, ocupado), whiteSpace: 'normal', lineHeight: 1.1, fontSize: '0.72rem', padding: '0.3rem 0.6rem', textAlign: 'center' } : btn(cor.verde, ocupado)} disabled={ocupado} onClick={() => lancar(i, !!r)}>{r ? <>Lançar<br />Novamente</> : 'Lançar'}</button>
             <button style={btnLeve} disabled={ocupado} onClick={() => ignorar([i.id])}>Ignorar</button>
           </>}
           {aba === 'lancadas' && <span style={chip(cor.verde)}>Lançada</span>}
