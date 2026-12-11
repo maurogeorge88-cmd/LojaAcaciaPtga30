@@ -362,6 +362,7 @@ function App() {
         usuario_id: userId,
         acao: 'acesso_sistema',
         detalhes: 'Usuário acessou o sistema',
+        user_agent: navigator.userAgent,
         created_at: new Date().toISOString()
       });
       console.log('✅ Acesso registrado');
@@ -392,6 +393,7 @@ function App() {
       usuario_id: userData.id,
       acao: 'acessar_tela',
       detalhes: `Acessou: ${NOMES_TELAS[currentPage]}`,
+      user_agent: navigator.userAgent,
       created_at: new Date().toISOString()
     }).then(({ error }) => {
       if (error) console.error('Erro ao registrar acesso à tela:', error);
@@ -408,6 +410,7 @@ function App() {
       usuario_id: userData.id,
       acao: 'acessar_tela',
       detalhes: `Acessou: ${NOMES_TELAS[id] || nomeMobile || id}`,
+      user_agent: navigator.userAgent,
       created_at: new Date().toISOString()
     }).then(({ error }) => {
       if (error) console.error('Erro ao registrar acesso à tela (celular):', error);
@@ -429,6 +432,7 @@ function App() {
       usuario_id: userData.id,
       acao: 'acessar_tela',
       detalhes: 'Acessou: 🔺 Arco Real',
+      user_agent: navigator.userAgent,
       created_at: new Date().toISOString()
     }).then(({ error }) => {
       if (error) console.error('Erro ao registrar acesso ao Arco Real:', error);
