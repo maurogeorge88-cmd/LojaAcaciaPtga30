@@ -99,3 +99,35 @@ export const formaSugerida = (descricao) => {
 // Descrição inicial do lançamento: texto do extrato sem números longos (CPF/CNPJ) e com espaços limpos
 export const descricaoLimpa = (descricao) =>
   String(descricao || '').replace(/\d{8,}/g, ' ').replace(/\s*-\s*-\s*/g, ' - ').replace(/\s+/g, ' ').replace(/^[\s-]+|[\s-]+$/g, '').slice(0, 120);
+
+
+// ═════════════════════════════════════════════════════════════════════
+// REPETIDOS — linha do extrato × lançamento que JÁ existe no sistema (evita lançar duas vezes)
+// Regra: mesmo valor (e sentido) + data com no máximo 3 dias de diferença (pendente: até 15 dias do vencimento).
+// O texto só reforça (mostra "valor, data e texto"); não é obrigatório porque o extrato e o sistema descrevem diferente.
+// Retorna Map(itemId → { lanc, dias, comum, situacao: 'pago' | 'pendente' }) — um lançamento por linha.
+// ═════════════════════════════════════════════════════════════════════
+export const repetidosProvaveis = (itens, pagos, pendentes = []) => {
+  const its = itens.map(i => ({ ...i, _tok: tokens(i.descricao) }));
+  const cands = [
+    ...pagos.map(l => ({ ...l, situacao: 'pago' })),
+    ...pendentes.map(l => ({ ...l, situacao: 'pendente' })),
+  ].map(l => ({ ...l, _tok: tokens(`${l.descricao || ''} ${l.irmaoNome || ''} ${l.observacoes || ''} ${l.categoria || ''}`) }));
+
+  const pares = [];
+  for (const i of its) for (const l of cands) {
+    if (!l.data || centavos(i.valor) !== centavos(l.valorAssinado)) continue;
+    const dias = diasEntre(i.data, l.data);
+    if (dias > (l.situacao === 'pago' ? 3 : 15)) continue;
+    pares.push({ itemId: i.id, lanc: l, dias, comum: textoEmComum(i._tok, l._tok), situacao: l.situacao });
+  }
+  pares.sort((a, b) => (b.comum > 0) - (a.comum > 0) || (a.situacao === 'pago' ? 0 : 1) - (b.situacao === 'pago' ? 0 : 1) || a.dias - b.dias);
+
+  const usadosI = new Set(), usadosL = new Set(), out = new Map();
+  for (const p of pares) {
+    if (usadosI.has(p.itemId) || usadosL.has(p.lanc.id + p.situacao)) continue;
+    usadosI.add(p.itemId); usadosL.add(p.lanc.id + p.situacao);
+    out.set(p.itemId, { lanc: p.lanc, dias: p.dias, comum: p.comum, situacao: p.situacao });
+  }
+  return out;
+};
