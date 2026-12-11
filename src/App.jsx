@@ -234,7 +234,7 @@ function App() {
     'email-irmaos': '📧 Central E-Mail',
     'relatorio-financeiro': '📊 Conferir Finanças',
     'auditoria-financeira': '🔍 Auditoria Financeira',
-    'conciliacao-bancaria': '🏦 Conciliação Bancária',
+    'conciliacao-bancaria': '🏦 Importar Extrato',
     'obrigacoes': '🧾 Obrigações',
     'caridade': '❤️ Caridade',
     'eventos': '🎉 Eventos',
@@ -2013,7 +2013,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
                   {currentPage === 'email-irmaos' && '📧 Central E-Mail'}
                   {currentPage === 'relatorio-financeiro' && '📊 Conferir Finanças'}
                   {currentPage === 'auditoria-financeira' && '🔍 Auditoria Financeira'}
-                  {currentPage === 'conciliacao-bancaria' && '🏦 Conciliação Bancária'}
+                  {currentPage === 'conciliacao-bancaria' && '🏦 Importar Extrato'}
                   {currentPage === 'obrigacoes' && '🧾 Obrigações'}
                   {currentPage === 'lojas-visitantes' && '🏛️ Lojas Maçônicas'}
                   {currentPage === 'caridade' && '❤️ Caridade'}
