@@ -107,12 +107,12 @@ export default function ImportarExtratoCunhadas({ categorias, cunhadas, config, 
     const qtd = Math.max(1, parseInt(f.qtd) || 1);
     const meses = mens ? Array.from({ length: qtd }, (_, k) => somaMes(f.mes, k)) : [];
     const rotulo = (ym) => `${MESES[parseInt(ym.split('-')[1]) - 1]}/${ym.split('-')[0]}`;
-    const descricao = mens ? (qtd === 1 ? `Mensalidade - ${rotulo(meses[0])}` : `Mensalidade - ${qtd} meses`) : (f.desc.trim() || descricaoLimpa(item.descricao));
+    const descricao = mens ? (qtd === 1 ? `Mensalidade - ${rotulo(meses[0])}` : `Mensalidade Adiantada - ${qtd}`) : (f.desc.trim() || descricaoLimpa(item.descricao));
     const obs = `Importado do extrato${mens ? ` · ${meses.map(rotulo).join(', ')}` : ''}`;
 
     const { data: criado, error } = await supabase.from('financeiro_cunhadas').insert([{
       tipo, categoria_id: catFinal(f), descricao, valor, data_lancamento: item.data, pago: true,
-      forma_pagamento: f.forma, cunhada_id: f.cunhada || null, observacoes: obs,
+      forma_pagamento: f.forma, cunhada_id: mens ? f.cunhada : null, observacoes: obs,   // só mensalidade leva a cunhada: receita com cunhada conta como mensalidade paga na Situação
     }]).select('id').single();
     if (error) throw error;
     const desfazer = () => supabase.from('financeiro_cunhadas').delete().eq('id', criado.id);
@@ -196,7 +196,7 @@ export default function ImportarExtratoCunhadas({ categorias, cunhadas, config, 
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
         <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', maxWidth: '720px' }}>
           Importe o extrato da conta das Cunhadas, escolha a categoria de cada linha e clique em <b>Lançar</b>. O lançamento entra no financeiro já pago, na data do extrato.
-          Em receita de <b>Mensalidade</b>, informe a cunhada e os meses: a mensalidade também fica paga. As linhas ficam guardadas até você lançar ou ignorar.
+          Em receita de <b>Mensalidade</b>, informe a cunhada e os meses: a mensalidade também fica paga (mais de 1 mês vira pagamento adiantado). Outras receitas e despesas entram só nos Lançamentos. As linhas ficam guardadas até você lançar ou ignorar.
         </div>
         <button style={btn(cor.verde)} onClick={() => setModal(true)}>📥 Importar extrato</button>
       </div>
@@ -245,13 +245,13 @@ export default function ImportarExtratoCunhadas({ categorias, cunhadas, config, 
                           ? <div style={{ fontSize: '0.8rem', fontWeight: 700, padding: '0.3rem 0' }}>📅 Mensalidade</div>
                           : <input style={sel} value={f.desc} onChange={e => mudar(item.id, { desc: e.target.value })} title={item.descricao} />}
                         {mens && <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', marginTop: '0.1rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.descricao}>{item.descricao}</div>}
-                        {tipo === 'receita' && (
+                        {mens && (
                           <div style={{ display: 'flex', gap: '0.35rem', marginTop: '0.3rem', flexWrap: 'wrap', alignItems: 'center' }}>
                             <select style={{ ...sel, width: '190px', borderColor: mens && !f.cunhada ? cor.vermelho : undefined }} value={f.cunhada} onChange={e => mudar(item.id, { cunhada: e.target.value })}>
-                              <option value="">{mens ? 'Qual cunhada? (obrigatório)' : 'Cunhada (opcional)'}</option>
+                              <option value="">Qual cunhada? (obrigatório)</option>
                               {cunhadas.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
                             </select>
-                            {mens && <>
+                            {<>
                               <input type="month" style={{ ...sel, width: '140px' }} value={f.mes} onChange={e => mudar(item.id, { mes: e.target.value })} title="Primeiro mês pago" />
                               <input type="number" min="1" max="24" style={{ ...sel, width: '64px' }} value={f.qtd} onChange={e => mudar(item.id, { qtd: e.target.value })} title="Quantidade de meses" />
                               <span style={{ fontSize: '0.68rem', color: 'var(--color-text-muted)' }}>mês(es)</span>
