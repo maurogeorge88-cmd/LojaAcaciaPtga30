@@ -9,7 +9,7 @@
 // ════════════════════════════════════════════════════════════════════════
 
 export const BANCOS = [
-  { id: 'sicredi', nome: 'Sicredi', aceita: '.csv,.xlsx,.xls,.ofx', dica: 'Arquivo CSV, XLSX (ou OFX) do extrato' },
+  { id: 'sicredi', nome: 'Sicredi', aceita: '.pdf,.csv,.xlsx,.xls,.ofx', dica: 'PDF, CSV, XLSX (ou OFX) do extrato' },
   { id: 'bb', nome: 'Banco do Brasil', aceita: '.xlsx,.xls,.csv,.ofx', dica: 'Arquivo XLSX (ou OFX) do extrato' },
   { id: 'sicoob', nome: 'Sicoob', aceita: '.pdf,.ofx', dica: 'PDF do extrato (ou OFX, se o Sisbr gerar)' },
 ];
@@ -230,6 +230,68 @@ export const textoPdfEmLinhas = (paginas) => {
   return saida;
 };
 
+// ── Sicredi em PDF ───────────────────────────────────────────────────────
+// Colunas do PDF: Data · Descrição · Documento · Valor (R$) · Saldo (R$). A posição da coluna "Documento" separa o texto.
+const DINHEIRO = /^-?\d{1,3}(\.\d{3})*,\d{2}$/;
+const tipoDescSicredi = (d) => d.replace(/^(RECEBIMENTO PIX|PAGAMENTO PIX|LIQUIDACAO BOLETO|DEBITO CONVENIOS|DEBITO AUTOMATICO|TED|DOC) (\d{6,})/, '$1 - $2');
+
+export const linhasSicrediPdf = (paginas) => {
+  // paginas: [[{ str, x, y }]] → agrupa por altura
+  const linhasPg = [];
+  for (const itens of paginas) {
+    const lista = itens.filter(i => i.str && i.str.trim() !== '').slice().sort((a, b) => (b.y - a.y) || (a.x - b.x));
+    let atual = [], y0 = null;
+    const fecha = () => { if (atual.length) linhasPg.push(atual.sort((a, b) => a.x - b.x)); atual = []; };
+    for (const it of lista) { if (y0 !== null && Math.abs(it.y - y0) > 2.5) fecha(); y0 = it.y; atual.push(it); }
+    fecha();
+  }
+  let ini = null, fim = null, xDoc = null;
+  const linhas = [];
+  for (const l of linhasPg) {
+    const texto = l.map(i => i.str.trim()).join(' ').replace(/\s+/g, ' ');
+    const per = texto.match(/Per[ií]odo de (\d{2}\/\d{2}\/\d{4}) a (\d{2}\/\d{2}\/\d{4})/i);
+    if (per) { ini = parseDataBR(per[1]); fim = parseDataBR(per[2]); continue; }
+    const cab = l.find(i => /^Documento$/i.test(i.str.trim()));
+    if (cab && /^Data\b/i.test(texto)) { xDoc = cab.x; continue; }
+    if (!/^\d{2}\/\d{2}\/\d{4}\b/.test(texto)) continue;
+    const dinheiro = l.filter(i => DINHEIRO.test(i.str.trim()));
+    if (dinheiro.length < 2) continue;
+    const saldo = dinheiro[dinheiro.length - 1], valor = dinheiro[dinheiro.length - 2];
+    const resto = l.filter(i => i !== saldo && i !== valor);
+    const data = parseDataBR(resto[0].str.trim());
+    const meio = resto.slice(1);
+    let desc, doc;
+    if (xDoc != null) {
+      desc = meio.filter(i => i.x < xDoc - 3).map(i => i.str.trim()).join(' ');
+      doc = meio.filter(i => i.x >= xDoc - 3).map(i => i.str.trim()).join(' ');
+    } else {
+      const ult = meio[meio.length - 1];
+      const temDoc = meio.length > 1 && /^[A-Za-z0-9_]{5,}$/.test(ult.str.trim()) && /(_|\d)/.test(ult.str);
+      desc = (temDoc ? meio.slice(0, -1) : meio).map(i => i.str.trim()).join(' ');
+      doc = temDoc ? ult.str.trim() : '';
+    }
+    if (/^SALDO/i.test(semAcento(desc))) continue;
+    linhas.push(novaLinha({ data, descricao: tipoDescSicredi(desc.replace(/\s+/g, ' ').trim()), documento: doc, valor: parseValorBR(valor.str.trim()), saldo: parseValorBR(saldo.str.trim()) }));
+  }
+  if (!linhas.length) throw new Error('Não encontrei lançamentos no PDF do Sicredi. Confira se é o extrato da conta corrente.');
+  const r = finalizarLeitura(linhas);
+  if (ini && fim) r.periodoArquivo = { ini, fim };
+  return r;
+};
+
+const carregarPdf = async (buffer) => {
+  const pdfjs = await import('pdfjs-dist');
+  const worker = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
+  pdfjs.GlobalWorkerOptions.workerSrc = worker;
+  return pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
+};
+const lerPdfSicredi = async (buffer) => {
+  const doc = await carregarPdf(buffer);
+  const paginas = [];
+  for (let p = 1; p <= doc.numPages; p++) paginas.push((await (await doc.getPage(p)).getTextContent()).items.map(i => ({ str: i.str, x: i.transform[4], y: i.transform[5] })));
+  return linhasSicrediPdf(paginas);
+};
+
 const lerPdfSicoob = async (buffer) => {
   const pdfjs = await import('pdfjs-dist');
   const worker = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
@@ -247,11 +309,12 @@ export const lerExtrato = async (bancoId, arquivo) => {
   let r;
   if (nome.endsWith('.ofx')) r = lerOfx(decodificarTexto(buffer));
   else if (nome.endsWith('.pdf')) {
-    if (bancoId !== 'sicoob') throw new Error('Leitura de PDF disponível só para o Sicoob. Use CSV, XLSX ou OFX neste banco.');
-    r = await lerPdfSicoob(buffer);
+    if (bancoId === 'sicredi') r = await lerPdfSicredi(buffer);
+    else if (bancoId === 'sicoob') r = await lerPdfSicoob(buffer);
+    else throw new Error('Leitura de PDF disponível só para Sicredi e Sicoob. Use XLSX, CSV ou OFX neste banco.');
   } else if (nome.endsWith('.xlsx') || nome.endsWith('.xls')) r = await lerXlsxBB(buffer);
   else if (nome.endsWith('.csv') || nome.endsWith('.txt')) r = lerCsv(decodificarTexto(buffer));
-  else throw new Error('Formato não reconhecido. Use CSV, XLSX, PDF (Sicoob) ou OFX.');
+  else throw new Error('Formato não reconhecido. Use PDF (Sicredi/Sicoob), XLSX, CSV ou OFX.');
   if (!r.linhas.length) throw new Error('Nenhum lançamento encontrado no arquivo.');
   return r;
 };
