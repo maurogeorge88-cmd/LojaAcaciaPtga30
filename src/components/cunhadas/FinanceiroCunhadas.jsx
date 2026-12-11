@@ -1314,12 +1314,16 @@ export const FinanceiroCunhadas=({userData})=>{
       ):(
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(200px,1fr))',gap:'1rem'}}>
           {mensM.map(m=>{
-            // Meses adiantados desta cunhada no ano corrente
-            const adiantados=mensalidades
-              .filter(x=>x.cunhada_id===m.cunhada_id&&x.ano===anoMens&&x.pago)
-              .map(x=>x.mes)
-              .sort((a,b)=>a-b);
-            const temAdiant=adiantados.length>1||(adiantados.length===1&&adiantados[0]!==mesMens);
+            // Adiantado = pagamento feito antes do mês de competência. Os meses do mesmo pagamento
+            // (mesma cunhada e mesma data de pagamento) aparecem juntos.
+            const mmDe=d=>{const[y,mo]=String(d).split('-');return parseInt(y,10)*12+parseInt(mo,10);};
+            const loteMens=m.pago&&m.data_pagamento
+              ?mensalidades.filter(x=>x.cunhada_id===m.cunhada_id&&x.pago&&x.data_pagamento===m.data_pagamento)
+              :[];
+            const temAdiant=loteMens.some(x=>parseInt(x.ano,10)*12+parseInt(x.mes,10)>mmDe(x.data_pagamento));
+            const adiantados=temAdiant
+              ?loteMens.slice().sort((a,b)=>(a.ano*12+a.mes)-(b.ano*12+b.mes)).map(x=>x.ano===anoMens?x.mes:`${x.mes}/${String(x.ano).slice(2)}`)
+              :[];
             const nomeAbrev=abreviaNome(m.cunhada?.nome||'');
             // Valor a exibir no card:
             // Se tem adiantamento, buscar o lançamento de adiantamento (descrição contém "Adiantada")
@@ -1327,7 +1331,7 @@ export const FinanceiroCunhadas=({userData})=>{
             const lancAdiant=temAdiant
               ? todos.filter(l=>
                   l.cunhada_id===m.cunhada_id&&l.tipo==='receita'&&l.pago&&
-                  (l.descricao||'').includes('Adiantada')
+                  (l.descricao||'').includes('Adiantada')&&l.data_lancamento===m.data_pagamento
                 ).sort((a,b)=>b.valor-a.valor)[0] // maior valor = mais recente adiantamento
               : null;
 
