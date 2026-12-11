@@ -75,13 +75,14 @@ export default function EntePublicoApp({ userData, onSair }) {
       usuario_id: userData.id,
       acao: 'acessar_tela',
       detalhes: `Acessou: 🏛️ Ente Público — ${nome.replace(/^\S+\s/, '')}`,
+      user_agent: navigator.userAgent,
       created_at: new Date().toISOString(),
     }).then(({ error }) => { if (error) console.error('log ente:', error); });
   }, [aba, userData?.id]);
 
   const registrarAcao = (detalhes) => {
     if (!userData?.id) return;
-    supabase.from('logs_acesso').insert({ usuario_id: userData.id, acao: 'gerar_relatorio', detalhes: `Ente Público — ${detalhes}`, created_at: new Date().toISOString() })
+    supabase.from('logs_acesso').insert({ usuario_id: userData.id, acao: 'gerar_relatorio', detalhes: `Ente Público — ${detalhes}`, user_agent: navigator.userAgent, created_at: new Date().toISOString() })
       .then(({ error }) => { if (error) console.error('log ente:', error); });
   };
 
