@@ -121,6 +121,7 @@ export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = n
       usuario_id: userData.id,
       acao: 'acessar_tela',
       detalhes: `Acessou: ${NOMES_TELAS_ARCO_REAL[pagina]}`,
+      user_agent: navigator.userAgent,
       created_at: new Date().toISOString()
     }).then(({ error }) => {
       if (error) console.error('Erro ao registrar acesso à tela (Arco Real):', error);
