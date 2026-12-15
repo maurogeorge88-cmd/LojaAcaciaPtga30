@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../supabaseClient';
 import CampoNomeVisitante from './irmaos/CampoNomeVisitante';
 
@@ -40,10 +40,54 @@ export default function RegistroPresenca({ sessaoId, onVoltar, mobile = false })
     .then(({ data }) => setIrmaosLojas(data || []));
   useEffect(() => { carregarIrmaosLojas(); }, []);
 
+  // Irmãos que a pessoa marcou/desmarcou (ou justificou) NESTA tela e ainda não salvou.
+  // Só esses são gravados no Salvar; os demais ficam como estão no banco
+  // (ex.: presença confirmada pelo link/QR enquanto a tela estava aberta).
+  const alterados = useRef(new Set());
+  const salvandoRef = useRef(false);
+
+  // Aplica as presenças vindas do banco, sem perder o que foi alterado na tela
+  const aplicarPresencasDoBanco = (linhas) => {
+    const pres = {};
+    const just = {};
+    (linhas || []).forEach(p => {
+      pres[p.membro_id] = p.presente;
+      if (p.justificativa) just[p.membro_id] = p.justificativa;
+    });
+    setPresencas(prev => {
+      const novo = { ...pres };
+      alterados.current.forEach(id => { if (id in prev) novo[id] = prev[id]; else delete novo[id]; });
+      return novo;
+    });
+    setJustificativas(prev => {
+      const novo = { ...just };
+      alterados.current.forEach(id => { if (id in prev) novo[id] = prev[id]; else delete novo[id]; });
+      return novo;
+    });
+  };
+
+  // Atualiza as presenças sozinha (quem confirma pelo link/QR aparece marcado)
+  const sincronizarPresencas = async () => {
+    if (salvandoRef.current) return;
+    const { data, error } = await supabase
+      .from('registros_presenca')
+      .select('membro_id, presente, justificativa')
+      .eq('sessao_id', sessaoId);
+    if (error || salvandoRef.current) return;
+    aplicarPresencasDoBanco(data);
+  };
+
   useEffect(() => {
     if (sessaoId) {
+      alterados.current = new Set();
       carregarDados();
     }
+  }, [sessaoId]);
+
+  useEffect(() => {
+    if (!sessaoId) return undefined;
+    const t = setInterval(() => { if (!document.hidden) sincronizarPresencas(); }, 6000);
+    return () => clearInterval(t);
   }, [sessaoId]);
 
   const carregarDados = async () => {
@@ -251,19 +295,8 @@ export default function RegistroPresenca({ sessaoId, onVoltar, mobile = false })
 
       if (presencasError) throw presencasError;
 
-      // Preencher estado de presenças e justificativas
-      const presencasObj = {};
-      const justificativasObj = {};
-
-      presencasExistentes?.forEach(p => {
-        presencasObj[p.membro_id] = p.presente;
-        if (p.justificativa) {
-          justificativasObj[p.membro_id] = p.justificativa;
-        }
-      });
-
-      setPresencas(presencasObj);
-      setJustificativas(justificativasObj);
+      // Preencher estado de presenças e justificativas (mantém o que foi alterado na tela)
+      aplicarPresencasDoBanco(presencasExistentes);
 
       // Carregar visitantes
       const { data: visitantesData } = await supabase
@@ -285,6 +318,7 @@ export default function RegistroPresenca({ sessaoId, onVoltar, mobile = false })
   };
 
   const handlePresencaChange = (membroId, presente) => {
+    alterados.current.add(String(membroId));
     setPresencas(prev => ({
       ...prev,
       [membroId]: presente
@@ -299,6 +333,7 @@ export default function RegistroPresenca({ sessaoId, onVoltar, mobile = false })
   };
 
   const handleJustificativaChange = (membroId, texto) => {
+    alterados.current.add(String(membroId));
     setJustificativas(prev => ({
       ...prev,
       [membroId]: texto
@@ -309,12 +344,14 @@ export default function RegistroPresenca({ sessaoId, onVoltar, mobile = false })
     const todasPresencas = {};
     irmaosElegiveis.forEach(irmao => {
       todasPresencas[irmao.membro_id] = true;
+      alterados.current.add(String(irmao.membro_id));
     });
     setPresencas(todasPresencas);
     setJustificativas({});
   };
 
   const desmarcarTodos = () => {
+    irmaosElegiveis.forEach(irmao => alterados.current.add(String(irmao.membro_id)));
     setPresencas({});
     setJustificativas({});
   };
@@ -459,31 +496,66 @@ export default function RegistroPresenca({ sessaoId, onVoltar, mobile = false })
   const handleSalvar = async () => {
     try {
       setSalvando(true);
+      salvandoRef.current = true;
       setMensagem({ tipo: '', texto: '' });
 
       // Buscar ID do usuário logado (só para verificar permissão)
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Usuário não autenticado');
 
-      // Preparar registros de presença (SEM registrado_por)
-      const registros = irmaosElegiveis.map(irmaoElegivel => ({
+      // Reler o banco logo antes de salvar: quem já tem registro e NÃO foi
+      // alterado nesta tela fica como está (não sobrescreve presença do link/QR)
+      const { data: atuais, error: atuaisError } = await supabase
+        .from('registros_presenca')
+        .select('membro_id')
+        .eq('sessao_id', sessaoId);
+      if (atuaisError) throw atuaisError;
+      const jaNoBanco = new Set((atuais || []).map(r => String(r.membro_id)));
+
+      // Preparar registros de presença (SEM registrado_por): só os alterados
+      // nesta tela + os que ainda não têm registro nenhum nesta sessão
+      const montar = (irmaoElegivel) => ({
         sessao_id: sessaoId,
         membro_id: irmaoElegivel.membro_id,
         presente: presencas[irmaoElegivel.membro_id] || false,
         justificativa: (!presencas[irmaoElegivel.membro_id] && justificativas[irmaoElegivel.membro_id]) 
           ? justificativas[irmaoElegivel.membro_id] 
           : null
-      }));
+      });
+      const alteradosNaTela = irmaosElegiveis
+        .filter(i => alterados.current.has(String(i.membro_id)))
+        .map(montar);
+      const semRegistro = irmaosElegiveis
+        .filter(i => !alterados.current.has(String(i.membro_id)) && !jaNoBanco.has(String(i.membro_id)))
+        .map(montar);
 
-      // Usar UPSERT (inserir ou atualizar) para evitar duplicação
-      const { error: upsertError } = await supabase
-        .from('registros_presenca')
-        .upsert(registros, {
-          onConflict: 'sessao_id,membro_id',
-          ignoreDuplicates: false
-        });
+      // Alterados na tela: UPSERT (inserir ou atualizar) — a decisão da pessoa vale
+      if (alteradosNaTela.length) {
+        const { error: upsertError } = await supabase
+          .from('registros_presenca')
+          .upsert(alteradosNaTela, {
+            onConflict: 'sessao_id,membro_id',
+            ignoreDuplicates: false
+          });
 
-      if (upsertError) throw upsertError;
+        if (upsertError) throw upsertError;
+      }
+
+      // Sem registro ainda: só INSERE; se o irmão confirmou pelo link nesse
+      // meio-tempo, a linha dele já existe e é mantida (ignoreDuplicates)
+      if (semRegistro.length) {
+        const { error: insertError } = await supabase
+          .from('registros_presenca')
+          .upsert(semRegistro, {
+            onConflict: 'sessao_id,membro_id',
+            ignoreDuplicates: true
+          });
+
+        if (insertError) throw insertError;
+      }
+
+      // Gravado: a partir daqui, vale o que está no banco
+      alterados.current = new Set();
 
       setMensagem({
         tipo: 'sucesso',
@@ -502,6 +574,7 @@ export default function RegistroPresenca({ sessaoId, onVoltar, mobile = false })
         texto: error.message || 'Erro ao salvar presenças. Tente novamente.'
       });
     } finally {
+      salvandoRef.current = false;
       setSalvando(false);
     }
   };
