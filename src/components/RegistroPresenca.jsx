@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../supabaseClient';
 import CampoNomeVisitante from './irmaos/CampoNomeVisitante';
+import { nomeCurto } from '../utils/calcularAptidaoVoto';
 
 // Função auxiliar para calcular idade
 const calcularIdade = (dataNascimento) => {
@@ -27,6 +28,13 @@ export default function RegistroPresenca({ sessaoId, onVoltar, mobile = false })
   const [visitantes, setVisitantes] = useState([]);
   const [visitanteForm, setVisitanteForm] = useState({ nome_visitante: '', nome_loja: '', cidade: '', eh_autoridade: false, cargo_autoridade: '' });
   const [visitanteEditandoId, setVisitanteEditandoId] = useState(null);
+  // Celular: filtro da lista, janela de motivo, janelas de visitante e confirmação do "Todos"
+  const [filtroM, setFiltroM] = useState('todos');
+  const [motivoDe, setMotivoDe] = useState(null);
+  const [visitanteSheet, setVisitanteSheet] = useState(false);
+  const [visitanteAcoes, setVisitanteAcoes] = useState(null);
+  const [confirmarExcluirVis, setConfirmarExcluirVis] = useState(false);
+  const [confirmarTodos, setConfirmarTodos] = useState(false);
   // Lojas cadastradas (evita a mesma Loja gravada de várias formas)
   const [lojasVisitantes, setLojasVisitantes] = useState([]);
   useEffect(() => {
@@ -416,7 +424,7 @@ export default function RegistroPresenca({ sessaoId, onVoltar, mobile = false })
       setVisitanteForm({ nome_visitante: '', nome_loja: '', cidade: '', eh_autoridade: false, cargo_autoridade: '', loja_id: null });
       setVisitanteEditandoId(null);
       setMensagem({ tipo: 'sucesso', texto: '✅ Visitante atualizado com sucesso!' });
-      return;
+      return true;
     }
 
     const { data, error } = await supabase
@@ -449,6 +457,7 @@ export default function RegistroPresenca({ sessaoId, onVoltar, mobile = false })
     setVisitantes(prev => [data[0], ...prev]);   // aparece na hora
     carregarDados();
     setVisitanteForm({ nome_visitante: '', nome_loja: '', cidade: '', eh_autoridade: false, cargo_autoridade: '', loja_id: null });
+    return true;
   };
 
   const editarVisitante = (v) => {
@@ -610,6 +619,294 @@ export default function RegistroPresenca({ sessaoId, onVoltar, mobile = false })
         >
           Voltar
         </button>
+      </div>
+    );
+  }
+
+  // ═══════════════ Versão celular (Opção A: lista limpa + visitantes em cartões) ═══════════════
+  if (mobile) {
+    const OURO = '#c9a84c';
+    const COR_GRAU = { 'Mestre Instalado': OURO, 'Mestre': '#3b82f6', 'Companheiro': '#8b5cf6', 'Aprendiz': '#10b981' };
+    const MOTIVOS = [['🤒', 'Saúde'], ['✈️', 'Viagem'], ['💼', 'Trabalho'], ['👪', 'Família']];
+    const iniciais = (n) => { const p = String(n || '').trim().split(/\s+/); return ((p[0] || '')[0] || '') + (p.length > 1 ? p[p.length - 1][0] : ''); };
+    const temMotivo = (id) => String(justificativas[id] || '').trim() !== '';
+    const semMotivo = irmaosElegiveis.filter(i => !presencas[i.membro_id] && !temMotivo(i.membro_id)).length;
+    const listaM = irmaosFiltrados.filter(i => {
+      const p = !!presencas[i.membro_id];
+      if (filtroM === 'presentes') return p;
+      if (filtroM === 'ausentes') return !p;
+      if (filtroM === 'semmotivo') return !p && !temMotivo(i.membro_id);
+      return true;
+    });
+    const pct = totalIrmaos ? Math.round((totalPresentes / totalIrmaos) * 100) : 0;
+    const dataS = new Date(sessao.data_sessao + 'T00:00:00');
+    const diaSem = dataS.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+    const dataCurta = `${diaSem.charAt(0).toUpperCase()}${diaSem.slice(1)} ${dataS.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`;
+    const irmaoMotivo = motivoDe != null ? irmaosElegiveis.find(i => String(i.membro_id) === String(motivoDe)) : null;
+
+    // Campos de 16px: o iPhone não dá zoom ao tocar
+    const campo = { width: '100%', height: '3rem', padding: '0 0.9rem', borderRadius: 12, background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border-light)', fontSize: 16, outline: 'none', boxSizing: 'border-box' };
+    const overlay = { position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'flex-end' };
+    const sheet = { width: '100%', maxHeight: '88vh', overflowY: 'auto', background: 'var(--color-surface)', borderRadius: '22px 22px 0 0', padding: '0.6rem 1.1rem', paddingBottom: 'calc(1.2rem + env(safe-area-inset-bottom, 0px))', boxShadow: '0 -6px 24px rgba(0,0,0,0.4)', boxSizing: 'border-box' };
+    const alca = <div style={{ width: 40, height: 5, borderRadius: 3, background: 'var(--color-surface-3)', margin: '0 auto 0.9rem' }} />;
+    const btnOuro = { flex: 1, height: '3.1rem', borderRadius: 12, border: 'none', background: OURO, color: '#1e293b', fontWeight: 800, fontSize: 16, cursor: 'pointer' };
+    const btnLinha = { flex: 1, height: '3.1rem', borderRadius: 12, background: 'transparent', border: '1px solid var(--color-border-light)', color: 'var(--color-text)', fontWeight: 600, fontSize: 16, cursor: 'pointer' };
+
+    const avatar = (irmao, ativo) => {
+      const c = COR_GRAU[irmao.grau_atual] || '#64748b';
+      return irmao.foto_url
+        ? <img src={irmao.foto_url} alt="" style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: `2px solid ${c}`, opacity: ativo ? 1 : 0.6 }} />
+        : <div style={{ width: 42, height: 42, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 15, color: c, background: `${c}${ativo ? '33' : '1f'}`, border: `2px solid ${c}${ativo ? '' : '66'}` }}>{iniciais(irmao.nome_completo).toUpperCase()}</div>;
+    };
+
+    const clicarTodos = () => {
+      if (!confirmarTodos) { setConfirmarTodos(true); setTimeout(() => setConfirmarTodos(false), 3000); return; }
+      setConfirmarTodos(false);
+      marcarTodosPresentes();
+    };
+
+    const abrirNovoVisitante = () => { cancelarEdicaoVisitante(); setVisitanteSheet(true); };
+    const fecharVisitanteSheet = () => { cancelarEdicaoVisitante(); setVisitanteSheet(false); };
+    const gravarVisitante = async () => { const ok = await adicionarVisitante(); if (ok) setVisitanteSheet(false); };
+
+    return (
+      <div style={{ padding: '0.25rem 0 calc(6.5rem + env(safe-area-inset-bottom, 0px))', background: 'var(--color-bg)', overflowX: 'hidden' }}>
+        <button type="button" onClick={onVoltar} style={{ background: 'none', border: 'none', color: 'var(--color-text-muted)', fontSize: 15, fontWeight: 600, padding: '0.3rem 0.1rem 0.6rem', cursor: 'pointer' }}>‹ Voltar às sessões</button>
+
+        {/* Cartão-resumo */}
+        <div style={{ background: 'linear-gradient(135deg, #1e3a8a, #172554)', border: `1px solid ${OURO}55`, borderTop: `3px solid ${OURO}`, borderRadius: 16, padding: '0.9rem 1rem', marginBottom: '0.75rem', color: '#fff' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 12, letterSpacing: '0.08em', color: OURO, fontWeight: 700, textTransform: 'uppercase' }}>Sessão {sessao.classificacoes_sessao?.nome || ''}</div>
+              <div style={{ fontSize: 19, fontWeight: 800, marginTop: 2 }}>{sessao.graus_sessao?.nome || 'Sessão'} · {dataCurta}</div>
+            </div>
+            <div style={{ textAlign: 'right', flexShrink: 0 }}>
+              <div style={{ fontSize: 26, fontWeight: 800, lineHeight: 1 }}>{totalPresentes}<span style={{ fontSize: 15, color: '#cbd5e1' }}>/{totalIrmaos}</span></div>
+              <div style={{ fontSize: 12, color: '#cbd5e1' }}>presentes</div>
+            </div>
+          </div>
+          <div style={{ height: 8, background: 'rgba(255,255,255,0.15)', borderRadius: 4, margin: '0.75rem 0 0.55rem', overflow: 'hidden' }}>
+            <div style={{ width: `${pct}%`, height: '100%', background: 'linear-gradient(90deg, #10b981, #34d399)', transition: 'width 0.2s' }} />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#e2e8f0' }}>
+            <span>🟢 {totalPresentes} presentes</span><span>🔴 {totalAusentes} ausentes</span><span>👥 {visitantes.length} visitantes</span>
+          </div>
+        </div>
+
+        {mensagem.texto && (
+          <div style={{ marginBottom: '0.75rem', padding: '0.7rem 0.9rem', borderRadius: 12, fontSize: 14, fontWeight: 600, background: mensagem.tipo === 'sucesso' ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)', color: mensagem.tipo === 'sucesso' ? '#10b981' : '#ef4444', border: `1px solid ${mensagem.tipo === 'sucesso' ? 'rgba(16,185,129,0.3)' : 'rgba(239,68,68,0.3)'}` }}>
+            {mensagem.texto}
+          </div>
+        )}
+
+        {/* Busca + filtros (4 por linha) */}
+        <input type="search" placeholder="🔍 Buscar irmão" value={busca} onChange={(e) => setBusca(e.target.value)}
+          style={{ ...campo, background: 'var(--color-surface)', border: '1px solid var(--color-border)', marginBottom: '0.6rem' }} />
+        <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginBottom: '0.75rem' }}>
+          {[['todos', 'Todos', totalIrmaos], ['presentes', 'Presentes', totalPresentes], ['ausentes', 'Ausentes', totalAusentes], ['semmotivo', 'Sem motivo', semMotivo]].map(([k, rot, n]) => {
+            const on = filtroM === k;
+            return (
+              <button key={k} type="button" onClick={() => setFiltroM(k)}
+                style={{ padding: '0.4rem 0.1rem', borderRadius: 14, fontSize: 13, fontWeight: 700, lineHeight: 1.25, cursor: 'pointer', background: on ? OURO : 'var(--color-surface)', color: on ? '#1e293b' : 'var(--color-text)', border: `1px solid ${on ? OURO : 'var(--color-border)'}` }}>
+                {rot}<br /><span style={{ opacity: 0.7, fontSize: 12 }}>{n}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Lista de irmãos: a linha inteira alterna presente/ausente */}
+        <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 14, overflow: 'hidden' }}>
+          {listaM.map((irmao) => {
+            const id = irmao.membro_id;
+            const pres = !!presencas[id];
+            const extra = [irmao.esta_licenciado_efetivo && 'Licenciado', irmao.tem_prerrogativa && 'Prerrogativa'].filter(Boolean).join(' · ');
+            return (
+              <div key={id} role="button" onClick={() => handlePresencaChange(id, !pres)}
+                style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.6rem 0.9rem', minHeight: 64, borderBottom: '1px solid var(--color-border)', cursor: 'pointer', WebkitTapHighlightColor: 'transparent', background: pres ? 'rgba(16,185,129,0.06)' : 'transparent' }}>
+                {avatar(irmao, pres)}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-text)', opacity: pres ? 1 : 0.85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nomeCurto(irmao.nome_completo)}</div>
+                  <div style={{ fontSize: 13, color: 'var(--color-text-muted)', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {irmao.grau_atual}{extra ? ` · ${extra}` : ''}
+                    {!pres && (temMotivo(id)
+                      ? <span style={{ color: '#f59e0b' }}> · ✎ {justificativas[id]}</span>
+                      : <span style={{ color: '#ef4444' }}> · sem motivo</span>)}
+                  </div>
+                </div>
+                {!pres && (
+                  <button type="button" aria-label="Motivo da ausência" onClick={(e) => { e.stopPropagation(); setMotivoDe(id); }}
+                    style={{ width: 40, height: 40, flexShrink: 0, background: 'none', border: 'none', color: 'var(--color-text-muted)', fontSize: 19, cursor: 'pointer' }}>✎</button>
+                )}
+                <div style={{ width: 34, height: 34, flexShrink: 0, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 18, color: '#fff', background: pres ? '#10b981' : 'transparent', border: pres ? 'none' : '2px solid var(--color-surface-3)' }}>{pres ? '✓' : ''}</div>
+              </div>
+            );
+          })}
+          {listaM.length === 0 && (
+            <div style={{ textAlign: 'center', padding: '1.5rem 1rem', color: 'var(--color-text-muted)', fontSize: 15 }}>
+              {busca ? 'Nenhum irmão encontrado com esse nome.' : irmaosElegiveis.length ? 'Ninguém neste filtro.' : 'Nenhum irmão elegível para esta sessão.'}
+            </div>
+          )}
+        </div>
+
+        {/* Visitantes em cartões (formulário só abre no botão) */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '1.2rem 0.1rem 0.7rem' }}>
+          <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--color-text)' }}>👥 Visitantes <span style={{ color: 'var(--color-text-muted)', fontWeight: 600 }}>{visitantes.length}</span></div>
+          <button type="button" onClick={abrirNovoVisitante} style={{ height: 42, padding: '0 1rem', borderRadius: 12, background: OURO, color: '#1e293b', border: 'none', fontWeight: 800, fontSize: 15, cursor: 'pointer' }}>＋ Visitante</button>
+        </div>
+        {visitantes.length === 0 && <p style={{ fontSize: 14, textAlign: 'center', padding: '0.5rem', color: 'var(--color-text-muted)' }}>Nenhum visitante registrado</p>}
+        {visitantes.map((v) => (
+          <div key={v.id} role="button" onClick={() => { setConfirmarExcluirVis(false); setVisitanteAcoes(v); }}
+            style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', background: 'var(--color-surface)', border: `1px solid ${v.eh_autoridade ? OURO : 'var(--color-border)'}`, borderRadius: 14, padding: '0.75rem 0.9rem', marginBottom: '0.5rem', cursor: 'pointer' }}>
+            <div style={{ width: 42, height: 42, borderRadius: '50%', flexShrink: 0, background: v.eh_autoridade ? `${OURO}33` : 'var(--color-surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>{v.eh_autoridade ? '🎖️' : '🤝'}</div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text)', wordBreak: 'break-word' }}>{v.nome_visitante}</div>
+              <div style={{ fontSize: 13, color: v.eh_autoridade ? OURO : 'var(--color-text-muted)', wordBreak: 'break-word' }}>{v.eh_autoridade && v.cargo_autoridade ? `${v.cargo_autoridade} · ` : ''}{nomeLojaDe(v)}</div>
+              {cidadeDe(v) && <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{cidadeDe(v)}</div>}
+            </div>
+            <span style={{ color: 'var(--color-text-muted)', fontSize: 22 }}>›</span>
+          </div>
+        ))}
+
+        {/* Barra fixa de baixo, com espaço para a barra do iPhone */}
+        <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 40, display: 'flex', gap: '0.6rem', padding: '0.7rem 0.9rem', paddingBottom: 'calc(0.7rem + env(safe-area-inset-bottom, 0px))', background: 'var(--color-surface)', borderTop: '1px solid var(--color-border)' }}>
+          <button type="button" onClick={clicarTodos} style={{ ...btnLinha, ...(confirmarTodos ? { borderColor: '#10b981', color: '#10b981', fontWeight: 700 } : {}) }}>
+            {confirmarTodos ? 'Confirmar?' : '✓ Todos'}
+          </button>
+          <button type="button" onClick={handleSalvar} disabled={salvando} style={{ ...btnOuro, flex: 2, opacity: salvando ? 0.6 : 1, cursor: salvando ? 'not-allowed' : 'pointer' }}>
+            {salvando ? 'Salvando...' : 'Salvar presenças'}
+          </button>
+        </div>
+
+        {/* Janela: motivo da ausência */}
+        {irmaoMotivo && (
+          <div style={overlay} onClick={() => setMotivoDe(null)}>
+            <div style={sheet} onClick={(e) => e.stopPropagation()}>
+              {alca}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
+                {avatar(irmaoMotivo, true)}
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--color-text)' }}>{nomeCurto(irmaoMotivo.nome_completo)}</div>
+                  <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>{irmaoMotivo.grau_atual} · ausente nesta sessão</div>
+                </div>
+              </div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', marginBottom: '0.5rem' }}>Motivo da ausência</div>
+              <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 7, marginBottom: '0.75rem' }}>
+                {MOTIVOS.map(([ic, m]) => {
+                  const on = String(justificativas[irmaoMotivo.membro_id] || '').trim().toLowerCase() === m.toLowerCase();
+                  return (
+                    <button key={m} type="button" onClick={() => handleJustificativaChange(irmaoMotivo.membro_id, m)}
+                      style={{ padding: '0.55rem 0.1rem', borderRadius: 12, fontSize: 13, fontWeight: 700, lineHeight: 1.35, cursor: 'pointer', color: 'var(--color-text)', background: on ? `${OURO}33` : 'var(--color-surface-2)', border: `1px solid ${on ? OURO : 'var(--color-surface-2)'}` }}>
+                      {ic}<br />{m}
+                    </button>
+                  );
+                })}
+              </div>
+              <input type="text" placeholder="Ou escreva o motivo..." value={justificativas[irmaoMotivo.membro_id] || ''}
+                onChange={(e) => handleJustificativaChange(irmaoMotivo.membro_id, e.target.value)} style={{ ...campo, marginBottom: '1rem' }} />
+              <div style={{ display: 'flex', gap: '0.6rem' }}>
+                <button type="button" onClick={() => { handlePresencaChange(irmaoMotivo.membro_id, true); setMotivoDe(null); }}
+                  style={{ ...btnLinha, border: '1px solid #10b981', color: '#10b981', fontWeight: 700, fontSize: 15 }}>✓ Veio, marcar presente</button>
+                <button type="button" onClick={() => setMotivoDe(null)} style={btnOuro}>Pronto</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Janela: ações de um visitante */}
+        {visitanteAcoes && (
+          <div style={overlay} onClick={() => setVisitanteAcoes(null)}>
+            <div style={sheet} onClick={(e) => e.stopPropagation()}>
+              {alca}
+              <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--color-text)' }}>{visitanteAcoes.nome_visitante}</div>
+              <div style={{ fontSize: 13, color: 'var(--color-text-muted)', marginBottom: '1rem' }}>{nomeLojaDe(visitanteAcoes)}{cidadeDe(visitanteAcoes) ? ` · ${cidadeDe(visitanteAcoes)}` : ''}</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                <button type="button" onClick={() => { editarVisitante(visitanteAcoes); setVisitanteAcoes(null); setVisitanteSheet(true); }} style={btnLinha}>✏️ Editar</button>
+                <button type="button" onClick={async () => {
+                    if (!confirmarExcluirVis) { setConfirmarExcluirVis(true); return; }
+                    await excluirVisitante(visitanteAcoes.id); setConfirmarExcluirVis(false); setVisitanteAcoes(null);
+                  }}
+                  style={{ ...btnLinha, border: '1px solid #ef4444', color: '#ef4444', fontWeight: 700, ...(confirmarExcluirVis ? { background: '#ef4444', color: '#fff' } : {}) }}>
+                  {confirmarExcluirVis ? 'Toque de novo para excluir' : '🗑️ Excluir'}
+                </button>
+                <button type="button" onClick={() => setVisitanteAcoes(null)} style={{ ...btnLinha, border: 'none', color: 'var(--color-text-muted)' }}>Fechar</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Janela: novo visitante / editar visitante */}
+        {visitanteSheet && (
+          <div style={overlay} onClick={fecharVisitanteSheet}>
+            <div style={sheet} onClick={(e) => e.stopPropagation()}>
+              {alca}
+              <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--color-text)', marginBottom: '0.8rem' }}>{visitanteEditandoId ? 'Editar visitante' : 'Novo visitante'}</div>
+              {mensagem.tipo === 'erro' && mensagem.texto && (
+                <div style={{ marginBottom: '0.7rem', padding: '0.6rem 0.8rem', borderRadius: 10, fontSize: 14, background: 'rgba(239,68,68,0.15)', color: '#ef4444' }}>{mensagem.texto}</div>
+              )}
+              <div style={{ display: 'grid', gap: '0.6rem', marginBottom: '0.8rem' }}>
+                <CampoNomeVisitante
+                  value={visitanteForm.nome_visitante}
+                  onChangeText={(v) => setVisitanteForm({ ...visitanteForm, nome_visitante: v })}
+                  lojaId={visitanteForm.loja_id}
+                  irmaosLojas={irmaosLojas}
+                  lojas={lojasVisitantes}
+                  onPick={(irmao, loja) => setVisitanteForm({
+                    ...visitanteForm,
+                    nome_visitante: irmao.nome,
+                    loja_id: loja ? loja.id : visitanteForm.loja_id,
+                    nome_loja: loja ? `${loja.eh_potencia ? '' : `${loja.prefixo || 'ARLS'} `}${loja.nome}` : visitanteForm.nome_loja,
+                    cidade: loja ? loja.oriente : visitanteForm.cidade,
+                  })}
+                  style={campo}
+                />
+                <select
+                  value={visitanteForm.loja_id || ''}
+                  onChange={(e) => {
+                    const loja = lojasVisitantes.find(l => String(l.id) === e.target.value);
+                    setVisitanteForm({
+                      ...visitanteForm,
+                      loja_id: loja ? loja.id : null,
+                      nome_loja: loja ? `${loja.eh_potencia ? '' : `${loja.prefixo || 'ARLS'} `}${loja.nome}` : '',
+                      cidade: loja ? loja.oriente : visitanteForm.cidade,
+                    });
+                  }}
+                  style={campo}
+                >
+                  <option value="">Loja (selecione)</option>
+                  {!visitanteForm.loja_id && visitanteForm.nome_loja && (
+                    <option value="" disabled>{`${visitanteForm.nome_loja} (cadastro antigo — escolha a Loja)`}</option>
+                  )}
+                  {lojasVisitantes.some(l => l.eh_potencia) && (
+                    <optgroup label="Potências">
+                      {lojasVisitantes.filter(l => l.eh_potencia).map(l => <option key={l.id} value={l.id}>{`${l.nome} – ${l.oriente}`}</option>)}
+                    </optgroup>
+                  )}
+                  <optgroup label="Lojas">
+                    {lojasVisitantes.filter(l => !l.eh_potencia).map(l => (
+                      <option key={l.id} value={l.id}>{`${l.prefixo || 'ARLS'} ${l.nome} – ${l.oriente}${l.potencia ? ` (${l.potencia})` : ''}`}</option>
+                    ))}
+                  </optgroup>
+                </select>
+                <input type="text" placeholder="Cidade" value={visitanteForm.cidade}
+                  onChange={(e) => setVisitanteForm({ ...visitanteForm, cidade: e.target.value })} style={campo} />
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: 15, color: 'var(--color-text)', padding: '0.3rem 0', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={visitanteForm.eh_autoridade}
+                    onChange={(e) => setVisitanteForm({ ...visitanteForm, eh_autoridade: e.target.checked, cargo_autoridade: e.target.checked ? visitanteForm.cargo_autoridade : '' })}
+                    style={{ width: 22, height: 22, accentColor: OURO, flexShrink: 0 }} />
+                  🎖️ Autoridade da Potência
+                </label>
+                {visitanteForm.eh_autoridade && (
+                  <input type="text" placeholder="Cargo (ex: Sereníssimo Grão-Mestre)" value={visitanteForm.cargo_autoridade}
+                    onChange={(e) => setVisitanteForm({ ...visitanteForm, cargo_autoridade: e.target.value })} style={{ ...campo, border: `1px solid ${OURO}` }} />
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: '0.6rem' }}>
+                <button type="button" onClick={fecharVisitanteSheet} style={btnLinha}>Cancelar</button>
+                <button type="button" onClick={gravarVisitante} style={{ ...btnOuro, flex: 2 }}>{visitanteEditandoId ? 'Salvar' : 'Adicionar'}</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
