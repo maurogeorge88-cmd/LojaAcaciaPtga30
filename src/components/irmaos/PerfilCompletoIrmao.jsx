@@ -2,8 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { calcularPresencaIrmao } from '../../utils/calcularPresencaIrmao';
 import { supabase } from '../../supabaseClient';
 import { gerarRelatorioIndividualPDF } from '../../utils/gerarRelatorioIndividualPDF';
+import { formatarCPF, formatarTelefone } from '../../utils/formatters';
+import { mascararCPF, mascararRG } from '../../utils/mascararDocumento';
+import { rotuloEstadoCivilCompleto } from '../../utils/constants';
+import QuadrosComendas from './QuadrosComendas';
 
-const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile = false }) => {
+const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile = false, podeVerDocumentos = false }) => {
   const [irmao, setIrmao]                           = useState(null);
   const [anoPresenca, setAnoPresenca]               = useState(new Date().getFullYear().toString());
   const [anosDisponiveis, setAnosDisponiveis]       = useState([]);
@@ -18,6 +22,7 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile
   const [comissoesAtivas, setComissoesAtivas]       = useState([]);
   const [comissoesInativas, setComissoesInativas]   = useState([]);
   const [eventosParticipados, setEventosParticipados] = useState([]);
+  const [familia, setFamilia]                       = useState({ conjuge: null, pai: null, mae: null, filhos: [] });
   const [loading, setLoading]                       = useState(true);
   const [gerandoRelatorio, setGerandoRelatorio]   = useState(false);
 
@@ -27,15 +32,15 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile
     userData?.cargo?.toLowerCase() === 'tesoureiro' ||
     userData?.cargo?.toLowerCase() === 'chanceler';
 
-  // No celular qualquer irmão vê os dados dos outros; presença e financeiro só do próprio perfil
+  // Qualquer irmão vê o perfil dos outros (vida maçônica, dados pessoais e família).
+  // Presença e situação financeira: só no próprio perfil; no PC também para
+  // Admin, Venerável, Tesoureiro e Chanceler. No celular, só no próprio.
   const ehProprio = irmaoLogadoId != null && String(irmaoId) === String(irmaoLogadoId);
-  const carregaSensiveis = !mobile || ehProprio;
+  const carregaSensiveis = ehProprio || (!mobile && podeVerOutros);
+  // CPF e RG completos só no próprio perfil ou para quem edita o cadastro de irmãos
+  const docCompleto = ehProprio || podeVerDocumentos;
 
   useEffect(() => {
-    if (!mobile && !podeVerOutros && irmaoId !== irmaoLogadoId) {
-      alert('Acesso negado. Você só pode visualizar seu próprio perfil completo.');
-      onClose(); return;
-    }
     carregarDados();
   }, [irmaoId, anoPresenca, mesFinanceiro, anoFinanceiro]);
 
@@ -68,6 +73,7 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile
       await carregarFinanceiro();
       }
       await carregarGrausFilosoficos();
+      await carregarFamilia();
       await carregarHistoricoCargos();
       await carregarComissoes();
       await carregarEventos();
@@ -124,6 +130,22 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile
       const { data: todos } = await supabase.from('graus_maconicos').select('numero_grau, rito, grupo').eq('ativo', true);
       setGrausCadastrados(todos||[]);
     } catch(e) { setGrausFilosoficos([]); }
+  };
+
+  const carregarFamilia = async () => {
+    try {
+      const [{ data: conj }, { data: pais }, { data: filhos }] = await Promise.all([
+        supabase.from('esposas').select('nome, data_nascimento, data_casamento, profissao').eq('irmao_id', irmaoId).maybeSingle(),
+        supabase.from('pais').select('tipo, nome, falecido').eq('irmao_id', irmaoId),
+        supabase.from('filhos').select('id, nome, data_nascimento, sexo, tipo_vinculo, vivo').eq('irmao_id', irmaoId).order('data_nascimento', { ascending: true }),
+      ]);
+      setFamilia({
+        conjuge: conj || null,
+        pai: (pais || []).find(p => p.tipo === 'pai') || null,
+        mae: (pais || []).find(p => p.tipo === 'mae') || null,
+        filhos: filhos || [],
+      });
+    } catch (e) { setFamilia({ conjuge: null, pai: null, mae: null, filhos: [] }); }
   };
 
   const carregarHistoricoCargos = async () => {
@@ -221,8 +243,18 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile
     }
   };
 
-  // No celular, presença e situação financeira só aparecem no próprio perfil do irmão logado
-  const verDadosSensiveis = !mobile || (irmaoLogadoId != null && String(irmaoId) === String(irmaoLogadoId));
+  // Presença e situação financeira: mesma regra do carregamento (ver carregaSensiveis)
+  const verDadosSensiveis = carregaSensiveis;
+
+  // ── Campos de leitura (Dados Pessoais, Contato, Dados Maçônicos) ──
+  const sGrade = { display:'grid', gridTemplateColumns:`repeat(auto-fit, minmax(${mobile ? '140px' : '190px'}, 1fr))`, gap:'0.6rem 1rem' };
+  const campo = (rotulo, valor) => (
+    <div key={rotulo} style={{minWidth:0}}>
+      <div style={{fontSize:'0.68rem',fontWeight:700,textTransform:'uppercase',letterSpacing:'0.03em',color:'var(--color-text-muted)'}}>{rotulo}</div>
+      <div style={{fontSize:'0.88rem',color: valor ? 'var(--color-text)' : 'var(--color-text-muted)',fontWeight: valor ? 600 : 400,overflowWrap:'anywhere'}}>{valor || 'Não informado'}</div>
+    </div>
+  );
+  const textoEscolaridade = (v) => v ? String(v).replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : '';
 
   const taxaCor = t => t>=90?'#10b981':t>=70?'#3b82f6':t>=50?'#f59e0b':'#ef4444';
 
@@ -304,6 +336,97 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile
                       </div>
                     );
                   })}
+                </div>
+              );
+            })()}
+          </section>
+
+          {/* ── Dados Maçônicos ────────────────────────────────────────── */}
+          <section style={sSection}>
+            <h3 style={sSecTitle}>🔨 Dados Maçônicos</h3>
+            <div style={sGrade}>
+              {campo('Loja de Origem', irmao.loja_origem)}
+              {campo('Oriente', irmao.oriente)}
+              {campo('Potência', irmao.grande_oriente)}
+              {campo('Oriundo DeMolay/Lowton', irmao.oriundo_demolay_lowton ? 'Sim' : 'Não')}
+              {(irmao.mestre_instalado || irmao.data_instalacao) && campo('Instalação', irmao.data_instalacao ? fmtData(irmao.data_instalacao) : 'Mestre Instalado')}
+            </div>
+          </section>
+
+          {/* ── Dados Pessoais ───────────────────────────────────────────── */}
+          <section style={sSection}>
+            <h3 style={sSecTitle}>📋 Dados Pessoais</h3>
+            <div style={sGrade}>
+              {campo('Nascimento', irmao.data_nascimento ? `${fmtData(irmao.data_nascimento)}${idadeAnos != null ? ` (${idadeAnos} anos)` : ''}` : '')}
+              {campo('CPF', irmao.cpf ? (docCompleto ? formatarCPF(irmao.cpf) : mascararCPF(irmao.cpf)) : '')}
+              {campo('RG', irmao.rg ? (docCompleto ? irmao.rg : mascararRG(irmao.rg)) : '')}
+              {campo('Estado Civil', rotuloEstadoCivilCompleto(irmao.estado_civil, irmao.uniao_estavel))}
+              {campo('Profissão', irmao.profissao)}
+              {campo('Formação', irmao.formacao)}
+              {campo('Escolaridade', textoEscolaridade(irmao.escolaridade))}
+              {campo('Naturalidade', irmao.naturalidade)}
+            </div>
+            {!docCompleto && (irmao.cpf || irmao.rg) && (
+              <p style={{fontSize:'0.7rem',color:'var(--color-text-muted)',margin:'0.6rem 0 0'}}>🔒 CPF e RG aparecem mascarados no perfil de outro irmão.</p>
+            )}
+          </section>
+
+          {/* ── Contato ──────────────────────────────────────────────────── */}
+          <section style={sSection}>
+            <h3 style={sSecTitle}>📞 Contato</h3>
+            <div style={sGrade}>
+              {campo('E-mail', irmao.email)}
+              {campo('Telefone', irmao.telefone ? formatarTelefone(irmao.telefone) : '')}
+              {campo('Endereço', [
+                [irmao.endereco, irmao.numero].filter(Boolean).join(', '),
+                irmao.complemento,
+                irmao.bairro,
+                [irmao.cidade, irmao.estado].filter(Boolean).join('/'),
+                irmao.cep ? `CEP ${irmao.cep}` : '',
+              ].filter(Boolean).join(' · '))}
+            </div>
+          </section>
+
+          {/* ── Família ──────────────────────────────────────────────────── */}
+          <section style={sSection}>
+            <h3 style={sSecTitle}>👨‍👩‍👧 Família</h3>
+            {(() => {
+              const { conjuge, pai, mae, filhos } = familia;
+              if (!conjuge && !pai && !mae && filhos.length === 0) {
+                return <p style={{color:'var(--color-text-muted)',textAlign:'center',padding:'0.5rem',margin:0}}>Nenhum familiar cadastrado</p>;
+              }
+              const nomePai = (p, fem) => p ? `${p.nome}${p.falecido ? (fem ? ' (falecida)' : ' (falecido)') : ''}` : '';
+              return (
+                <div style={{display:'flex',flexDirection:'column',gap:'0.85rem'}}>
+                  {conjuge && (
+                    <div style={sGrade}>
+                      {campo('Cônjuge', conjuge.nome)}
+                      {conjuge.data_nascimento && campo('Nascimento', fmtData(conjuge.data_nascimento))}
+                      {conjuge.data_casamento && campo('Casamento', fmtData(conjuge.data_casamento))}
+                      {conjuge.profissao && campo('Profissão', conjuge.profissao)}
+                    </div>
+                  )}
+                  {(pai || mae) && (
+                    <div style={sGrade}>
+                      {campo('Pai', nomePai(pai, false))}
+                      {campo('Mãe', nomePai(mae, true))}
+                    </div>
+                  )}
+                  {filhos.length > 0 && (
+                    <div>
+                      <div style={{fontSize:'0.68rem',fontWeight:700,textTransform:'uppercase',letterSpacing:'0.03em',color:'var(--color-text-muted)',marginBottom:'0.3rem'}}>Filhos ({filhos.length})</div>
+                      <div style={{borderRadius:'var(--radius-lg)',overflow:'hidden',border:'1px solid var(--color-border)'}}>
+                        {filhos.map((f, i) => (
+                          <div key={f.id || i} style={{display:'flex',justifyContent:'space-between',gap:'0.5rem',padding:'0.5rem 0.75rem',background:i%2===0?'var(--color-surface-2)':'var(--color-surface)',borderBottom:i<filhos.length-1?'1px solid var(--color-border)':'none'}}>
+                            <span style={{fontSize:'0.85rem',fontWeight:600,color:'var(--color-text)',minWidth:0,overflowWrap:'anywhere'}}>
+                              {f.nome}{f.tipo_vinculo && f.tipo_vinculo !== 'filho' ? ` · ${String(f.tipo_vinculo).replace(/_/g,' ')}` : ''}{f.vivo === false ? ' (falecido)' : ''}
+                            </span>
+                            {f.data_nascimento && <span style={{fontSize:'0.75rem',color:'var(--color-text-muted)',flexShrink:0}}>{fmtData(f.data_nascimento)}</span>}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })()}
@@ -532,6 +655,12 @@ const PerfilCompletoIrmao = ({ irmaoId, userData, irmaoLogadoId, onClose, mobile
                 </div>
               );
             })() : <p style={{color:'var(--color-text-muted)',textAlign:'center',padding:'1rem'}}>Nenhum grau filosófico registrado</p>}
+          </section>
+
+          {/* ── Comendas ─────────────────────────────────────────────────── */}
+          <section style={{...sSection, marginTop:'1rem', marginBottom:'0.5rem'}}>
+            <h3 style={sSecTitle}>🎖️ Comendas</h3>
+            <QuadrosComendas irmaoId={irmaoId} />
           </section>
 
         </div>
