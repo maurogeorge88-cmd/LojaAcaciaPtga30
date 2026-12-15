@@ -52,6 +52,8 @@ export default function SessoesMobile() {
   const [lojasCad, setLojasCad] = useState([]);
   const [excVisita, setExcVisita] = useState(null);
   const [abertos, setAbertos] = useState({}); // mês → aberto/fechado (padrão: só o mês atual)
+  const [grauFiltro, setGrauFiltro] = useState('todas'); // filtro por grau da sessão
+  const [acoesDe, setAcoesDe] = useState(null);           // sessão com a janela de ações aberta
   const hoje = hojeLocal();
 
   const avisar = (tipo, texto) => { setMsg({ tipo, texto }); setTimeout(() => setMsg({ tipo: '', texto: '' }), 3500); };
@@ -84,7 +86,7 @@ export default function SessoesMobile() {
         const { data: resumoView } = await supabase.from('vw_resumo_sessoes')
           .select('id, total_registros, total_presentes, total_visitantes')
           .gte('data_sessao', `${ano}-01-01`).lte('data_sessao', `${ano}-12-31`);
-        (resumoView || []).forEach(r => { mapa[r.id] = { total: r.total_registros || 0, presentes: r.total_presentes || 0 }; });
+        (resumoView || []).forEach(r => { mapa[r.id] = { total: r.total_registros || 0, presentes: r.total_presentes || 0, visitantes: r.total_visitantes || 0 }; });
         setVisitantesTot((resumoView || []).reduce((a, r) => a + (r.total_visitantes || 0), 0));
         const { data: aut } = await supabase.from('visitantes_sessao').select('sessao_id').eq('eh_autoridade', true).in('sessao_id', ids);
         setAutoridades((aut || []).length);
@@ -234,15 +236,34 @@ export default function SessoesMobile() {
     return <RegistroPresenca sessaoId={registroId} onVoltar={() => setRegistroId(null)} mobile />;
   }
 
+  // ── Modelo "linha do tempo" ──
+  const OURO = '#c9a84c';
+  const grauCurto = (n) => String(n || '').replace(/^sess[aã]o\s+(de\s+)?/i, '');
+  const diaSemana = (iso, tipo = 'short') => {
+    const t = new Date(`${iso}T00:00:00`).toLocaleDateString('pt-BR', { weekday: tipo }).replace('.', '');
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  };
+  const gruposFiltrados = grupos
+    .map(gr => ({ ...gr, itens: grauFiltro === 'todas' ? gr.itens : gr.itens.filter(s => String(s.grau_sessao_id) === String(grauFiltro)) }))
+    .filter(gr => gr.itens.length > 0);
+  // Anel com o % de presença: verde a partir de 50%, laranja abaixo; tracejado se agendada ou sem lista
+  const anel = (s, tam = 52) => {
+    const p = pres[s.id];
+    if (s.data_sessao > hoje || !p?.total) {
+      const fut = s.data_sessao > hoje;
+      return <div style={{ width: tam, height: tam, flexShrink: 0, borderRadius: '50%', border: `3px dashed ${fut ? 'var(--color-surface-3)' : '#f59e0b'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: fut ? 18 : 16, fontWeight: 800, color: '#f59e0b' }}>{fut ? '🗓' : '!'}</div>;
+    }
+    const pc = Math.round((p.presentes / p.total) * 100);
+    const cor = pc >= 50 ? '#10b981' : '#f59e0b';
+    return (
+      <div style={{ width: tam, height: tam, flexShrink: 0, borderRadius: '50%', background: `conic-gradient(${cor} 0 ${pc}%, var(--color-surface-2) ${pc}% 100%)`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ width: tam - 10, height: tam - 10, borderRadius: '50%', background: 'var(--color-surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: tam > 56 ? 15 : 13, fontWeight: 800, color: 'var(--color-text)' }}>{pc}%</div>
+      </div>
+    );
+  };
+
   const inp = { width: '100%', height: '2.5rem', padding: '0 0.7rem', borderRadius: 8, background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border-light)', fontSize: '0.9rem', boxSizing: 'border-box' };
   const lbl = { fontSize: '0.68rem', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', margin: '0.6rem 0 0.25rem', display: 'block' };
-  const pil = (c) => ({ fontSize: '0.68rem', fontWeight: 700, padding: '0.1rem 0.5rem', borderRadius: 999, background: `${c}22`, color: c, border: `1px solid ${c}55`, whiteSpace: 'nowrap' });
-  const kpi = (valor, rot, cor) => (
-    <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderTop: `3px solid ${cor}`, borderRadius: 10, padding: '0.5rem 0.2rem', textAlign: 'center', minWidth: 0 }}>
-      <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--color-text)' }}>{valor ?? '—'}</div>
-      <div style={{ fontSize: '0.62rem', color: 'var(--color-text-muted)', fontWeight: 600 }}>{rot}</div>
-    </div>
-  );
 
   return (
     <div style={{ paddingBottom: '1rem' }}>
@@ -253,95 +274,103 @@ export default function SessoesMobile() {
         </div>
       )}
 
-      {/* Mini dashboard */}
-      <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.4rem', marginBottom: '0.7rem' }}>
-        {kpi(resumo.total, 'Sessões', '#3b82f6')}
-        {kpi(resumo.pct == null ? null : `${resumo.pct}%`, 'Presença', '#10b981')}
-        {kpi(resumo.media, 'Média/sessão', '#8b5cf6')}
-        {kpi(resumo.pendentes, 'Sem lista', '#f59e0b')}
-      </div>
-      <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem', marginBottom: '0.7rem' }}>
-        {kpi(autoridades, 'Autoridades', '#c9a84c')}
-        {kpi(visitantesTot, 'Visitas recebidas', '#14b8a6')}
-        {kpi(visitas.length, 'Visitas feitas', '#ec4899')}
+      {/* Números do ano numa fileira só (desliza para o lado) */}
+      <div style={{ display: 'flex', gap: '0.4rem', overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none', margin: '0 -0.1rem 0.7rem', paddingBottom: 2 }}>
+        {[
+          [resumo.total, 'sessões', 'var(--color-text)'],
+          [resumo.pct == null ? '—' : `${resumo.pct}%`, 'presença', '#10b981'],
+          [resumo.media ?? '—', 'média', OURO],
+          [resumo.pendentes, 'sem lista', resumo.pendentes ? '#f59e0b' : 'var(--color-text)'],
+          [autoridades, 'autoridades', OURO],
+          [visitantesTot, 'visitas rec.', '#14b8a6'],
+          [visitas.length, 'visitas feitas', '#ec4899'],
+        ].map(([v, r, c]) => (
+          <div key={r} style={{ flex: '0 0 auto', background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 999, padding: '0.4rem 0.8rem', fontSize: 13, fontWeight: 600, color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+            <b style={{ color: c, fontSize: 14 }}>{v}</b> {r}
+          </div>
+        ))}
       </div>
 
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.7rem' }}>
-        <select value={ano} onChange={e => setAno(parseInt(e.target.value, 10))} style={{ ...inp, width: '5.5rem', flexShrink: 0 }}>
+        <select value={ano} onChange={e => setAno(parseInt(e.target.value, 10))}
+          style={{ ...inp, width: '6rem', flexShrink: 0, height: '2.75rem', borderRadius: 12, fontSize: 16, fontWeight: 700, background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
           {(anos.length ? anos : [ano]).map(a => <option key={a} value={a}>{a}</option>)}
         </select>
-        <button onClick={abrirNova} style={{ flex: 1, height: '2.5rem', borderRadius: 8, border: 'none', background: 'var(--color-accent)', color: '#fff', fontWeight: 700, fontSize: '0.9rem' }}>➕ Nova sessão</button>
+        <button onClick={abrirNova} style={{ flex: 1, height: '2.75rem', borderRadius: 12, border: 'none', background: OURO, color: '#1e293b', fontWeight: 800, fontSize: 16 }}>＋ Nova sessão</button>
+      </div>
+
+      {/* Filtro por grau: 4 por linha, sobra centralizada */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginBottom: '0.8rem' }}>
+        {[{ id: 'todas', nome: 'Todas' }, ...graus].map(g => {
+          const on = String(grauFiltro) === String(g.id);
+          return (
+            <button key={g.id} type="button" onClick={() => setGrauFiltro(g.id)}
+              style={{ width: 'calc(25% - 4.5px)', padding: '0.5rem 0.1rem', borderRadius: 999, fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                background: on ? OURO : 'var(--color-surface)', color: on ? '#1e293b' : 'var(--color-text)', border: `1px solid ${on ? OURO : 'var(--color-border)'}` }}>
+              {g.id === 'todas' ? 'Todas' : (grauCurto(g.nome).length > 9 ? `${grauCurto(g.nome).slice(0, 6)}.` : grauCurto(g.nome))}
+            </button>
+          );
+        })}
       </div>
 
       {loading ? <p style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Carregando...</p>
-        : sessoes.length === 0 ? <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>Nenhuma sessão em {ano}.</p>
-        : grupos.map(gr => {
+        : gruposFiltrados.length === 0 ? <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 15 }}>Nenhuma sessão em {ano}{grauFiltro !== 'todas' ? ' neste grau' : ''}.</p>
+        : gruposFiltrados.map(gr => {
           const aberto = estaAberto(gr.chave);
           const [ay, am] = gr.chave.split('-').map(Number);
           return (
-            <div key={gr.chave} style={{ marginBottom: '0.5rem' }}>
+            <div key={gr.chave} style={{ marginBottom: '0.4rem' }}>
               <button onClick={() => setAbertos(o => ({ ...o, [gr.chave]: !aberto }))}
-                style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.55rem 0.8rem', marginBottom: aberto ? '0.5rem' : 0,
-                  background: gr.chave === mesAtual ? 'rgba(59,130,246,0.12)' : 'var(--color-surface-2)', border: '1px solid var(--color-border)', borderRadius: 8, color: 'var(--color-text)', fontWeight: 700, fontSize: '0.85rem' }}>
-                <span>{MESES_LONGO[am - 1]} de {ay} · {gr.itens.length} {gr.itens.length === 1 ? 'sessão' : 'sessões'}</span>
-                <span style={{ color: 'var(--color-text-muted)' }}>{aberto ? '▾' : '▸'}</span>
+                style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.55rem 0.2rem', background: 'none', border: 'none',
+                  color: gr.chave === mesAtual ? OURO : 'var(--color-text-muted)', fontWeight: 800, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                <span>{MESES_LONGO[am - 1]} {ay}</span>
+                <span>{gr.itens.length} {gr.itens.length === 1 ? 'sessão' : 'sessões'} {aberto ? '▾' : '▸'}</span>
               </button>
-              {aberto && gr.itens.map(s => {
-              const d = new Date(s.data_sessao + 'T00:00:00');
-              const cg = COR_GRAU[s.grau_sessao_id] || '#64748b';
-              const p = pres[s.id];
-              const futura = s.data_sessao > hoje;
-              return (
-                <div key={s.id} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, marginBottom: '0.5rem', overflow: 'hidden' }}>
-                  <div onClick={() => setRegistroId(s.id)} style={{ display: 'flex', alignItems: 'center', gap: '0.7rem', padding: '0.55rem 0.7rem', cursor: 'pointer' }}>
-                    <div style={{ width: 46, flexShrink: 0, textAlign: 'center', border: '1px solid var(--color-border-light)', borderRadius: 8, overflow: 'hidden', background: 'var(--color-bg)' }}>
-                      <div style={{ background: cg, color: '#fff', fontSize: '0.58rem', fontWeight: 800, padding: '0.08rem 0' }}>{MESES[d.getMonth()]}</div>
-                      <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--color-text)', lineHeight: 1.2, paddingBottom: '0.1rem' }}>{pad(d.getDate())}</div>
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
-                        <span style={pil(cg)}>{relUm(s.graus_sessao)?.nome || '—'}</span>
-                        {relUm(s.classificacoes_sessao)?.nome && <span style={pil('#f59e0b')}>{relUm(s.classificacoes_sessao).nome}</span>}
+              {aberto && (
+                <div style={{ position: 'relative', paddingLeft: 16, marginTop: '0.2rem' }}>
+                  <div style={{ position: 'absolute', left: 5, top: 6, bottom: 8, width: 2, background: 'var(--color-surface-2)' }} />
+                  {gr.itens.map(s => {
+                    const cg = COR_GRAU[s.grau_sessao_id] || '#64748b';
+                    const p = pres[s.id];
+                    const futura = s.data_sessao > hoje;
+                    const pend = podeGerir ? (pendConf[s.id] || 0) : 0;
+                    const cls = relUm(s.classificacoes_sessao)?.nome;
+                    const linha3 = s.observacoes ? `💬 ${s.observacoes}` : futura ? 'Agendada' : p?.total ? `${p.presentes} de ${p.total} irmãos` : '⚠ Lançar presença';
+                    return (
+                      <div key={s.id} role="button" onClick={() => setAcoesDe(s)}
+                        style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '0.75rem', background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 14, padding: '0.65rem 0.75rem', marginBottom: '0.5rem', cursor: 'pointer' }}>
+                        <div style={{ position: 'absolute', left: -16, top: '50%', marginTop: -6, width: 12, height: 12, borderRadius: '50%', background: cg, boxShadow: '0 0 0 3px var(--color-bg)' }} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                            {diaSemana(s.data_sessao)} {s.data_sessao.slice(8, 10)}/{s.data_sessao.slice(5, 7)}
+                            {pend > 0 && <span style={{ background: '#ef4444', color: '#fff', fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '0.05rem 0.45rem' }}>{pend} p/ confirmar</span>}
+                          </div>
+                          <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text)', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {grauCurto(relUm(s.graus_sessao)?.nome) || '—'}{cls && <span style={{ color: '#f59e0b', fontWeight: 600, fontSize: 14 }}> · {cls}</span>}
+                          </div>
+                          <div style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: !futura && !p?.total && !s.observacoes ? '#f59e0b' : 'var(--color-text-muted)' }}>{linha3}</div>
+                        </div>
+                        {anel(s)}
                       </div>
-                      <div style={{ fontSize: '0.74rem', marginTop: '0.25rem', fontWeight: 600,
-                        color: futura ? 'var(--color-text-muted)' : p?.total ? '#10b981' : '#f59e0b' }}>
-                        {futura ? '🗓 Agendada' : p?.total ? `✓ ${p.presentes}/${p.total} presentes` : '⚠ Lançar presença'}
-                      </div>
-                      {s.observacoes && <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', wordBreak: 'break-word' }}>💬 {s.observacoes}</div>}
-                    </div>
-                    <span style={{ color: 'var(--color-text-muted)', fontSize: '1.2rem' }}>›</span>
-                  </div>
-                  {podeGerir && (
-                    <div style={{ display: 'flex', borderTop: '1px solid var(--color-border)' }}>
-                      <button onClick={() => setLinksId(s.id)} style={{ flex: 1, minHeight: '2.9rem', padding: '0.7rem', background: 'transparent', border: 'none', color: 'var(--color-accent)', fontWeight: 700, fontSize: '0.95rem' }}>🔗 Links</button>
-                      <button onClick={() => setConfirmarId(s.id)} style={{ flex: 1, minHeight: '2.9rem', padding: '0.7rem', background: 'transparent', border: 'none', borderLeft: '1px solid var(--color-border)', color: 'var(--color-accent)', fontWeight: 700, fontSize: '0.95rem' }}>✅ Confirmar{pendConf[s.id] ? ` (${pendConf[s.id]})` : ''}</button>
-                    </div>
-                  )}
-                  <div style={{ display: 'flex', borderTop: '1px solid var(--color-border)' }}>
-                    <button onClick={() => setRegistroId(s.id)} style={{ flex: 2, padding: '0.45rem', background: 'transparent', border: 'none', color: 'var(--color-accent)', fontWeight: 700, fontSize: '0.78rem' }}>📝 Presença</button>
-                    <button onClick={() => abrirComposicao(s)} style={{ flex: 1.3, padding: '0.45rem', background: 'transparent', border: 'none', borderLeft: '1px solid var(--color-border)', color: 'var(--color-text)', fontSize: '0.78rem' }}>👥 Composição</button>
-                <button onClick={() => abrirEditar(s)} style={{ flex: 1, padding: '0.45rem', background: 'transparent', border: 'none', borderLeft: '1px solid var(--color-border)', color: 'var(--color-text)', fontSize: '0.78rem' }}>✏️</button>
-                    <button onClick={() => setExcluindo(s)} style={{ flex: 1, padding: '0.45rem', background: 'transparent', border: 'none', borderLeft: '1px solid var(--color-border)', color: '#ef4444', fontSize: '0.78rem' }}>🗑️</button>
-                  </div>
+                    );
+                  })}
                 </div>
-              );
-            
-              })}
-              {aberto && (visitasPorMes[gr.chave] || []).length > 0 && (
-                <div style={{ border: '1px dashed #f59e0b', borderRadius: 10, background: 'rgba(245,158,11,0.07)', padding: '0.5rem', marginBottom: '0.5rem' }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#f59e0b', marginBottom: '0.4rem' }}>📍 Visitas dos Irmãos a Outras Lojas · {visitasPorMes[gr.chave].length}</div>
+              )}
+              {aberto && (visitasPorMes[gr.chave] || []).length > 0 && grauFiltro === 'todas' && (
+                <div style={{ border: '1px dashed #f59e0b', borderRadius: 12, background: 'rgba(245,158,11,0.07)', padding: '0.6rem', margin: '0.2rem 0 0.6rem' }}>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: '#f59e0b', marginBottom: '0.45rem' }}>📍 Visitas dos Irmãos a Outras Lojas · {visitasPorMes[gr.chave].length}</div>
                   {visitasPorMes[gr.chave].map(v => (
-                    <div key={v.id} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 8, padding: '0.45rem 0.6rem', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <div key={v.id} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '0.5rem 0.7rem', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--color-text)' }}>
+                        <div style={{ fontSize: 14, color: 'var(--color-text)' }}>
                           <span style={{ color: 'var(--color-text-muted)' }}>{v.data_visita.slice(8, 10)}/{v.data_visita.slice(5, 7)} · </span>
                           <b>{nomeCurto(v.irmaos?.nome)}</b>
                         </div>
-                        <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', wordBreak: 'break-word' }}>
+                        <div style={{ fontSize: 12.5, color: 'var(--color-text-muted)', wordBreak: 'break-word' }}>
                           {nomeLojaVisita(v)} · {v.potencias_masonicas?.sigla || 'N/A'} · {orienteVisita(v)}
                         </div>
                       </div>
-                      {podeGerir && <button onClick={() => setExcVisita(v)} aria-label="Excluir visita" style={{ background: 'transparent', border: 'none', color: '#ef4444', fontSize: '0.9rem', padding: '0.3rem' }}>🗑️</button>}
+                      {podeGerir && <button onClick={() => setExcVisita(v)} aria-label="Excluir visita" style={{ background: 'transparent', border: 'none', color: '#ef4444', fontSize: '1rem', padding: '0.4rem' }}>🗑️</button>}
                     </div>
                   ))}
                 </div>
@@ -350,6 +379,53 @@ export default function SessoesMobile() {
           );
         })}
 
+      {/* Janela da sessão: resumo + ações em quadros */}
+      {acoesDe && (() => {
+        const s = acoesDe;
+        const p = pres[s.id];
+        const pend = pendConf[s.id] || 0;
+        const cls = relUm(s.classificacoes_sessao)?.nome;
+        const fechar = () => setAcoesDe(null);
+        const quadro = (ic, rot, onClick, opt = {}) => (
+          <button key={rot} type="button" onClick={() => { fechar(); onClick(); }}
+            style={{ position: 'relative', width: 'calc(33.333% - 6px)', background: 'var(--color-bg)', border: `1px solid ${opt.borda || 'var(--color-surface-2)'}`, borderRadius: 14, padding: '0.75rem 0.2rem', color: opt.cor || 'var(--color-text)', cursor: 'pointer' }}>
+            <div style={{ fontSize: 22 }}>{ic}</div>
+            <div style={{ fontSize: 13, fontWeight: 700, marginTop: 3 }}>{rot}</div>
+            {opt.selo ? <span style={{ position: 'absolute', top: 6, right: 8, background: '#ef4444', color: '#fff', fontSize: 11, fontWeight: 800, borderRadius: 999, padding: '0.05rem 0.4rem' }}>{opt.selo}</span> : null}
+          </button>
+        );
+        return (
+          <div onClick={fechar} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 60, display: 'flex', alignItems: 'flex-end' }}>
+            <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxHeight: '90vh', overflowY: 'auto', background: 'var(--color-surface)', borderRadius: '22px 22px 0 0', padding: '0.6rem 1rem', paddingBottom: 'calc(1.2rem + env(safe-area-inset-bottom, 0px))', boxSizing: 'border-box', boxShadow: '0 -6px 24px rgba(0,0,0,0.4)' }}>
+              <div style={{ width: 40, height: 5, borderRadius: 3, background: 'var(--color-surface-3)', margin: '0 auto 0.9rem' }} />
+              <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--color-text)' }}>{relUm(s.graus_sessao)?.nome || 'Sessão'} · {s.data_sessao.slice(8, 10)}/{s.data_sessao.slice(5, 7)}</div>
+              <div style={{ fontSize: 13, color: 'var(--color-text-muted)', marginBottom: '0.9rem' }}>
+                {[cls, diaSemana(s.data_sessao, 'long'), s.horario ? String(s.horario).slice(0, 5) : null].filter(Boolean).join(' · ')}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', background: 'var(--color-bg)', borderRadius: 14, padding: '0.75rem', marginBottom: '0.8rem' }}>
+                {anel(s, 62)}
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text)' }}>
+                    {s.data_sessao > hoje ? 'Sessão agendada' : p?.total ? `${p.presentes} de ${p.total} presentes` : 'Presença ainda não lançada'}
+                  </div>
+                  <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>
+                    {[p?.total ? `${p.total - p.presentes} ausentes` : null, `${p?.visitantes || 0} visitantes`].filter(Boolean).join(' · ')}
+                  </div>
+                  {s.observacoes && <div style={{ fontSize: 13, color: 'var(--color-text-muted)', wordBreak: 'break-word' }}>💬 {s.observacoes}</div>}
+                </div>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
+                {quadro('📝', 'Presença', () => setRegistroId(s.id), { cor: 'var(--color-accent-light, #60a5fa)', borda: 'rgba(59,130,246,0.55)' })}
+                {podeGerir && quadro('🔗', 'Links', () => setLinksId(s.id))}
+                {podeGerir && quadro('✅', 'Confirmar', () => setConfirmarId(s.id), { selo: pend })}
+                {quadro('👥', 'Composição', () => abrirComposicao(s))}
+                {quadro('✏️', 'Editar', () => abrirEditar(s))}
+                {quadro('🗑️', 'Excluir', () => setExcluindo(s), { cor: '#ef4444', borda: 'rgba(239,68,68,0.4)' })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       {/* Formulário (folha) */}
       {form && (
         <div onClick={() => setForm(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 60, display: 'flex', alignItems: 'flex-end' }}>
