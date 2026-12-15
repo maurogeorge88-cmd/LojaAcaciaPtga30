@@ -24,6 +24,8 @@ import VisitasOutrasLojasMobile from './VisitasOutrasLojasMobile';
 import Comunicados from '../Comunicados';
 import LicencasSituacoes from '../irmaos/LicencasSituacoes';
 import Comendas from '../irmaos/Comendas';
+import AltosGrausMobile from './AltosGrausMobile';
+import LeitorPresencaQR from '../LeitorPresencaQR';
 import Pranchas from '../pranchas/Pranchas';
 import Editais from '../editais/Editais';
 import Caridade from '../caridade/Caridade';
@@ -82,6 +84,8 @@ const TELAS = [
   { id: 'editais',       icone: '📢', titulo: 'Editais' },
   { id: 'licencas-situacoes', icone: '🗓️', titulo: 'Licenças e Situações' },
   { id: 'comendas',      icone: '🎖️', titulo: 'Comendas' },
+  { id: 'altos-graus',   icone: '🔺', titulo: 'Altos Graus' },
+  { id: 'ler-qr',        icone: '📷', titulo: 'Ler QR de presença' },
   { id: 'sessoes',       icone: '📝', titulo: 'Sessões e presença' },
   { id: 'visitas',       icone: '🧳', titulo: 'Visitas a outras Lojas' },
   { id: 'comodatos',     icone: '♿', titulo: 'Comodatos' },
@@ -97,8 +101,8 @@ const TELAS = [
 const GRUPOS = [
   { id: 'g-irmao',  icone: '🙋', titulo: 'Dados do Irmão',      itens: ['meu-cadastro', 'meus-dados', 'minhas-financas', 'minhas-presencas'] },
   { id: 'g-loja',   icone: '🏦', titulo: 'Dados da Loja',       itens: ['financas-loja', 'eventos-comemorativos', 'projetos', 'balaustres', 'pranchas', 'editais', 'comissoes', 'creditos-debitos'] },
-  { id: 'g-pres',   icone: '🗓️', titulo: 'Presenças e Visitas', itens: ['sessoes', 'visitas', 'lojas'] },
-  { id: 'g-irmaos', icone: '👥', titulo: 'Irmãos',              itens: ['visualizar', 'quadro', 'aniversariantes', 'licencas-situacoes', 'comendas'] },
+  { id: 'g-pres',   icone: '🗓️', titulo: 'Presenças e Visitas', itens: ['sessoes', 'visitas', 'lojas', 'ler-qr'] },
+  { id: 'g-irmaos', icone: '👥', titulo: 'Irmãos',              itens: ['visualizar', 'quadro', 'aniversariantes', 'licencas-situacoes', 'comendas', 'altos-graus'] },
   { id: 'g-filantropia', icone: '🤝', titulo: 'Filantropia', itens: ['comodatos', 'caridade', 'eventos', 'recursos-publicos'] },
 ];
 const IDS_AGRUPADOS = new Set(GRUPOS.flatMap(g => g.itens));
@@ -247,6 +251,10 @@ export default function AppMobile({
         return <GerenciarAcessoMobile usuarios={usuarios || []} onUpdate={onUpdateUsuarios} showSuccess={showSuccess} showError={showError} />;
       case 'licencas-situacoes':
         return <LicencasSituacoes podeEditar={!!podeEditarLicencas} showSuccess={showSuccess} showError={showError} mobile />;
+      case 'altos-graus':
+        return <AltosGrausMobile showError={showError} />;
+      case 'ler-qr':
+        return <LeitorPresencaQR onVoltar={voltar} mobile />;
       case 'comendas':
         return <Comendas permissoes={{ ...permissoes, canEdit: !!podeEditarComendas }} userData={userData} showSuccess={showSuccess} showError={showError} mobile />;
       case 'pranchas':
