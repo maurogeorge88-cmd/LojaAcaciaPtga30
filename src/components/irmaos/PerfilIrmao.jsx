@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../supabaseClient';
+import { mascararCPF, mascararRG } from '../../utils/mascararDocumento';
 import { ESTADOS_CIVIS, rotuloEstadoCivilCompleto, uniaoEstavelPendente } from '../../utils/constants';
 import CampoUniaoEstavel from './CampoUniaoEstavel';
 import VidaMaconica from '../vida-maconica/VidaMaconica';
@@ -470,6 +471,10 @@ export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError,
     !irmao.email && 'E-mail',
   ].filter(Boolean) : [];
   const situacaoPerfil = (irmao?.situacao || 'regular');
+  // Perfil de OUTRO irmão, visto por quem não edita o cadastro de irmãos:
+  // CPF/RG mascarados, sem as abas Situações e Documentos e Vida Maçônica só leitura.
+  const podeVerTudo = !!(permissoes?.pode_editar_irmaos || (irmao?.email && userEmail === irmao.email));
+
   const COR_SIT_PERFIL = { regular: '#10b981', licenciado: '#eab308', irregular: '#f97316', suspenso: '#ef4444', excluido: '#ef4444', falecido: '#64748b', desligado: '#94a3b8', ex_oficio: '#8b5cf6' };
   const corSitPerfil = COR_SIT_PERFIL[String(situacaoPerfil).toLowerCase().replace(/[-\s]/g, '_')] || '#64748b';
   const chipPerfil = (texto, cor) => (
@@ -617,7 +622,7 @@ export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError,
         {mobile ? (() => {
           const grupos = [
             { id: 'pessoal', icone: '📋', rotulo: 'Dados Pessoais', abas: [['pessoal', '📋', 'D. Pessoal'], ['maconico', '🔨', 'D. Maçônico'], ['familiar', '👨‍👩‍👧', 'Família']] },
-            { id: 'maconico', icone: '🔨', rotulo: 'Dados Maçônicos', abas: [['vida-maconica', '🔺', 'Vida Maçônica'], ['situacoes', '🗓️', 'Situações']] },
+            { id: 'maconico', icone: '🔨', rotulo: 'Dados Maçônicos', abas: [['vida-maconica', '🔺', 'Vida Maçônica'], ...(podeVerTudo ? [['situacoes', '🗓️', 'Situações']] : [])] },
           ];
           const grupoAtivo = grupos.find(g => g.abas.some(a => a[0] === abaSelecionada)) || grupos[0];
           const estilo = (ativa, grande) => ({
@@ -650,7 +655,7 @@ export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError,
             ['vida-maconica','🔺','Vida Maçônica'],
             ['situacoes','🗓️','Situações'],
             ['documentos','📄','Documentos'],
-          ].map(([chave, icone, rotulo]) => {
+          ].filter(([chave]) => podeVerTudo || (chave !== 'situacoes' && chave !== 'documentos')).map(([chave, icone, rotulo]) => {
             const ativa = abaSelecionada === chave;
             return (
               <button key={chave} onClick={() => setAbaSelecionada(chave)}
@@ -704,7 +709,7 @@ export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError,
                       style={campoInput}
                     />
                   ) : (
-                    <p style={valorCampo}>{irmao.cpf || <span style={vazioCampo}>Não informado</span>}</p>
+                    <p style={valorCampo}>{irmao.cpf ? (podeVerTudo ? irmao.cpf : mascararCPF(irmao.cpf)) : <span style={vazioCampo}>Não informado</span>}</p>
                   )}
                 </div>
 
@@ -719,7 +724,7 @@ export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError,
                       style={campoInput}
                     />
                   ) : (
-                    <p style={valorCampo}>{irmao.rg || <span style={vazioCampo}>Não informado</span>}</p>
+                    <p style={valorCampo}>{irmao.rg ? (podeVerTudo ? irmao.rg : mascararRG(irmao.rg)) : <span style={vazioCampo}>Não informado</span>}</p>
                   )}
                 </div>
 
@@ -2120,18 +2125,19 @@ export default function PerfilIrmao({ irmaoId, onVoltar, showSuccess, showError,
           {abaSelecionada === 'vida-maconica' && (
             <VidaMaconica
               irmaoId={irmaoId}
+              somenteLeitura={!podeVerTudo}
               showSuccess={showSuccess}
               showError={showError}
             />
           )}
 
           {/* ABA: Situações (Licenças, Desligamentos, etc) */}
-          {abaSelecionada === 'situacoes' && (
+          {abaSelecionada === 'situacoes' && podeVerTudo && (
             <GestaoSituacoes irmaId={irmaoId} />
           )}
 
           {/* ABA: Documentos */}
-          {abaSelecionada === 'documentos' && (
+          {abaSelecionada === 'documentos' && podeVerTudo && (
             <div className="space-y-6">
               <div className="flex justify-between items-center">
                 <h2 className="text-2xl font-bold" style={{color:"var(--color-text)"}}>📄 Documentos</h2>
