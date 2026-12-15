@@ -16,7 +16,7 @@ export const extrairCodigoPresenca = (texto) => {
   return /^[0-9a-f]{32}$/i.test(t) ? t : null;
 };
 
-export default function LeitorPresencaQR({ onVoltar }) {
+export default function LeitorPresencaQR({ onVoltar, mobile = false }) {
   const video = useRef(null);
   const canvas = useRef(null);
   const stream = useRef(null);
@@ -88,8 +88,12 @@ export default function LeitorPresencaQR({ onVoltar }) {
     lendo.current = true; registrar(cod);
   };
 
-  const cartao = { background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderTop: '3px solid #d4a017', borderRadius: 14, padding: '1.1rem', maxWidth: 520, margin: '0 auto', color: 'var(--color-text)' };
-  const btn = (cor) => ({ padding: '0.8rem 1.1rem', borderRadius: 10, border: 'none', background: cor, color: '#fff', fontWeight: 800, fontSize: '1rem', cursor: 'pointer' });
+  // No celular: cores do app (dourado) e botões grandes
+  const OURO = mobile ? '#c9a84c' : '#d4a017';
+  const cartao = { background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderTop: `3px solid ${OURO}`, borderRadius: 14, padding: '1.1rem', maxWidth: 520, margin: '0 auto', color: 'var(--color-text)' };
+  const btn = (cor) => (mobile
+    ? { width: '100%', height: 50, borderRadius: 12, border: 'none', background: OURO, color: '#1e293b', fontWeight: 800, fontSize: 17, cursor: 'pointer' }
+    : { padding: '0.8rem 1.1rem', borderRadius: 10, border: 'none', background: cor, color: '#fff', fontWeight: 800, fontSize: '1rem', cursor: 'pointer' });
 
   if (fase === 'pronto') return (
     <div style={{ ...cartao, textAlign: 'center' }}>
@@ -126,7 +130,7 @@ export default function LeitorPresencaQR({ onVoltar }) {
       <p style={{ margin: '0 0 0.8rem', fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>Aponte a câmera para o QR Code da sessão, no tablet da recepção.</p>
       <div style={{ position: 'relative', background: '#000', borderRadius: 12, overflow: 'hidden', aspectRatio: '1 / 1' }}>
         <video ref={video} muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-        <div style={{ position: 'absolute', inset: '14%', border: '3px solid rgba(212,160,23,0.9)', borderRadius: 16, pointerEvents: 'none' }} />
+        <div style={{ position: 'absolute', inset: '14%', border: `3px solid ${mobile ? OURO : 'rgba(212,160,23,0.9)'}`, borderRadius: 16, pointerEvents: 'none' }} />
         {fase === 'registrando' && <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.65)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800 }}>Registrando…</div>}
       </div>
       <canvas ref={canvas} style={{ display: 'none' }} />
@@ -135,8 +139,8 @@ export default function LeitorPresencaQR({ onVoltar }) {
         <summary style={{ cursor: 'pointer', fontSize: '0.88rem', color: 'var(--color-text-muted)' }}>Não consegue usar a câmera? Cole o link</summary>
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
           <input value={manual} onChange={e => setManual(e.target.value)} placeholder="Link do QR de presença"
-            style={{ flex: 1, minWidth: 0, padding: '0.7rem', borderRadius: 10, border: '1px solid var(--color-border)', background: 'var(--color-surface-2)', color: 'var(--color-text)' }} />
-          <button type="button" onClick={usarManual} style={btn('var(--color-accent)')}>Enviar</button>
+            style={{ flex: 1, minWidth: 0, padding: '0.7rem', fontSize: 16, borderRadius: 10, border: '1px solid var(--color-border)', background: 'var(--color-surface-2)', color: 'var(--color-text)' }} />
+          <button type="button" onClick={usarManual} style={{ ...btn('var(--color-accent)'), ...(mobile ? { width: 'auto', padding: '0 1.1rem', flexShrink: 0 } : {}) }}>Enviar</button>
         </div>
       </details>
     </div>
