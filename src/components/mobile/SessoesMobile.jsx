@@ -274,19 +274,20 @@ export default function SessoesMobile() {
         </div>
       )}
 
-      {/* Números do ano numa fileira só (desliza para o lado) */}
-      <div style={{ display: 'flex', gap: '0.4rem', overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none', margin: '0 -0.1rem 0.7rem', paddingBottom: 2 }}>
+      {/* Números do ano: 4 quadros, 2 por linha, sem passar da tela */}
+      <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.4rem', marginBottom: '0.7rem' }}>
         {[
-          [resumo.total, 'sessões', 'var(--color-text)'],
-          [resumo.pct == null ? '—' : `${resumo.pct}%`, 'presença', '#10b981'],
-          [resumo.media ?? '—', 'média', OURO],
-          [resumo.pendentes, 'sem lista', resumo.pendentes ? '#f59e0b' : 'var(--color-text)'],
-          [autoridades, 'autoridades', OURO],
-          [visitantesTot, 'visitas rec.', '#14b8a6'],
-          [visitas.length, 'visitas feitas', '#ec4899'],
-        ].map(([v, r, c]) => (
-          <div key={r} style={{ flex: '0 0 auto', background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 999, padding: '0.4rem 0.8rem', fontSize: 13, fontWeight: 600, color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
-            <b style={{ color: c, fontSize: 14 }}>{v}</b> {r}
+          [resumo.total, 'Total de Sessões', '📝', '#3b82f6'],
+          [resumo.pct == null ? '—' : `${resumo.pct}%`, '% de Presença', '✅', '#10b981'],
+          [visitas.length, 'Visitas Feitas', '🧳', '#ec4899'],
+          [visitantesTot, 'Total de Visitas', '👥', OURO],
+        ].map(([v, r, ic, c]) => (
+          <div key={r} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderTop: `3px solid ${c}`, borderRadius: 12, padding: '7px 9px', display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            <div style={{ width: 30, height: 30, flexShrink: 0, borderRadius: 9, background: `${c}22`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15 }}>{ic}</div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.1, color: 'var(--color-text)' }}>{v}</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r}</div>
+            </div>
           </div>
         ))}
       </div>
