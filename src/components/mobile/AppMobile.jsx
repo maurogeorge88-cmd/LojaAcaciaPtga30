@@ -19,6 +19,7 @@ import VisualizarIrmaos from '../irmaos/VisualizarIrmaos';
 import Projetos from '../projetos/Projetos';
 import Comissoes from '../comissoes/Comissoes';
 import SessoesMobile from './SessoesMobile';
+import LeitorPresencaQR from '../LeitorPresencaQR';
 import ComodatosMobile from './ComodatosMobile';
 import VisitasOutrasLojasMobile from './VisitasOutrasLojasMobile';
 import Comunicados from '../Comunicados';
@@ -82,6 +83,7 @@ const TELAS = [
   { id: 'editais',       icone: '📢', titulo: 'Editais' },
   { id: 'licencas-situacoes', icone: '🗓️', titulo: 'Licenças e Situações' },
   { id: 'comendas',      icone: '🎖️', titulo: 'Comendas' },
+  { id: 'ler-qr',        icone: '📷', titulo: 'Ler QR de presença' },
   { id: 'sessoes',       icone: '📝', titulo: 'Sessões e presença' },
   { id: 'visitas',       icone: '🧳', titulo: 'Visitas a outras Lojas' },
   { id: 'comodatos',     icone: '♿', titulo: 'Comodatos' },
@@ -97,7 +99,7 @@ const TELAS = [
 const GRUPOS = [
   { id: 'g-irmao',  icone: '🙋', titulo: 'Dados do Irmão',      itens: ['meu-cadastro', 'meus-dados', 'minhas-financas', 'minhas-presencas'] },
   { id: 'g-loja',   icone: '🏦', titulo: 'Dados da Loja',       itens: ['financas-loja', 'eventos-comemorativos', 'projetos', 'balaustres', 'pranchas', 'editais', 'comissoes', 'creditos-debitos'] },
-  { id: 'g-pres',   icone: '🗓️', titulo: 'Presenças e Visitas', itens: ['sessoes', 'visitas', 'lojas'] },
+  { id: 'g-pres',   icone: '🗓️', titulo: 'Presenças e Visitas', itens: ['sessoes', 'visitas', 'lojas', 'ler-qr'] },
   { id: 'g-irmaos', icone: '👥', titulo: 'Irmãos',              itens: ['visualizar', 'quadro', 'aniversariantes', 'licencas-situacoes', 'comendas'] },
   { id: 'g-filantropia', icone: '🤝', titulo: 'Filantropia', itens: ['comodatos', 'caridade', 'eventos', 'recursos-publicos'] },
 ];
@@ -233,6 +235,8 @@ export default function AppMobile({
         return <Projetos showSuccess={showSuccess} showError={showError} permissoes={{ ...somenteLeitura, canEdit: false }} mobile />;
       case 'comissoes':
         return <Comissoes comissoes={comissoes || []} irmaos={irmaos || []} onUpdate={onUpdateComissoes} showSuccess={showSuccess} showError={showError} permissoes={somenteLeitura} userData={userData} mobile />;
+      case 'ler-qr':
+        return <LeitorPresencaQR onVoltar={voltar} mobile />;
       case 'sessoes':
         return <SessoesMobile />;
       case 'visitas':
