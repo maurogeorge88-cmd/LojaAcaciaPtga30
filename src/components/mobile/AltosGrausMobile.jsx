@@ -97,7 +97,6 @@ export default function AltosGrausMobile({ showError = () => {} }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lista, rito, busca]);
 
-  const totalGraus = filtrados.reduce((s, d) => s + (rito ? (d.porRito[rito] || []).length : d.graus.length), 0);
   const totalRitos = rito ? 1 : new Set(filtrados.flatMap(d => Object.keys(d.porRito))).size;
 
   if (loading) return <div style={{ textAlign: 'center', padding: '3rem 1rem', color: MUT }}>Carregando...</div>;
@@ -111,9 +110,8 @@ export default function AltosGrausMobile({ showError = () => {} }) {
 
   return (
     <div style={{ padding: '0.6rem', color: TXT }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginBottom: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6, marginBottom: 8 }}>
         {numero(filtrados.length, filtrados.length === 1 ? 'irmão' : 'irmãos')}
-        {numero(totalGraus, 'graus conferidos')}
         {numero(totalRitos, totalRitos === 1 ? 'rito' : 'ritos')}
       </div>
 
