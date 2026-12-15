@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../supabaseClient';
 
 // ════════════════════════════════════════════════════════════════════════
@@ -27,6 +27,8 @@ export default function VisitaPublica({ token }) {
   const [lojaTxt, setLojaTxt] = useState('');
   const [oriente, setOriente] = useState('');
   const [irmaosLoja, setIrmaosLoja] = useState([]);
+  const [confirmados, setConfirmados] = useState([]);   // irmãos desta Loja que já se cadastraram nesta sessão
+  const lojaAtual = useRef('');                         // evita que a resposta de uma Loja anterior sobrescreva a atual
   const [nomeSel, setNomeSel] = useState('');
   const [cim, setCim] = useState('');
   const [grau, setGrau] = useState('');
@@ -53,21 +55,43 @@ export default function VisitaPublica({ token }) {
   const lojasDaPot = temPot ? lojasTodas.filter(l => l.potencia === potSel) : lojasTodas;
 
   const escolherPot = (p) => {
-    setPotSel(p); setLojaSel(''); setLojaTxt(''); setOriente(''); setNomeSel(''); setNome(''); setIrmaosLoja([]); setGrau(''); setCim(''); setEditando(false);
+    setPotSel(p); setLojaSel(''); setLojaTxt(''); setOriente(''); setNomeSel(''); setNome(''); setIrmaosLoja([]); setConfirmados([]); setGrau(''); setCim(''); setEditando(false);
   };
   const escolherLoja = async (id) => {
-    setLojaSel(id); setNomeSel(''); setNome(''); setIrmaosLoja([]); setGrau(''); setCim(''); setEditando(false);
+    setLojaSel(id); setNomeSel(''); setNome(''); setIrmaosLoja([]); setConfirmados([]); setGrau(''); setCim(''); setEditando(false);
+    lojaAtual.current = id;
     const l = lojasTodas.find(x => String(x.id) === String(id));
     if (l) setOriente(l.oriente || '');
     if (id && id !== OUTRA) {
-      // lista já sem os irmãos que foram cadastrados nesta sessão (função nova); se não existir, usa a de sempre
-      let { data, error } = await supabase.rpc('visita_publica_irmaos_disp', { p_token: token, p_loja_id: String(id) });
-      if (error) ({ data } = await supabase.rpc('visita_publica_irmaos', { p_token: token, p_loja_id: String(id) }));
-      setIrmaosLoja(Array.isArray(data) ? data : []);
+      // _disp = lista já sem os irmãos cadastrados nesta sessão (pendentes); a completa traz todos da Loja.
+      // "Já Confirmado" = está na completa e não está na _disp. Se a _disp não existir, mostra a completa como antes.
+      const p = { p_token: token, p_loja_id: String(id) };
+      const [rDisp, rTodos] = await Promise.all([
+        supabase.rpc('visita_publica_irmaos_disp', p),
+        supabase.rpc('visita_publica_irmaos', p),
+      ]);
+      if (lojaAtual.current !== id) return;
+      const disp = !rDisp.error && Array.isArray(rDisp.data) ? rDisp.data : null;
+      const todos = !rTodos.error && Array.isArray(rTodos.data) ? rTodos.data : null;
+      const porNome = (a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
+      if (disp) {
+        const pend = new Set(disp.map(x => norm(x.nome)));
+        const vistos = new Set();
+        const conf = (todos || []).filter(x => {
+          const k = norm(x.nome);
+          if (!k || pend.has(k) || vistos.has(k)) return false;
+          vistos.add(k); return true;
+        });
+        setIrmaosLoja(disp);
+        setConfirmados(conf.sort(porNome));
+      } else {
+        setIrmaosLoja(todos || []);
+        setConfirmados([]);
+      }
     }
   };
   // com a Loja escolhida e lista disponível, o nome vem da lista (ou "Meu nome não está na lista")
-  const usaLista = lojaSel && lojaSel !== OUTRA && irmaosLoja.length > 0;
+  const usaLista = lojaSel && lojaSel !== OUTRA && (irmaosLoja.length > 0 || confirmados.length > 0);
   const digitando = !usaLista || nomeSel === NOVO_NOME;
   const resumo = usaLista && !!nomeSel && nomeSel !== NOVO_NOME && !editando && !!cim && !!grau;
   const NIVEL = { Aprendiz: 1, Companheiro: 2, Mestre: 3 };
@@ -105,7 +129,7 @@ export default function VisitaPublica({ token }) {
     setEstado('enviado');
   };
 
-  const novoCadastro = () => { setCim(''); setGrau(''); setNome(''); setNomeSel(''); setIrmaosLoja([]); setPotSel(''); setLojaSel(''); setLojaTxt(''); setOriente(''); setErro(''); setEstado('form'); };
+  const novoCadastro = () => { setCim(''); setGrau(''); setNome(''); setNomeSel(''); setIrmaosLoja([]); setConfirmados([]); setPotSel(''); setLojaSel(''); setLojaTxt(''); setOriente(''); setErro(''); setEstado('form'); };
 
   const moldura = (children) => (
     <div style={{ minHeight: '100vh', background: C.fundo, color: C.texto, display: 'flex', justifyContent: 'center', padding: '0.7rem 0.8rem', fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif' }}>
@@ -182,6 +206,10 @@ export default function VisitaPublica({ token }) {
           <option value="">Escolha o seu nome…</option>
           {irmaosLoja.map(i => <option key={i.nome} value={i.nome}>{i.nome}</option>)}
           <option value={NOVO_NOME}>Meu nome não está na lista</option>
+          {confirmados.length > 0 && (<>
+            <option disabled value="__sep_confirmado__">──────── Já Confirmado ────────</option>
+            {confirmados.map(i => <option key={'ok:' + i.nome} value={'__ok__' + i.nome} disabled>✓ {i.nome}</option>)}
+          </>)}
         </select>
       )}
       {usaLista && nomeSel && nomeSel !== NOVO_NOME && editando && (
