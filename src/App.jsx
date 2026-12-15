@@ -2659,6 +2659,7 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
           irmaoId={irmaoIdPerfilCompleto}
           userData={userData}
           irmaoLogadoId={irmaoLogadoId}
+          podeVerDocumentos={!!permissoes?.pode_editar_irmaos}
           onClose={() => {
             setModalPerfilCompletoAberto(false);
             setIrmaoIdPerfilCompleto(null);
