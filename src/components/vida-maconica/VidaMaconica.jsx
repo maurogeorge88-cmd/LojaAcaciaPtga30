@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../supabaseClient';
 
-export default function VidaMaconica({ irmaoId, showSuccess, showError }) {
+export default function VidaMaconica({ irmaoId, showSuccess, showError, somenteLeitura = false }) {
   const [grausDisponiveis, setGrausDisponiveis] = useState([]);
   const [grausConquistados, setGrausConquistados] = useState([]);
   const [filtroRito, setFiltroRito] = useState('');
@@ -178,7 +178,7 @@ export default function VidaMaconica({ irmaoId, showSuccess, showError }) {
           <h3 className="text-2xl font-bold" style={{color:"var(--color-text)"}}>🔺 Vida Maçônica</h3>
           <p className="mt-1" style={{color:"var(--color-text-muted)"}}>Graus filosóficos conquistados</p>
         </div>
-        <button
+        {!somenteLeitura && <button
           type="button"
           onClick={() => {
             if (mostrarFormulario) {
@@ -189,11 +189,11 @@ export default function VidaMaconica({ irmaoId, showSuccess, showError }) {
           className={`px-4 py-2 ${modoEdicao ? 'bg-primary-600 hover:bg-primary-600' : 'bg-primary-600 hover:bg-primary-600'} text-white rounded-lg transition-colors`}
         >
           {mostrarFormulario ? '✖️ Cancelar' : '➕ Adicionar Grau'}
-        </button>
+        </button>}
       </div>
 
       {/* Formulário */}
-      {mostrarFormulario && (
+      {mostrarFormulario && !somenteLeitura && (
         <div className="p-6 rounded-lg border-l-4" style={{background:"var(--color-surface)",borderLeftColor:modoEdicao?"#f59e0b":"var(--color-accent)",border:"1px solid var(--color-border)"}}>
           <h4 className="text-lg font-bold mb-4" style={{color:"var(--color-text)"}}>
             {modoEdicao ? '✏️ Editar Grau' : '➕ Adicionar Novo Grau'}
@@ -370,7 +370,7 @@ export default function VidaMaconica({ irmaoId, showSuccess, showError }) {
                     </div>
 
                     {/* Ações */}
-                    <div style={{display:"flex",gap:"0.5rem",justifyContent:"center",padding:"0 1rem 1rem"}}>
+                    {!somenteLeitura && <div style={{display:"flex",gap:"0.5rem",justifyContent:"center",padding:"0 1rem 1rem"}}>
                       <button type="button" onClick={() => editarGrau(conquista)} title="Editar grau"
                         style={{padding:"0.3rem 0.8rem",background:"rgba(245,158,11,0.15)",color:"#f59e0b",border:"1px solid rgba(245,158,11,0.3)",borderRadius:"var(--radius-md)",fontSize:"0.8rem",fontWeight:600,cursor:"pointer"}}>
                         ✏️ Editar
@@ -379,7 +379,7 @@ export default function VidaMaconica({ irmaoId, showSuccess, showError }) {
                         style={{padding:"0.3rem 0.8rem",background:"rgba(239,68,68,0.15)",color:"#ef4444",border:"1px solid rgba(239,68,68,0.3)",borderRadius:"var(--radius-md)",fontSize:"0.8rem",fontWeight:600,cursor:"pointer"}}>
                         🗑️ Remover
                       </button>
-                    </div>
+                    </div>}
                   </div>
                 ))}
               </div>
