@@ -25,6 +25,7 @@ import Comunicados from '../Comunicados';
 import LicencasSituacoes from '../irmaos/LicencasSituacoes';
 import Comendas from '../irmaos/Comendas';
 import AltosGrausMobile from './AltosGrausMobile';
+import SobreMobile from './SobreMobile';
 import LeitorPresencaQR from '../LeitorPresencaQR';
 import Pranchas from '../pranchas/Pranchas';
 import Editais from '../editais/Editais';
@@ -95,6 +96,7 @@ const TELAS = [
   { id: 'comunicados',   icone: '📣', titulo: 'Comunicados' },
   { id: 'administracao', icone: '👔', titulo: 'Administração' },
   { id: 'gerenciar-acesso', icone: '🔐', titulo: 'Gerenciar Acesso' },
+  { id: 'sobre',         icone: 'ℹ️', titulo: 'Sobre' },
 ];
 
 // Grupos do menu inicial: botão que abre outros botões. Telas fora de grupo ficam soltas na tela inicial.
@@ -267,6 +269,8 @@ export default function AppMobile({
         return <Eventos userPermissions={eventosPermissoes} userData={userData} mobile />;
       case 'recursos-publicos':
         return <RecursosPublicos podeEditar={false} showSuccess={showSuccess} showError={showError} mobile />;
+      case 'sobre':
+        return <SobreMobile />;
       case 'painel':
         return painelNode;
       default:
