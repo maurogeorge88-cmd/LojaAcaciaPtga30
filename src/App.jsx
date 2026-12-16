@@ -48,7 +48,7 @@ import MinhasFinancas from './components/MinhasFinancas';
 import ArcoRealApp from './components/arcoreal/ArcoRealApp';
 import EntePublicoApp from './components/entepublico/EntePublicoApp';
 import EscolhaArea from './components/arcoreal/EscolhaArea';
-import { recadoArcoReal } from './utils/avisosArcoReal';
+import { recadoArcoReal, appInstalado } from './utils/avisosArcoReal';
 import Caridade from './components/caridade/Caridade';
 import Eventos from './components/filantropia/Eventos';
 import Sobre from './components/Sobre';
@@ -152,6 +152,8 @@ function App() {
   // (null = ainda não escolheu; 'loja' ou 'arco_real' depois de escolher)
   // Aviso (push) do Arco Real abre com ?area=arco_real: já entra direto no Arco Real.
   const [areaEscolhida, setAreaEscolhida] = useState(() => {
+    // Ícone "Arco Real" instalado na tela de início: sempre entra no Arco Real
+    if (appInstalado() === 'arcoreal') return 'arco_real';
     try { return new URLSearchParams(window.location.search).get('area') === 'arco_real' ? 'arco_real' : null; } catch (e) { return null; }
   });
   // iPhone às vezes abre o app sem a URL do aviso: o recado do service worker diz que era do Arco Real
@@ -1228,7 +1230,7 @@ function App() {
     setPermissoes(null);
     setCurrentPage('dashboard');
     setPortalAtivo('irmaos'); // Resetar para portal irmãos
-    setAreaEscolhida(null); // Resetar escolha Loja/Arco Real pro próximo login
+    setAreaEscolhida(appInstalado() === 'arcoreal' ? 'arco_real' : null); // Resetar escolha Loja/Arco Real pro próximo login (no ícone Arco Real, continua no Arco Real)
     setPerfilCarregado(false); // Reexibe a tela de carregamento no próximo login
     telasJaAcessadasRef.current.clear(); // Próximo login registra tudo de novo
   };
