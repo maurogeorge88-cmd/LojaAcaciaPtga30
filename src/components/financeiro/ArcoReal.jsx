@@ -62,7 +62,7 @@ const buscarPaginado = async (montarQuery) => {
   return todos;
 };
 
-export default function ArcoReal({ isOpen, onClose, showSuccess, showError, modoPagina = false, somenteLeitura = false }) {
+export default function ArcoReal({ isOpen, onClose, showSuccess, showError, modoPagina = false, somenteLeitura = false, mobile = false }) {
   const agora = new Date();
   const [lancs, setLancs]       = useState([]);
   const [loading, setLoading]   = useState(false);
@@ -101,6 +101,11 @@ export default function ArcoReal({ isOpen, onClose, showSuccess, showError, modo
   const [creditosAbatimento, setCreditosAbatimento] = useState([]);
   const [seletorMembroAbatimentoAberto, setSeletorMembroAbatimentoAberto] = useState(false);
   const [quitacaoForm, setQuitacaoForm] = useState({ data_pagamento: hojeISO(), tipo_pagamento: 'pix' });
+  // Celular (mesmo jeito do Finanças da Loja no celular): abas, valores ocultos até tocar no 👁
+  const [abaM, setAbaM] = useState('geral');
+  const [verValoresM, setVerValoresM] = useState(false);
+  const [filtroLancM, setFiltroLancM] = useState('todos');
+  const [membroAbertoM, setMembroAbertoM] = useState(null);
   const [salvandoQuitacao, setSalvandoQuitacao] = useState(false);
   const [form, setForm]                     = useState({
     tipo: 'receita', descricao: '', valor: '',
@@ -937,6 +942,147 @@ export default function ArcoReal({ isOpen, onClose, showSuccess, showError, modo
   const cardStyle = modoPagina
     ? { background:'transparent' }
     : { background:'var(--color-surface)',border:'1px solid var(--color-border)',borderRadius:'var(--radius-xl)',width:'100%',maxWidth:'1200px',maxHeight:'92vh',overflow:'hidden',display:'flex',flexDirection:'column',boxShadow:'0 24px 64px rgba(0,0,0,0.4)' };
+
+
+  // ── Celular: só consulta (lançar, quitar e relatórios ficam na versão completa) ──
+  if (modoPagina && mobile) {
+    const TXT = 'var(--color-text)', MUT = 'var(--color-text-muted)', BRD = 'var(--color-border)', BRD2 = 'var(--color-border-light)', ACC = 'var(--color-accent)';
+    const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+    const v = (n) => (verValoresM ? fmtR(n) : 'R$ ••••••');
+    const mudarMes = (d) => setFiltros(f => {
+      if (!f.mes) return { ...f, ano: f.ano + d };
+      let m = f.mes + d, a = f.ano;
+      if (m < 1) { m = 12; a -= 1; } if (m > 12) { m = 1; a += 1; }
+      return { ...f, mes: m, ano: a };
+    });
+    const rotuloPeriodo = filtros.mes ? `${MESES[filtros.mes - 1]} / ${filtros.ano}` : `Ano de ${filtros.ano}`;
+    const cardM = (titulo, valor, cor, sub) => (
+      <div style={{ background: 'var(--color-surface)', border: `1px solid ${BRD}`, borderRadius: 12, padding: '0.6rem 0.7rem', minWidth: 0 }}>
+        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: cor }}>{titulo}</div>
+        <div style={{ fontSize: '1.05rem', fontWeight: 800, color: cor, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{valor}</div>
+        {sub && <div style={{ fontSize: '0.66rem', color: MUT }}>{sub}</div>}
+      </div>
+    );
+    const secao = (t) => <div style={{ fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.06em', color: MUT, textTransform: 'uppercase', margin: '0.4rem 0 0' }}>{t}</div>;
+    const grade = { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 };
+    const abaBtn = (k, t) => (
+      <button key={k} type="button" onClick={() => setAbaM(k)} style={{ flex: 1, minWidth: 0, minHeight: '2.5rem', borderRadius: 10, fontWeight: 700, fontSize: '0.8rem', border: `1px solid ${abaM === k ? ACC : BRD2}`, background: abaM === k ? ACC : 'var(--color-surface)', color: abaM === k ? '#fff' : TXT }}>{t}</button>
+    );
+    const nomeDe = (l) => (l.membro_manual?.nome ? formatarNomeMembro(l.membro_manual.nome) : 'Arco Real');
+    const linhaLanc = (l) => (
+      <div key={l.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '0.55rem 0.7rem', borderBottom: `1px solid ${BRD}`, borderLeft: `3px solid ${l.tipo === 'receita' ? '#16a34a' : '#dc2626'}` }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: '0.84rem', fontWeight: 700, color: TXT, overflowWrap: 'anywhere' }}>{l.descricao}</div>
+          <div style={{ fontSize: '0.7rem', color: MUT }}>{fmtD(l.data_pagamento || l.data_vencimento)} · {nomeDe(l)}{subcategoria(l) ? ` · ${subcategoria(l)}` : ''}</div>
+        </div>
+        <div style={{ textAlign: 'right', flexShrink: 0 }}>
+          <div style={{ fontSize: '0.85rem', fontWeight: 800, color: l.tipo === 'receita' ? '#16a34a' : '#dc2626' }}>{v(l.valor)}</div>
+          <div style={{ fontSize: '0.64rem', fontWeight: 700, color: l.status === 'pago' ? '#16a34a' : '#d97706' }}>{l.status === 'pago' ? '✓ Pago' : '⏳ Pendente'}</div>
+        </div>
+      </div>
+    );
+    // Membros: movimento de cada companheiro no período
+    const porMembro = {};
+    lancs.filter(l => l.origem_membro_id && l.tipo_pagamento !== 'compensacao').forEach(l => {
+      const k = l.origem_membro_id;
+      if (!porMembro[k]) porMembro[k] = { id: k, nome: l.membro_manual?.nome || '—', pago: 0, pend: 0, itens: [] };
+      if (l.tipo === 'receita' && l.status === 'pago') porMembro[k].pago += Number(l.valor || 0);
+      if (l.status === 'pendente') porMembro[k].pend += Number(l.valor || 0);
+      porMembro[k].itens.push(l);
+    });
+    const listaMembros = Object.values(porMembro).sort((a, b) => b.pend - a.pend || a.nome.localeCompare(b.nome));
+    const lancsM = lancs.filter(l => filtroLancM === 'todos' ? true : filtroLancM === 'pendente' ? l.status === 'pendente' : l.tipo === filtroLancM);
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '0.75rem 0.6rem 1.2rem' }}>
+        <div style={{ display: 'flex', gap: 6 }}>
+          {abaBtn('geral', '📊 Geral')}{abaBtn('membros', '👥 Membros')}{abaBtn('lancamentos', '📋 Lançam.')}
+        </div>
+        <div style={{ display: 'flex', gap: 6 }}>
+          {[[true, 'Mês'], [false, 'Ano todo']].map(([porMes, t]) => {
+            const on = porMes ? !!filtros.mes : !filtros.mes;
+            return <button key={t} type="button" onClick={() => setFiltros(f => ({ ...f, mes: porMes ? (f.mes || agora.getMonth() + 1) : 0 }))} style={{ flex: 1, minHeight: '2.3rem', borderRadius: 10, fontWeight: 700, fontSize: '0.8rem', border: `1px solid ${on ? ACC : BRD2}`, background: on ? ACC : 'transparent', color: on ? '#fff' : TXT }}>{t}</button>;
+          })}
+          <button type="button" onClick={() => setVerValoresM(x => !x)} aria-label={verValoresM ? 'Ocultar valores' : 'Mostrar valores'} style={{ width: '2.9rem', minHeight: '2.3rem', borderRadius: 10, border: `1px solid ${BRD2}`, background: 'var(--color-surface)', fontSize: '1rem' }}>{verValoresM ? '🙈' : '👁️'}</button>
+        </div>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <button type="button" onClick={() => mudarMes(-1)} style={{ width: '2.6rem', height: '2.6rem', borderRadius: 10, border: `1px solid ${BRD2}`, background: 'var(--color-surface)', color: TXT, fontSize: '1.1rem' }}>‹</button>
+          <div style={{ flex: 1, textAlign: 'center', fontWeight: 800, color: TXT, background: 'var(--color-surface)', border: `1px solid ${BRD}`, borderRadius: 10, padding: '0.55rem 0' }}>{rotuloPeriodo}</div>
+          <button type="button" onClick={() => mudarMes(1)} style={{ width: '2.6rem', height: '2.6rem', borderRadius: 10, border: `1px solid ${BRD2}`, background: 'var(--color-surface)', color: TXT, fontSize: '1.1rem' }}>›</button>
+        </div>
+        {loading && <p style={{ textAlign: 'center', color: MUT, padding: '1rem' }}>Carregando...</p>}
+
+        {!loading && abaM === 'geral' && (<>
+          {secao('Período')}
+          <div style={grade}>
+            {cardM('📈 Receitas pagas', v(totRec), '#16a34a', `${recPagas.length} lançamento(s)`)}
+            {cardM('📉 Despesas', v(totDesp), '#dc2626', `${despesas.length} lançamento(s)`)}
+            {cardM('📊 Saldo do período', v(saldo), saldo >= 0 ? '#3b82f6' : '#dc2626', 'Receitas − despesas')}
+            {cardM('💰 Saldo anterior', v(totaisGerais.saldoAnterior), '#8b5cf6', 'Antes do período')}
+          </div>
+          {secao('Saldo atual')}
+          <div style={{ background: 'var(--color-surface)', border: `1px solid ${BRD}`, borderRadius: 12, padding: '0.7rem 0.8rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#3b82f6' }}>💎 Valor atual</span>
+            <span style={{ fontSize: '1.1rem', fontWeight: 800, color: totaisGerais.saldoGeral >= 0 ? '#3b82f6' : '#dc2626' }}>{v(totaisGerais.saldoGeral)}</span>
+          </div>
+          {secao('Pendências (geral)')}
+          <div style={grade}>
+            {cardM('⏳ A receber', v(totaisGerais.pendReceitaGeral), '#f59e0b', 'Pendentes')}
+            {cardM('⏰ A pagar', v(totaisGerais.pendDespesaGeral), TXT, 'Pendentes')}
+          </div>
+          {secao('Tronco do Arco Real')}
+          <div style={{ background: 'var(--color-surface)', border: `1px solid ${BRD}`, borderRadius: 12, padding: '0.7rem 0.8rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.8rem', fontWeight: 700, color: TXT }}>💰 Saldo acumulado</span>
+              <span style={{ fontSize: '1.05rem', fontWeight: 800, color: TXT }}>{v(troncoArcoReal.total)}</span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8, paddingTop: 8, borderTop: `1px solid ${BRD}` }}>
+              <div><div style={{ fontSize: '0.7rem', color: MUT }}>🏦 Banco</div><div style={{ fontWeight: 800, color: '#3b82f6' }}>{v(troncoArcoReal.banco)}</div></div>
+              <div><div style={{ fontSize: '0.7rem', color: MUT }}>💵 Espécie</div><div style={{ fontWeight: 800, color: '#16a34a' }}>{v(troncoArcoReal.especie)}</div></div>
+            </div>
+          </div>
+        </>)}
+
+        {!loading && abaM === 'membros' && (<>
+          <div style={{ fontSize: '0.75rem', color: MUT }}>{listaMembros.length} companheiro(s) com lançamento em {rotuloPeriodo.toLowerCase()}</div>
+          {listaMembros.map(m => {
+            const aberto = membroAbertoM === m.id;
+            return (
+              <div key={m.id} style={{ background: 'var(--color-surface)', border: `1px solid ${m.pend > 0 ? 'rgba(245,158,11,0.5)' : BRD}`, borderRadius: 12, overflow: 'hidden' }}>
+                <button type="button" onClick={() => setMembroAbertoM(aberto ? null : m.id)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '0.65rem 0.8rem', background: 'transparent', border: 'none', color: TXT, textAlign: 'left' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.88rem', overflowWrap: 'anywhere' }}>{formatarNomeMembro(m.nome)}</div>
+                    <div style={{ fontSize: '0.7rem', color: MUT }}>{m.itens.length} lançamento(s)</div>
+                  </div>
+                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                    <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#16a34a' }}>{v(m.pago)}</div>
+                    {m.pend > 0 && <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#f59e0b' }}>⏳ {v(m.pend)}</div>}
+                  </div>
+                  <span style={{ color: MUT, fontSize: '0.8rem' }}>{aberto ? '▴' : '▾'}</span>
+                </button>
+                {aberto && <div style={{ borderTop: `1px solid ${BRD}` }}>{m.itens.map(linhaLanc)}</div>}
+              </div>
+            );
+          })}
+          {listaMembros.length === 0 && <div style={{ padding: '1.5rem', textAlign: 'center', color: MUT }}>Nenhum lançamento de companheiro no período.</div>}
+        </>)}
+
+        {!loading && abaM === 'lancamentos' && (<>
+          <div style={{ display: 'flex', gap: 6, overflowX: 'auto' }}>
+            {[['todos', 'Todos'], ['receita', 'Receitas'], ['despesa', 'Despesas'], ['pendente', 'Pendentes']].map(([k, t]) => (
+              <button key={k} type="button" onClick={() => setFiltroLancM(k)} style={{ border: `1px solid ${filtroLancM === k ? ACC : BRD2}`, background: filtroLancM === k ? ACC : 'transparent', color: filtroLancM === k ? '#fff' : TXT, borderRadius: 999, padding: '0.4rem 0.8rem', fontSize: '0.78rem', fontWeight: 600, whiteSpace: 'nowrap' }}>{t}</button>
+            ))}
+          </div>
+          <div style={{ fontSize: '0.75rem', color: MUT }}>{lancsM.length} lançamento(s)</div>
+          <div style={{ background: 'var(--color-surface)', border: `1px solid ${BRD}`, borderRadius: 12, overflow: 'hidden' }}>
+            {lancsM.map(linhaLanc)}
+            {lancsM.length === 0 && <div style={{ padding: '1.5rem', textAlign: 'center', color: MUT }}>Nenhum lançamento.</div>}
+          </div>
+        </>)}
+
+        <p style={{ textAlign: 'center', color: MUT, fontSize: '0.75rem', margin: '0.3rem 0 0' }}>Para lançar, quitar ou gerar relatórios, use a versão completa (PC).</p>
+      </div>
+    );
+  }
 
   return (
     <div style={wrapperStyle}>
