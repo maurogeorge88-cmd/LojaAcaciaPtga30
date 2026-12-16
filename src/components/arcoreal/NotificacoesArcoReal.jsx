@@ -3,6 +3,7 @@
 // (administracao/NotificacoesAvisos.jsx). Tabelas: arco_real_notificacoes_config e
 // arco_real_notificacoes_log (ver arco_real_notificacoes.sql). Aparelhos: push_resumo (o mesmo da Loja).
 // Acesso: só Administrador e 1º Principal (regra em utils/avisosArcoReal.js e no SQL).
+// Envio na hora (aba "Enviar agora" e botão em cada aviso): Edge Function enviar-avisos-arcoreal.
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { supabase } from '../../supabaseClient';
 import { CARGOS_ARCO_REAL } from '../../utils/cargosArcoReal';
@@ -16,6 +17,9 @@ const nomeCurto = (n) => { const p = String(n || '').trim().split(/\s+/); return
 const fmt = (d) => (d ? new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Cuiaba', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 const tabelaAusente = (e) => /does not exist|schema cache|42P01|PGRST205/i.test(`${e?.code || ''} ${e?.message || ''}`);
 const alt = (lista, v) => (lista.includes(v) ? lista.filter((x) => x !== v) : [...lista, v]);
+const FUNCAO_ENVIO = 'enviar-avisos-arcoreal';
+const TELAS_ABRIR = [['ar-dashboard', 'Dashboard'], ['ar-cronograma', 'Cronograma'], ['ar-sessoes', 'Sessões'], ['ar-licencas', 'Licenças e Situações'], ['ar-inadimplentes', 'Inadimplentes']];
+const funcaoAusente = (e) => /not found|404|Failed to send|FunctionsFetchError|FunctionsHttpError/i.test(`${e?.name || ''} ${e?.message || ''} ${e?.context?.status || ''}`);
 const ehElegivel = (m) => m && m.ativo !== false && !m.homenagem && ['regular', 'licenciado'].includes(String(m.situacao || '').toLowerCase());
 
 export default function NotificacoesArcoReal({ showSuccess = () => {}, showError = () => {} }) {
@@ -33,6 +37,11 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
   const [edit, setEdit] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const [soSemAparelho, setSoSemAparelho] = useState(false);
+  // Envio na hora
+  const avulsoVazio = { titulo: '', mensagem: '', origem: 'todos', baseTipo: '', sel: [], canais: ['push'], tela: 'ar-dashboard' };
+  const [avulso, setAvulso] = useState(avulsoVazio);
+  const [enviando, setEnviando] = useState(null); // tipo do aviso sendo disparado, ou 'avulso'
+  const [buscaAv, setBuscaAv] = useState('');
   const [estreito, setEstreito] = useState(typeof window !== 'undefined' && window.innerWidth < 768);
 
   useEffect(() => {
@@ -131,6 +140,46 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
     if (edit.opcoes_dias) campos.dias_antes = [...edit.dias_antes].sort((a, b) => b - a);
     if (await gravar(edit.tipo, campos)) { showSuccess('Destinatários salvos'); setEdit(null); }
   }
+  // ── Envio na hora ──
+  async function chamarEnvio(corpo) {
+    const { data, error } = await supabase.functions.invoke(FUNCAO_ENVIO, { body: corpo });
+    if (error) {
+      showError(funcaoAusente(error)
+        ? 'A função de envio do Arco Real (enviar-avisos-arcoreal) ainda não está publicada no Supabase.'
+        : `Não foi possível enviar: ${error.message || error}`);
+      return null;
+    }
+    if (data && data.ok === false) { showError(data.erro || 'Não foi possível enviar.'); return null; }
+    return data || {};
+  }
+  const resumoEnvio = (d) => [
+    typeof d.push === 'number' ? `${d.push} celular(es)` : null,
+    typeof d.email === 'number' ? `${d.email} e-mail(s)` : null,
+  ].filter(Boolean).join(' e ');
+  async function dispararAgora(c) {
+    const pessoas = destinatarios(c);
+    if (!pessoas.length) { showError('Este aviso não tem ninguém para receber.'); return; }
+    if (!window.confirm(`Enviar agora "${c.nome}" para ${pessoas.length} pessoa(s) por ${(c.canais || []).map((k) => (k === 'push' ? 'push' : 'e-mail')).join(' e ')}?\nSe não houver nada a avisar hoje (ex.: nenhuma licença vencendo), nada é enviado.`)) return;
+    setEnviando(c.tipo);
+    const d = await chamarEnvio({ acao: 'disparar', tipo: c.tipo, manual: true });
+    setEnviando(null);
+    if (d) { showSuccess(d.nada ? `${c.nome}: nada a avisar agora.` : `${c.nome} enviado${resumoEnvio(d) ? ` (${resumoEnvio(d)})` : ''}.`); carregar(); }
+  }
+  async function enviarAvulso(pessoas) {
+    if (!avulso.titulo.trim()) { showError('Informe o título do aviso.'); return; }
+    if (!avulso.canais.length) { showError('Escolha push e/ou e-mail.'); return; }
+    if (!pessoas.length) { showError('Escolha ao menos um destinatário.'); return; }
+    if (!window.confirm(`Enviar agora "${avulso.titulo.trim()}" para ${pessoas.length} pessoa(s)?`)) return;
+    setEnviando('avulso');
+    const d = await chamarEnvio({
+      acao: 'avulso', titulo: avulso.titulo.trim(), mensagem: avulso.mensagem.trim(), canais: avulso.canais,
+      url: `/?area=arco_real&tela=${avulso.tela}`,
+      destinatarios: pessoas.map((p) => ({ membro_id: p.membro_id, nome: p.nome, email: p.email })),
+    });
+    setEnviando(null);
+    if (d) { showSuccess(`Aviso enviado${resumoEnvio(d) ? ` (${resumoEnvio(d)})` : ''}.`); setAvulso(avulsoVazio); carregar(); }
+  }
+
   const abrirEdicao = (c) => setEdit({
     tipo: c.tipo, opcoes_dias: c.opcoes_dias, permite_proprio: c.permite_proprio,
     cargos: c.cargos || [], situacoes: c.situacoes || [], incluir_ids: (c.incluir_ids || []).map(String), excluir_ids: (c.excluir_ids || []).map(String),
@@ -180,7 +229,7 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
       {cabecalho}
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.9rem' }}>
-        {[['aviso', '🔔 Por aviso'], ['pessoa', '👤 Por pessoa'], ['historico', '📜 Histórico de envios']].map(([k, t]) => (
+        {[['aviso', '🔔 Por aviso'], ['enviar', '📣 Enviar agora'], ['pessoa', '👤 Por pessoa'], ['historico', '📜 Histórico de envios']].map(([k, t]) => (
           <button key={k} type="button" onClick={() => setVisao(k)} style={chip(visao === k)}>{t}</button>
         ))}
         <button type="button" onClick={carregar} style={{ ...btn, marginLeft: 'auto' }}>↻ Atualizar</button>
@@ -230,6 +279,7 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
                   <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
                     <button type="button" style={btn} onClick={() => setAberto(aberto === c.tipo ? null : c.tipo)}>{aberto === c.tipo ? 'Ocultar quem recebe' : 'Ver quem recebe'}</button>
                     <button type="button" style={{ ...btn, borderColor: '#c9a84c', color: '#c9a84c' }} onClick={() => { setAberto(null); abrirEdicao(c); }}>✎ Escolher quem recebe</button>
+                    <button type="button" disabled={!!enviando} title="Envia este aviso agora, sem esperar o horário" style={{ ...btn, borderColor: '#16a34a', color: '#16a34a', opacity: enviando && enviando !== c.tipo ? 0.5 : 1 }} onClick={() => dispararAgora(c)}>{enviando === c.tipo ? 'Enviando…' : '▶ Enviar agora'}</button>
                   </div>
                 )}
 
@@ -300,6 +350,81 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
         </div>
       )}
 
+      {visao === 'enviar' && (() => {
+        const base = cfgs.find((c) => c.tipo === avulso.baseTipo);
+        const todos = destinatarios({ situacoes: ['regular', 'licenciado'] });
+        const candidatos = [...todos, ...destinatarios({ cargos: [CARGO_ADMIN] }).filter((a) => !todos.some((t) => t.chave === a.chave))]
+          .sort((a, b) => a.nome.localeCompare(b.nome));
+        const pessoas = avulso.origem === 'todos' ? todos
+          : avulso.origem === 'aviso' ? (base ? destinatarios(base) : [])
+          : candidatos.filter((p) => avulso.sel.includes(p.chave));
+        const comAp = pessoas.filter((p) => p.aparelhos > 0).length;
+        const comEmail = pessoas.filter((p) => p.email).length;
+        const visiveis = candidatos.filter((p) => !buscaAv || p.nome.toLowerCase().includes(buscaAv.toLowerCase()));
+        return (
+          <div style={{ display: 'grid', gridTemplateColumns: estreito ? '1fr' : '1.2fr 1fr', gap: '0.75rem', alignItems: 'start' }}>
+            <div style={card}>
+              <div style={{ fontWeight: 800, marginBottom: 8 }}>📣 Enviar um aviso agora</div>
+              <p style={lb}>Título</p>
+              <input value={avulso.titulo} maxLength={80} onChange={(e) => setAvulso({ ...avulso, titulo: e.target.value })} placeholder="Ex.: Sessão de hoje adiada para 20h30" style={{ ...campo, width: '100%', marginBottom: 10 }} />
+              <p style={lb}>Mensagem</p>
+              <textarea value={avulso.mensagem} maxLength={600} rows={4} onChange={(e) => setAvulso({ ...avulso, mensagem: e.target.value })} placeholder="Texto que aparece na notificação e no e-mail" style={{ ...campo, width: '100%', marginBottom: 10, resize: 'vertical' }} />
+              <p style={lb}>Canais</p>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                {CANAIS.map(([k, t]) => <button key={k} type="button" style={chip(avulso.canais.includes(k))} onClick={() => setAvulso({ ...avulso, canais: alt(avulso.canais, k) })}>{t}</button>)}
+              </div>
+              <p style={lb}>Ao tocar na notificação, abrir</p>
+              <select value={avulso.tela} onChange={(e) => setAvulso({ ...avulso, tela: e.target.value })} style={{ ...campo, marginBottom: 10 }}>
+                {TELAS_ABRIR.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+              </select>
+              <p style={lb}>Para quem</p>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                {[['todos', 'Todo o quadro'], ['aviso', 'Mesmos de um aviso'], ['escolher', 'Escolher pessoas']].map(([k, t]) => (
+                  <button key={k} type="button" style={chip(avulso.origem === k)} onClick={() => setAvulso({ ...avulso, origem: k })}>{t}</button>
+                ))}
+              </div>
+              {avulso.origem === 'aviso' && (
+                <select value={avulso.baseTipo} onChange={(e) => setAvulso({ ...avulso, baseTipo: e.target.value })} style={{ ...campo, marginBottom: 8 }}>
+                  <option value="">Escolha o aviso…</option>
+                  {cfgs.map((c) => <option key={c.tipo} value={c.tipo}>{c.icone} {c.nome}</option>)}
+                </select>
+              )}
+              <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', margin: '0.4rem 0 0.8rem' }}>
+                {pessoas.length} pessoa(s) · <span style={{ color: '#16a34a' }}>{comAp} com celular ativado</span> · {comEmail} com e-mail
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" disabled={!!enviando} onClick={() => enviarAvulso(pessoas)} style={{ ...btn, background: '#7c5e1e', borderColor: '#7c5e1e', color: '#fff' }}>{enviando === 'avulso' ? 'Enviando…' : '📣 Enviar agora'}</button>
+                <button type="button" onClick={() => setAvulso(avulsoVazio)} style={btn}>Limpar</button>
+              </div>
+            </div>
+            <div style={card}>
+              {avulso.origem === 'escolher' ? (<>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
+                  <input value={buscaAv} onChange={(e) => setBuscaAv(e.target.value)} placeholder="🔍 Buscar…" style={{ ...campo, flex: 1, minWidth: 140 }} />
+                  <button type="button" style={btn} onClick={() => setAvulso({ ...avulso, sel: candidatos.map((p) => p.chave) })}>Todos</button>
+                  <button type="button" style={btn} onClick={() => setAvulso({ ...avulso, sel: [] })}>Nenhum</button>
+                </div>
+                <div style={{ maxHeight: 420, overflowY: 'auto' }}>
+                  {visiveis.map((p) => (
+                    <label key={p.chave} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0.3rem 0', borderBottom: `1px solid ${BRD}`, fontSize: '0.82rem', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={avulso.sel.includes(p.chave)} onChange={() => setAvulso({ ...avulso, sel: alt(avulso.sel, p.chave) })} style={{ width: 18, height: 18 }} />
+                      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{nomeCurto(p.nome)}</span>
+                      <span style={{ flexShrink: 0, color: p.aparelhos ? '#16a34a' : p.email ? '#d97706' : '#ef4444' }}>{p.aparelhos ? `📱 ${p.aparelhos}` : p.email ? 'só e-mail' : 'sem e-mail'}</span>
+                    </label>
+                  ))}
+                </div>
+              </>) : (<>
+                <p style={lb}>Quem vai receber</p>
+                <div style={{ maxHeight: 420, overflowY: 'auto' }}>
+                  {pessoas.map((p) => linhaPessoa(p))}
+                  {!pessoas.length && <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Ninguém selecionado.</div>}
+                </div>
+              </>)}
+            </div>
+          </div>
+        );
+      })()}
+
       {visao === 'pessoa' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', color: 'var(--color-text)' }}>
@@ -323,7 +448,7 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
           {logs.length === 0 && <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', margin: 0, padding: '1rem' }}>Nenhum envio registrado ainda.</p>}
           {logs.map((x, i) => (
             <div key={x.id || i} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', padding: '0.4rem 0', borderBottom: i < logs.length - 1 ? `1px solid ${BRD}` : 'none', fontSize: '0.8rem' }}>
-              <span>{cfgs.find((c) => c.tipo === x.tipo)?.nome || x.tipo}{x.detalhe ? ` · ${x.detalhe}` : ''}</span>
+              <span>{x.tipo === 'ar_avulso' ? '📣 Aviso avulso' : (cfgs.find((c) => c.tipo === x.tipo)?.nome || x.tipo)}{x.detalhe ? ` · ${x.detalhe}` : ''}</span>
               <span style={{ color: 'var(--color-text-muted)' }}>{x.canal === 'email' ? '✉️' : '📱'} {typeof x.enviados === 'number' ? `${x.enviados} envio(s)` : ''} · {fmt(x.created_at)}</span>
             </div>
           ))}
