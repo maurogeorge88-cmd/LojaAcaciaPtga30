@@ -19,7 +19,7 @@ const tabelaAusente = (e) => /does not exist|schema cache|42P01|PGRST205/i.test(
 const alt = (lista, v) => (lista.includes(v) ? lista.filter((x) => x !== v) : [...lista, v]);
 const FUNCAO_ENVIO = 'enviar-avisos-arcoreal';
 const TELAS_ABRIR = [['ar-dashboard', 'Dashboard'], ['ar-cronograma', 'Cronograma'], ['ar-sessoes', 'Sessões'], ['ar-licencas', 'Licenças e Situações'], ['ar-inadimplentes', 'Inadimplentes']];
-const funcaoAusente = (e) => /not found|404|Failed to send|FunctionsFetchError|FunctionsHttpError/i.test(`${e?.name || ''} ${e?.message || ''} ${e?.context?.status || ''}`);
+const funcaoAusente = (e) => e?.context?.status === 404 || /FunctionsFetchError|FunctionsRelayError|Failed to send/i.test(`${e?.name || ''} ${e?.message || ''}`);
 const ehElegivel = (m) => m && m.ativo !== false && !m.homenagem && ['regular', 'licenciado'].includes(String(m.situacao || '').toLowerCase());
 
 export default function NotificacoesArcoReal({ showSuccess = () => {}, showError = () => {} }) {
@@ -57,7 +57,7 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
       supabase.from('arco_real_membros').select('id, nome, email, situacao, ativo, homenagem').order('nome'),
       supabase.from('usuarios').select('nome, email, nivel_acesso, cargo, ativo'),
       supabase.rpc('push_resumo'),
-      supabase.from('arco_real_notificacoes_log').select('*').order('created_at', { ascending: false }).limit(60),
+      supabase.from('arco_real_notificacoes_log').select('*').neq('canal', 'ref').order('created_at', { ascending: false }).limit(60),
       carregarCargosGestaoAtual(),
     ]);
     if (c.error) {
@@ -144,9 +144,11 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
   async function chamarEnvio(corpo) {
     const { data, error } = await supabase.functions.invoke(FUNCAO_ENVIO, { body: corpo });
     if (error) {
+      let msg = '';
+      try { const j = await error.context?.json?.(); msg = j?.erro || j?.error || ''; } catch (e) { /* ignora */ }
       showError(funcaoAusente(error)
         ? 'A função de envio do Arco Real (enviar-avisos-arcoreal) ainda não está publicada no Supabase.'
-        : `Não foi possível enviar: ${error.message || error}`);
+        : `Não foi possível enviar: ${msg || error.message || error}`);
       return null;
     }
     if (data && data.ok === false) { showError(data.erro || 'Não foi possível enviar.'); return null; }
