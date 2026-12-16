@@ -48,6 +48,7 @@ import MinhasFinancas from './components/MinhasFinancas';
 import ArcoRealApp from './components/arcoreal/ArcoRealApp';
 import EntePublicoApp from './components/entepublico/EntePublicoApp';
 import EscolhaArea from './components/arcoreal/EscolhaArea';
+import { recadoArcoReal } from './utils/avisosArcoReal';
 import Caridade from './components/caridade/Caridade';
 import Eventos from './components/filantropia/Eventos';
 import Sobre from './components/Sobre';
@@ -149,7 +150,14 @@ const obterDiaSemana = (data) => {
 function App() {
   // Área escolhida no login, pra quem acumula acesso à Loja e ao Arco Real
   // (null = ainda não escolheu; 'loja' ou 'arco_real' depois de escolher)
-  const [areaEscolhida, setAreaEscolhida] = useState(null);
+  // Aviso (push) do Arco Real abre com ?area=arco_real: já entra direto no Arco Real.
+  const [areaEscolhida, setAreaEscolhida] = useState(() => {
+    try { return new URLSearchParams(window.location.search).get('area') === 'arco_real' ? 'arco_real' : null; } catch (e) { return null; }
+  });
+  // iPhone às vezes abre o app sem a URL do aviso: o recado do service worker diz que era do Arco Real
+  useEffect(() => {
+    recadoArcoReal().then((t) => { if (t) setAreaEscolhida('arco_real'); });
+  }, []);
 
   // ========================================
   // CARREGAR TEMA DO SISTEMA
@@ -2670,3 +2678,4 @@ ${filho.falecido ? `<div class="info-item"><span class="info-label">Status:</spa
   );
 }
 export default App;
+
