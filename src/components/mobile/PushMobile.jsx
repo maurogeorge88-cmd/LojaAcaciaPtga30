@@ -2,6 +2,7 @@
 // aniversariantes de hoje). No iPhone só funciona com o sistema aberto pelo ícone da tela de início.
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '../../supabaseClient';
+import { appInstalado } from '../../utils/avisosArcoReal';
 
 const VAPID_PUBLIC_KEY = 'BB_iDlTj5tTbKkw3ra_9jGVG13tVf6DgOTva124UfUZmkQajomR3bp60aWXBfzkf10N5hHZwr7H60xh6meyF2Hs';
 
@@ -24,6 +25,9 @@ async function registrarNoBanco(sub) {
     p_endpoint: j.endpoint, p_p256dh: j.keys?.p256dh, p_auth: j.keys?.auth, p_ua: navigator.userAgent.slice(0, 200),
   });
   if (error) throw error;
+  // Marca de qual ícone veio o aparelho (Loja ou Arco Real), para cada aviso ir ao app certo.
+  // Se o SQL da marcação ainda não foi rodado, segue normal.
+  try { await supabase.rpc('push_marcar_app', { p_endpoint: j.endpoint, p_app: appInstalado() }); } catch (e) { /* ignora */ }
 }
 
 export default function PushMobile() {
@@ -97,3 +101,4 @@ export default function PushMobile() {
     </div>
   );
 }
+
