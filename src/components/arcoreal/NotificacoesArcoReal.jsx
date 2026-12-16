@@ -170,10 +170,26 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
     return `${e.titulo || 'Sessão'}: ${iso.slice(8, 10)}/${iso.slice(5, 7)}${e.hora_inicio ? ` às ${String(e.hora_inicio).slice(0, 5)}` : ''} (${quando}).`;
   };
   async function abrirEscolhaSessao(c) {
-    const { data, error } = await supabase.from('arco_real_cronograma').select('id, titulo, tipo, data_evento, hora_inicio, status')
-      .gte('data_evento', hojeISO()).neq('status', 'cancelado').neq('tipo', 'feriado').order('data_evento', { ascending: true }).limit(12);
-    if (error) { showError('Não foi possível ler o Cronograma do Arco Real.'); return; }
-    if (!data?.length) { showError('Não há sessões futuras no Cronograma do Arco Real.'); return; }
+    // As sessões do Arco Real ficam na tela Sessões (arco_real_sessoes). O Cronograma entra junto,
+    // sem feriado/cancelado e sem repetir uma data que já tem sessão cadastrada.
+    const hoje = hojeISO();
+    const [rs, rc] = await Promise.all([
+      supabase.from('arco_real_sessoes').select('id, data_sessao, classificacao').gte('data_sessao', hoje).order('data_sessao', { ascending: true }).limit(40),
+      supabase.from('arco_real_cronograma').select('id, titulo, tipo, data_evento, hora_inicio, status').gte('data_evento', hoje).order('data_evento', { ascending: true }).limit(40),
+    ]);
+    if (rs.error && rc.error) { showError(`Não foi possível ler as sessões do Arco Real: ${rs.error.message}`); return; }
+    const lista = (rs.data || []).map((x) => ({
+      id: `s:${x.id}`, data_evento: String(x.data_sessao).slice(0, 10), hora_inicio: null,
+      titulo: x.classificacao ? `Sessão ${x.classificacao}` : 'Sessão', origem: 'Sessões',
+    }));
+    (rc.data || []).filter((e) => e.status !== 'cancelado' && e.tipo !== 'feriado').forEach((e) => {
+      const iso = String(e.data_evento).slice(0, 10);
+      const mesma = lista.find((x) => x.data_evento === iso && x.id.startsWith('s:'));
+      if (mesma) { if (!mesma.hora_inicio && e.hora_inicio) mesma.hora_inicio = e.hora_inicio; return; }
+      lista.push({ id: `c:${e.id}`, data_evento: iso, hora_inicio: e.hora_inicio, titulo: e.titulo || 'Evento', origem: 'Cronograma' });
+    });
+    const data = lista.sort((x, y) => x.data_evento.localeCompare(y.data_evento)).slice(0, 15);
+    if (!data.length) { showError('Não há sessões futuras cadastradas no Arco Real (tela Sessões ou Cronograma).'); return; }
     setEscolhaSessao({ tipo: c.tipo, eventos: data, eventoId: data[0].id, texto: textoSessao(data[0]) });
   }
   async function enviarSessaoEscolhida(c) {
@@ -328,6 +344,7 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
                             <input type="radio" name={`sessao-${c.tipo}`} checked={on} onChange={() => setEscolhaSessao({ ...escolhaSessao, eventoId: e.id, texto: textoSessao(e) })} />
                             <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                               <b>{iso.slice(8, 10)}/{iso.slice(5, 7)}/{iso.slice(0, 4)}</b>{e.hora_inicio ? ` ${String(e.hora_inicio).slice(0, 5)}` : ''} · {e.titulo || 'Sessão'}
+                              {e.origem === 'Cronograma' && <span style={{ color: 'var(--color-text-muted)', fontSize: '0.72rem' }}> (Cronograma)</span>}
                             </span>
                             <span style={{ flexShrink: 0, fontSize: '0.72rem', color: i === 0 ? '#16a34a' : 'var(--color-text-muted)', fontWeight: i === 0 ? 800 : 600 }}>{i === 0 ? 'PRÓXIMA · ' : ''}{n === 0 ? 'hoje' : n === 1 ? 'amanhã' : `em ${n} dias`}</span>
                           </label>
