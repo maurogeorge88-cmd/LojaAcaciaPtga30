@@ -8,7 +8,9 @@ export const CARGOS_GERENCIAM_AVISOS = ['1º Principal'];
 
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 
-export const ehAdministradorSistema = (u) => !!u && (u.nivel_acesso === 'admin' || norm(u.cargo) === 'administrador');
+// Só a conta com cargo "Administrador" no Gerenciar Usuários. O nível 'admin' da Loja (ex.: Venerável)
+// NÃO vale no Arco Real: lá a pessoa segue o cargo que tem no Corpo Administrativo do Arco Real.
+export const ehAdministradorSistema = (u) => !!u && norm(u.cargo) === 'administrador';
 
 // Ano da gestão atual do Arco Real: o maior ano de exercício até o ano corrente
 // (se só houver anos futuros cadastrados, usa o mais recente).
@@ -60,3 +62,4 @@ export async function recadoArcoReal({ apagar = false } = {}) {
     return rec.tela;
   } catch (e) { return null; }
 }
+
