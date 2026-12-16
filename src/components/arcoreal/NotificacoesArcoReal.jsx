@@ -16,6 +16,8 @@ const rotuloDia = (d) => (d === -1 ? 'Vencidas' : d === 0 ? 'No dia' : `${d} dia
 const nomeCurto = (n) => { const p = String(n || '').trim().split(/\s+/); return p.length > 2 && ['de', 'da', 'do', 'dos', 'das'].includes(p[1].toLowerCase()) ? `${p[0]} ${p[1]} ${p[2]}` : p.slice(0, 2).join(' '); };
 const fmt = (d) => (d ? new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Cuiaba', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 const tabelaAusente = (e) => /does not exist|schema cache|42P01|PGRST205/i.test(`${e?.code || ''} ${e?.message || ''}`);
+// Texto da confirmação: mostra quem vai receber (nome por nome, até 20)
+const listaNomes = (pessoas) => pessoas.slice(0, 20).map((p) => `• ${nomeCurto(p.nome)}`).join('\n') + (pessoas.length > 20 ? `\n… e mais ${pessoas.length - 20}` : '');
 const alt = (lista, v) => (lista.includes(v) ? lista.filter((x) => x !== v) : [...lista, v]);
 const FUNCAO_ENVIO = 'enviar-avisos-arcoreal';
 const TELAS_ABRIR = [['ar-dashboard', 'Dashboard'], ['ar-cronograma', 'Cronograma'], ['ar-sessoes', 'Sessões'], ['ar-licencas', 'Licenças e Situações'], ['ar-inadimplentes', 'Inadimplentes']];
@@ -197,7 +199,7 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
     if (!ev) { showError('Escolha a sessão.'); return; }
     const pessoas = destinatarios(c);
     if (!pessoas.length) { showError('Este aviso não tem ninguém para receber.'); return; }
-    if (!window.confirm(`Enviar agora o aviso da sessão de ${String(ev.data_evento).slice(8, 10)}/${String(ev.data_evento).slice(5, 7)} para ${pessoas.length} pessoa(s)?`)) return;
+    if (!window.confirm(`Enviar agora o aviso da sessão de ${String(ev.data_evento).slice(8, 10)}/${String(ev.data_evento).slice(5, 7)} para ${pessoas.length} pessoa(s), conforme marcado em "Escolher quem recebe":\n\n${listaNomes(pessoas)}`)) return;
     setEnviando(c.tipo);
     const d = await chamarEnvio({ acao: 'disparar', tipo: c.tipo, manual: true, evento_id: ev.id, mensagem: escolhaSessao.texto.trim() });
     setEnviando(null);
@@ -207,7 +209,7 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
     if (c.tipo === 'ar_sessao_proxima') { if (escolhaSessao?.tipo === c.tipo) setEscolhaSessao(null); else abrirEscolhaSessao(c); return; }
     const pessoas = destinatarios(c);
     if (!pessoas.length) { showError('Este aviso não tem ninguém para receber.'); return; }
-    if (!window.confirm(`Enviar agora "${c.nome}" para ${pessoas.length} pessoa(s) por ${(c.canais || []).map((k) => (k === 'push' ? 'push' : 'e-mail')).join(' e ')}?\nSe não houver nada a avisar hoje (ex.: nenhuma licença vencendo), nada é enviado.`)) return;
+    if (!window.confirm(`Enviar agora "${c.nome}" por ${(c.canais || []).map((k) => (k === 'push' ? 'push' : 'e-mail')).join(' e ')} para ${pessoas.length} pessoa(s), conforme marcado em "Escolher quem recebe":\n\n${listaNomes(pessoas)}\n\nSe não houver nada a avisar hoje (ex.: nenhuma licença vencendo), nada é enviado.`)) return;
     setEnviando(c.tipo);
     const d = await chamarEnvio({ acao: 'disparar', tipo: c.tipo, manual: true });
     setEnviando(null);
@@ -217,7 +219,7 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
     if (!avulso.titulo.trim()) { showError('Informe o título do aviso.'); return; }
     if (!avulso.canais.length) { showError('Escolha push e/ou e-mail.'); return; }
     if (!pessoas.length) { showError('Escolha ao menos um destinatário.'); return; }
-    if (!window.confirm(`Enviar agora "${avulso.titulo.trim()}" para ${pessoas.length} pessoa(s)?`)) return;
+    if (!window.confirm(`Enviar agora "${avulso.titulo.trim()}" para ${pessoas.length} pessoa(s):\n\n${listaNomes(pessoas)}`)) return;
     setEnviando('avulso');
     const d = await chamarEnvio({
       acao: 'avulso', titulo: avulso.titulo.trim(), mensagem: avulso.mensagem.trim(), canais: avulso.canais,
@@ -358,6 +360,10 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
                       <button type="button" onClick={() => setEscolhaSessao(null)} style={btn}>Cancelar</button>
                       <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Vai para {pessoas.length} pessoa(s) · {(c.canais || []).includes('push') ? 'push' : ''}</span>
                     </div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: 6 }}>
+                      <b>Quem recebe (como está marcado):</b> {pessoas.map((p) => nomeCurto(p.nome)).join(', ') || 'ninguém'}.{' '}
+                      <button type="button" onClick={() => { setEscolhaSessao(null); setAberto(null); abrirEdicao(c); }} style={{ background: 'transparent', border: 'none', color: '#c9a84c', cursor: 'pointer', fontWeight: 700, padding: 0, fontSize: '0.75rem' }}>Mudar quem recebe</button>
+                    </div>
                   </div>
                 )}
 
@@ -407,6 +413,12 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
                       </div>
                     </div>
                     <div>
+                      {edit.situacoes.length > 0 && (edit.incluir_ids.length > 0 || edit.cargos.length > 0) && (
+                        <div style={{ fontSize: '0.76rem', color: '#d97706', border: '1px solid rgba(217,119,6,.45)', borderRadius: 'var(--radius-md)', padding: '0.45rem 0.6rem', marginBottom: 8 }}>
+                          Com <b>{edit.situacoes.map((k) => (k === 'licenciado' ? 'Licenciados' : 'Regulares')).join(' e ')}</b> marcado, todos esses companheiros recebem, além dos cargos e pessoas escolhidos.
+                          <button type="button" onClick={() => setEdit({ ...edit, situacoes: [] })} style={{ ...btn, minHeight: '1.8rem', marginTop: 6, borderColor: '#d97706', color: '#d97706', display: 'block' }}>Mandar só para os cargos e pessoas escolhidos</button>
+                        </div>
+                      )}
                       <p style={lb}>Com esta escolha: {pessoas.length} pessoa(s)</p>
                       <div style={{ maxHeight: 260, overflowY: 'auto', marginBottom: 10 }}>
                         {pessoas.map((p) => linhaPessoa(p, p.membro_id && !edit.incluir_ids.includes(String(p.membro_id)) ? (
@@ -419,6 +431,7 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
                         <button type="button" disabled={salvando} onClick={salvarEdicao} style={{ ...btn, background: '#7c5e1e', borderColor: '#7c5e1e', color: '#fff' }}>{salvando ? 'Salvando…' : 'Salvar'}</button>
                         <button type="button" onClick={() => setEdit(null)} style={btn}>Cancelar</button>
                       </div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', marginTop: 6 }}>A escolha só vale para o envio depois de clicar em Salvar.</div>
                     </div>
                   </div>
                 )}
