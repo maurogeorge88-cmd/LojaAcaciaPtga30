@@ -1,308 +1,472 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { acessoArcoReal, TELA_DA_PAGINA } from '../../config/permissoesArcoReal';
 import { supabase } from '../../supabaseClient';
-import { buscarPeriodosSituacao } from '../../utils/arcoRealMembros';
-import { membrosDaSessao } from '../../utils/elegibilidadeArcoReal';
-import { nomeCurto } from '../../utils/calcularAptidaoVoto';
+import DashboardArcoReal from './DashboardArcoReal';
+import ArcoReal from '../financeiro/ArcoReal';
+import DashboardPresencaArcoReal from './DashboardPresencaArcoReal';
+import RegistroPresencaArcoReal from './RegistroPresencaArcoReal';
+import CadastroSessaoArcoReal from './CadastroSessaoArcoReal';
+import ListaSessoesArcoReal from './ListaSessoesArcoReal';
+import ModalVisualizarPresencaArcoReal from './ModalVisualizarPresencaArcoReal';
+import ControleAcesso from '../administracao/ControleAcesso';
+import CorpoAdministrativoArcoReal from './CorpoAdministrativoArcoReal';
+import InadimplentesArcoReal from './InadimplentesArcoReal';
+import EmailArcoReal from './EmailArcoReal';
+import EstatisticasArcoReal from './EstatisticasArcoReal';
+import VisualizarMembrosArcoReal from './VisualizarMembrosArcoReal';
+import QuadroMembrosArcoReal from './QuadroMembrosArcoReal';
+import LicencasSituacoesArcoReal from './LicencasSituacoesArcoReal';
+import DadosArcoReal from './DadosArcoReal';
+import ArquivosArcoReal from './ArquivosArcoReal';
+import CronogramaArcoReal from './CronogramaArcoReal';
+import ErroBoundaryArcoReal from './ErroBoundaryArcoReal';
+import NotificacoesArcoReal from './NotificacoesArcoReal';
+import PushMobile from '../mobile/PushMobile';
+import { ehCelular } from '../mobile/AppMobile';
+import { podeGerirAvisosArcoReal, TELAS_PUSH_ARCO_REAL, recadoArcoReal } from '../../utils/avisosArcoReal';
 
-const SITUACAO_COR = {
-  regular:    { bg: 'rgba(16,185,129,0.15)', color: '#10b981', border: 'rgba(16,185,129,0.3)' },
-  licenciado: { bg: 'rgba(74,222,128,0.15)', color: '#4ade80', border: 'rgba(74,222,128,0.3)' },
+// Logo do Arco Real — bucket público "arcoreal" no Supabase Storage
+const LOGO_ARCO_REAL = supabase.storage.from('arcoreal').getPublicUrl('logo.png').data.publicUrl;
+
+const ITENS_MENU = [
+  { id: 'dashboard', label: 'Dashboard', icone: '📊', pronto: true },
+  { id: 'visualizar-membros', label: 'Membros', icone: '🔎', pronto: true },
+  { id: 'quadro-membros', label: 'Quadro de Membros', icone: '📋', pronto: true },
+  { id: 'licencas', label: 'Licenças e Situações', icone: '🗓️', pronto: true },
+  { tipo: 'grupo', id: 'presenca', label: 'Presença Irmãos', icone: '✅', requer: 'presenca', itens: [
+    { id: 'dashboard-presenca', label: 'Dashboard', icone: '📊' },
+    { id: 'cadastro-sessao', label: 'Cadastrar Sessão', icone: '📋' },
+    { id: 'lista-sessoes', label: 'Sessões Realizadas', icone: '📑' },
+  ] },
+  { id: 'financeiro', label: 'Finanças', icone: '💰', pronto: true, requer: 'financeiro' },
+  { id: 'inadimplentes', label: 'Inadimplentes', icone: '⚠️', pronto: true, requer: 'financeiro' },
+  { id: 'email-financeiro', label: 'E-mails', icone: '✉️', pronto: true, requer: 'email' },
+  { id: 'estatisticas', label: 'Estatísticas', icone: '📈', pronto: true },
+  { id: 'cronograma', label: 'Cronograma', icone: '📅', pronto: true },
+  { id: 'corpo-admin', label: 'Corpo Administrativo', icone: '🏛️', pronto: true },
+  { id: 'dados-arco-real', label: 'Dados do Arco Real', icone: '🔺', pronto: true },
+  { id: 'arquivos', label: 'Arquivos', icone: '📁', pronto: true },
+  // Avisos e Notificações: por enquanto só Administrador e 1º Principal (fora da grade de permissões)
+  { id: 'notificacoes', label: 'Avisos e Notificações', icone: '🔔', pronto: true, especial: 'avisos' },
+  { id: 'controle-acesso', label: 'Controle de Acesso', icone: '🔐', pronto: true, requer: 'usuarios' },
+];
+
+// Nome bonito de cada tela do Arco Real pro Controle de Acesso — mesmo
+// texto do menu lateral. 'dashboard' e 'controle-acesso' ficam de fora de
+// propósito (a própria tela de controle de acesso não precisa se auto-logar).
+const PAGINAS_PRESENCA = ['dashboard-presenca', 'cadastro-sessao', 'lista-sessoes'];
+
+const NOMES_TELAS_ARCO_REAL = {
+  'cronograma': '📅 Arco Real / Cronograma',
+  'visualizar-membros': '🔎 Arco Real / Membros',
+  'quadro-membros': '📋 Arco Real / Quadro de Membros',
+  'licencas': '🗓️ Arco Real / Licenças e Situações',
+  'dashboard-presenca': '📊 Arco Real / Presença / Dashboard',
+  'cadastro-sessao': '📋 Arco Real / Presença / Cadastrar Sessão',
+  'lista-sessoes': '📑 Arco Real / Presença / Sessões Realizadas',
+  'financeiro': '💰 Arco Real / Finanças',
+  'inadimplentes': '⚠️ Arco Real / Inadimplentes',
+  'email-financeiro': '✉️ Arco Real / E-mails',
+  'estatisticas': '📈 Arco Real / Estatísticas',
+  'corpo-admin': '🏛️ Arco Real / Corpo Administrativo',
+  'dados-arco-real': '🔺 Arco Real / Dados do Arco Real',
+  'arquivos': '📁 Arco Real / Arquivos',
+  'notificacoes': '🔔 Arco Real / Avisos e Notificações',
 };
 
-export default function ModalVisualizarPresencaArcoReal({ sessaoId, onFechar, onEditar, mobile = false }) {
-  const [loading, setLoading] = useState(true);
-  const [filtroM, setFiltroM] = useState('todos'); // celular
-  const [sessao, setSessao] = useState(null);
-  const [presencas, setPresencas] = useState([]);
+// Presença no celular: além do navegador de celular, pega o celular em "modo site para computador"
+// (iPhone/Android que se apresentam como PC) e a janela estreita.
+const telaDeCelular = () => {
+  try {
+    if (ehCelular()) return true;
+    if (window.innerWidth <= 768) return true;
+    const toque = (navigator.maxTouchPoints || 0) > 0;
+    const ladoMenor = Math.min(window.screen?.width || 9999, window.screen?.height || 9999);
+    return toque && ladoMenor <= 900;
+  } catch (e) { return false; }
+};
 
-  useEffect(() => { if (sessaoId) carregarDados(); }, [sessaoId]);
+export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = null, podeVoltarLoja, onTrocarSistema, onSair, showSuccess, showError, successMessage, errorMessage }) {
+  const [pagina, setPagina] = useState('dashboard');
+  const [sessaoPresencaId, setSessaoPresencaId] = useState(null); // sessão aberta na tela de Registro de Presença
+  const [sessaoVisualizarId, setSessaoVisualizarId] = useState(null); // modal de visualizar presença
+  const [grupoPresencaAberto, setGrupoPresencaAberto] = useState(false);
+  const [menuAberto, setMenuAberto] = useState(true); // sidebar aberta/recolhida (desktop) ou dentro/fora (mobile)
 
-  const carregarDados = async () => {
-    setLoading(true);
-    try {
-      const { data: sessaoData, error: sessaoError } = await supabase
-        .from('arco_real_sessoes').select('*').eq('id', sessaoId).single();
-      if (sessaoError) throw sessaoError;
-      setSessao(sessaoData);
+  // ── Acesso por tela ─────────────────────────────────────────────────────
+  // Sem grade personalizada (usuarios.permissoes_arco_real vazio), vale a regra
+  // de sempre, derivada das permissões atuais — nada muda para quem não foi
+  // configurado. Com grade, cada tela tem Nenhum / Ver / Editar só no Arco Real
+  // (as permissões da Loja não são tocadas). Admin/Venerável: tudo liberado.
+  const acesso = useMemo(() => acessoArcoReal(userData, permissoes), [userData, permissoes]);
+  const pers = acesso.personalizado;
+  const nivel = (tela) => acesso.mapa[tela] || 'nenhum';
+  const telaDaPagina = TELA_DA_PAGINA[pagina];
+  const bloqueada = !!telaDaPagina && nivel(telaDaPagina) === 'nenhum';
 
-      const { data: membrosData } = await supabase
-        .from('arco_real_membros')
-        .select('id, nome, cargo, situacao, foto_url, ativo, data_exaltacao, data_nascimento, homenagem')
-        .eq('ativo', true)
-        .order('nome');
-      const periodos = await buscarPeriodosSituacao();
+  const podeEditarPresenca = nivel('presenca') === 'editar';
+  const podeEditarFinanceiro = nivel('financeiro') === 'editar';
+  const editar = (tela, legado) => (pers ? nivel(tela) === 'editar' : legado);
+  // Objetos de permissão repassados às telas (na grade personalizada, sobrescrevem o que a tela lê)
+  const permMembros = pers ? { ...permissoes, canEdit: editar('membros'), canEditMembers: editar('membros') } : permissoes;
+  const permCorpo   = pers ? { ...permissoes, canEditMembers: editar('corpo_admin') } : permissoes;
+  const permEmail   = pers ? { ...permissoes, canViewFinancial: editar('email'), canEditMembers: editar('email') } : permissoes;
+  const permCrono   = pers ? { canEdit: editar('cronograma'), canEditMembers: editar('cronograma') } : { canEdit: !!permissoes?.canEditMembers, canEditMembers: !!permissoes?.canEditMembers };
 
-      const { data: registrosData } = await supabase
-        .from('arco_real_registros_presenca')
-        .select('membro_id, presente, justificativa')
-        .eq('sessao_id', sessaoId);
+  const emPresenca = PAGINAS_PRESENCA.includes(pagina);
+  const telaDoItem = (item) => (item.tipo === 'grupo' ? 'presenca' : TELA_DA_PAGINA[item.id]);
+  // Tela de Avisos e Notificações: só Administrador e 1º Principal da gestão atual
+  const [podeAvisos, setPodeAvisos] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    podeGerirAvisosArcoReal(userData, meuMembroId).then((ok) => { if (vivo) setPodeAvisos(!!ok); });
+    return () => { vivo = false; };
+  }, [userData?.id, userData?.nivel_acesso, userData?.cargo, meuMembroId]);
 
-      const registrosMap = new Map();
-      (registrosData || []).forEach(r => registrosMap.set(r.membro_id, r));
+  const itensMenuVisiveis = ITENS_MENU.filter(item => (item.especial === 'avisos' ? podeAvisos : nivel(telaDoItem(item)) !== 'nenhum'));
 
-      const lista = membrosDaSessao(membrosData || [], periodos, sessaoData.data_sessao).map(m => {
-        const reg = registrosMap.get(m.id) || { presente: false, justificativa: null };
-        return { membro: m, presente: reg.presente, justificativa: reg.justificativa };
-      });
-      setPresencas(lista);
-    } catch (e) {
-      console.error('Erro ao carregar presença:', e);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Se a tela inicial (Dashboard) estiver bloqueada, abre a primeira liberada
+  useEffect(() => {
+    if (!bloqueada) return;
+    const prim = ITENS_MENU.find(i => nivel(telaDoItem(i)) !== 'nenhum');
+    if (prim) setPagina(prim.tipo === 'grupo' ? prim.itens[0].id : prim.id);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const fmtData = (d) => d ? new Date(d + 'T00:00:00').toLocaleDateString('pt-BR') : '-';
+  // Guarda quais telas do Arco Real já foram registradas nesta passagem
+  // pelo módulo (zera se ele sair e entrar de novo, o que é aceitável).
+  const telasJaAcessadasRef = useRef(new Set());
 
-  const est = {
-    total:  presencas.length,
-    pres:   presencas.filter(p => p.presente).length,
-    lic:    presencas.filter(p => !p.presente && p.membro.situacao === 'licenciado').length,
-    just:   presencas.filter(p => !p.presente && p.justificativa && p.membro.situacao !== 'licenciado').length,
-    injust: presencas.filter(p => !p.presente && !p.justificativa && p.membro.situacao !== 'licenciado').length,
-  };
-  const pct = est.total > 0 ? Math.round((est.pres / est.total) * 100) : 0;
+  // Registra "acessou a tela X" do Arco Real — só uma vez, mesma lógica
+  // já usada nas telas da Loja (App.jsx).
+  useEffect(() => {
+    if (!userData?.id) return;
+    if (!NOMES_TELAS_ARCO_REAL[pagina]) return;
+    if (telasJaAcessadasRef.current.has(pagina)) return;
 
-  // ═══════════════ Versão celular (mesmo visual da presença no celular) ═══════════════
-  if (mobile) {
-    const OURO = '#c9a84c';
-    const AZUL = '#2d6a9f';
-    const iniciais = (n) => { const p = String(n || '').trim().split(/\s+/); return ((p[0] || '')[0] || '') + (p.length > 1 ? p[p.length - 1][0] : ''); };
-    const ausentes = est.total - est.pres;
-    const statusDe = (reg) => {
-      if (reg.presente) return { t: '✓ Presente', c: '#10b981' };
-      if (reg.membro.situacao === 'licenciado') return { t: 'Licença', c: '#94a3b8' };
-      if (reg.justificativa) return { t: 'Justificado', c: '#f59e0b' };
-      return { t: '✗ Ausente', c: '#ef4444' };
-    };
-    const lista = presencas.filter(reg => {
-      if (filtroM === 'presentes') return reg.presente;
-      if (filtroM === 'justificados') return !reg.presente && reg.justificativa && reg.membro.situacao !== 'licenciado';
-      if (filtroM === 'ausentes') return !reg.presente && !reg.justificativa && reg.membro.situacao !== 'licenciado';
-      return true;
+    telasJaAcessadasRef.current.add(pagina);
+    supabase.from('logs_acesso').insert({
+      usuario_id: userData.id,
+      acao: 'acessar_tela',
+      detalhes: `Acessou: ${NOMES_TELAS_ARCO_REAL[pagina]}`,
+      user_agent: navigator.userAgent,
+      created_at: new Date().toISOString()
+    }).then(({ error }) => {
+      if (error) console.error('Erro ao registrar acesso à tela (Arco Real):', error);
     });
-    let dataCurta = '';
-    if (sessao) {
-      const dataS = new Date(sessao.data_sessao + 'T00:00:00');
-      const diaSem = dataS.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
-      dataCurta = `${diaSem.charAt(0).toUpperCase()}${diaSem.slice(1)} ${dataS.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`;
-    }
-    const btnOuro = { flex: 2, height: '3.1rem', borderRadius: 12, border: 'none', background: OURO, color: '#1e293b', fontWeight: 800, fontSize: 16, cursor: 'pointer' };
-    const btnLinha = { flex: 1, height: '3.1rem', borderRadius: 12, background: 'transparent', border: '1px solid var(--color-border-light)', color: 'var(--color-text)', fontWeight: 600, fontSize: 16, cursor: 'pointer' };
+  }, [pagina, userData?.id]);
 
-    return (
-      <div style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'var(--color-bg)', overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
-        <div style={{ padding: '0.75rem 0.75rem calc(6.5rem + env(safe-area-inset-bottom, 0px))', paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}>
-          <button type="button" onClick={onFechar} style={{ background: 'none', border: 'none', color: 'var(--color-text-muted)', fontSize: 15, fontWeight: 600, padding: '0.3rem 0.1rem 0.6rem', cursor: 'pointer' }}>‹ Voltar às sessões</button>
+  // Aviso (push) do Arco Real: abre a tela indicada em ?tela=ar-... ou no recado
+  // deixado pelo service worker (iPhone às vezes abre o app sem a URL do aviso).
+  useEffect(() => {
+    const abrirTela = (t) => {
+      const destino = TELAS_PUSH_ARCO_REAL[t];
+      if (!destino) return;
+      setPagina(destino);
+      if (PAGINAS_PRESENCA.includes(destino)) setGrupoPresencaAberto(true);
+      if (window.innerWidth < 768) setMenuAberto(false);
+    };
+    try {
+      const url = new URL(window.location.href);
+      const t = url.searchParams.get('tela');
+      if (t && t.startsWith('ar-')) {
+        abrirTela(t);
+        url.searchParams.delete('tela'); url.searchParams.delete('area');
+        window.history.replaceState({}, '', url.pathname + (url.search || '') + url.hash);
+      }
+    } catch (e) { /* ignora */ }
+    const lerRecado = () => { recadoArcoReal({ apagar: true }).then((t) => { if (t) abrirTela(t); }); };
+    lerRecado();
+    const aoMensagem = (ev) => { if (ev?.data?.tipo === 'abrir' && String(ev.data.tela || '').startsWith('ar-')) abrirTela(ev.data.tela); };
+    const aoVoltar = () => { if (document.visibilityState === 'visible') lerRecado(); };
+    try { navigator.serviceWorker?.addEventListener('message', aoMensagem); } catch (e) { /* ignora */ }
+    document.addEventListener('visibilitychange', aoVoltar);
+    return () => {
+      try { navigator.serviceWorker?.removeEventListener('message', aoMensagem); } catch (e) { /* ignora */ }
+      document.removeEventListener('visibilitychange', aoVoltar);
+    };
+  }, []);
 
-          {/* Cartão-resumo */}
-          <div style={{ background: 'linear-gradient(135deg, #1e3a5f, #152a45)', border: `1px solid ${OURO}55`, borderTop: `3px solid ${OURO}`, borderRadius: 16, padding: '0.9rem 1rem', marginBottom: '0.75rem', color: '#fff' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 12, letterSpacing: '0.08em', color: OURO, fontWeight: 700, textTransform: 'uppercase' }}>Sessão {sessao?.classificacao || ''}</div>
-                <div style={{ fontSize: 19, fontWeight: 800, marginTop: 2 }}>Arco Real{dataCurta ? ` · ${dataCurta}` : ''}</div>
-              </div>
-              <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                <div style={{ fontSize: 26, fontWeight: 800, lineHeight: 1 }}>{pct}%</div>
-                <div style={{ fontSize: 12, color: '#cbd5e1' }}>{est.pres}/{est.total} presentes</div>
-              </div>
-            </div>
-            <div style={{ height: 8, background: 'rgba(255,255,255,0.15)', borderRadius: 4, margin: '0.75rem 0 0.55rem', overflow: 'hidden' }}>
-              <div style={{ width: `${pct}%`, height: '100%', background: 'linear-gradient(90deg, #10b981, #34d399)' }} />
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#e2e8f0' }}>
-              <span>🟢 {est.pres} presentes</span><span>🔴 {ausentes} ausentes</span>{est.lic > 0 && <span>⏸ {est.lic} licença</span>}
-            </div>
-          </div>
-
-          {/* Filtros (4 por linha) */}
-          <div className="m-keep" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginBottom: '0.75rem' }}>
-            {[['todos', 'Todos', est.total], ['presentes', 'Presentes', est.pres], ['justificados', 'Justific.', est.just], ['ausentes', 'Sem motivo', est.injust]].map(([k, rot, n]) => {
-              const on = filtroM === k;
-              return (
-                <button key={k} type="button" onClick={() => setFiltroM(k)}
-                  style={{ padding: '0.4rem 0.1rem', borderRadius: 14, fontSize: 13, fontWeight: 700, lineHeight: 1.25, cursor: 'pointer', background: on ? OURO : 'var(--color-surface)', color: on ? '#1e293b' : 'var(--color-text)', border: `1px solid ${on ? OURO : 'var(--color-border)'}` }}>
-                  {rot}<br /><span style={{ opacity: 0.7, fontSize: 12 }}>{n}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Lista (só consulta) */}
-          <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 14, overflow: 'hidden' }}>
-            {loading ? (
-              <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--color-text-muted)', fontSize: 15 }}>Carregando presenças...</div>
-            ) : lista.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '1.5rem 1rem', color: 'var(--color-text-muted)', fontSize: 15 }}>{presencas.length ? 'Ninguém neste filtro.' : 'Nenhum companheiro elegível para esta sessão.'}</div>
-            ) : lista.map((reg) => {
-              const m = reg.membro;
-              const st = statusDe(reg);
-              const c = m.cargo ? OURO : AZUL;
-              const extra = [m.cargo || 'Companheiro', m.prerrogativa && 'Prerrogativa'].filter(Boolean).join(' · ');
-              return (
-                <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.6rem 0.9rem', minHeight: 64, borderBottom: '1px solid var(--color-border)', background: reg.presente ? 'rgba(16,185,129,0.06)' : 'transparent' }}>
-                  {m.foto_url
-                    ? <img src={m.foto_url} alt="" style={{ width: 42, height: 42, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: `2px solid ${c}` }} />
-                    : <div style={{ width: 42, height: 42, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 15, color: c, background: `${c}26`, border: `2px solid ${c}` }}>{iniciais(m.nome).toUpperCase()}</div>}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nomeCurto(m.nome)}</div>
-                    <div style={{ fontSize: 13, color: 'var(--color-text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {extra}{reg.justificativa && !reg.presente ? <span style={{ color: '#f59e0b' }}> · ✎ {reg.justificativa}</span> : null}
-                    </div>
-                  </div>
-                  <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 700, padding: '0.25rem 0.6rem', borderRadius: 999, color: st.c, background: `${st.c}26`, border: `1px solid ${st.c}4d` }}>{st.t}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Barra fixa de baixo */}
-        <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 61, display: 'flex', gap: '0.6rem', padding: '0.7rem 0.9rem', paddingBottom: 'calc(0.7rem + env(safe-area-inset-bottom, 0px))', background: 'var(--color-surface)', borderTop: '1px solid var(--color-border)' }}>
-          <button type="button" onClick={onFechar} style={btnLinha}>Fechar</button>
-          {onEditar && (
-            <button type="button" onClick={() => { onFechar(); onEditar(sessaoId); }} style={btnOuro}>✏️ Editar presenças</button>
-          )}
-        </div>
-      </div>
-    );
-  }
+  // No celular o menu some da tela (off-canvas) ao navegar, pra liberar
+  // espaço pro conteúdo — no desktop ele continua aberto normalmente.
+  const selecionarPagina = (id) => {
+    setPagina(id);
+    if (PAGINAS_PRESENCA.includes(id)) setGrupoPresencaAberto(true);
+    setSessaoPresencaId(null);
+    setSessaoVisualizarId(null);
+    if (window.innerWidth < 768) setMenuAberto(false);
+  };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: '1rem' }}>
-      <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)', width: '100%', maxWidth: '56rem', maxHeight: '90vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: 'var(--shadow-xl)' }}>
+    <div className="flex min-h-screen" style={{ background: 'var(--color-bg)' }}>
+      {/* Barra superior — visível só no celular, com botão para abrir o menu */}
+      <div
+        className="md:hidden fixed top-0 left-0 right-0 z-30 flex items-center gap-3 px-4"
+        style={{ height: '3.25rem', background: 'linear-gradient(135deg,#1e3a5f,#2d6a9f)' }}
+      >
+        <button
+          onClick={() => setMenuAberto(true)}
+          aria-label="Abrir menu"
+          style={{ color: '#fff', fontSize: '1.4rem', background: 'transparent', border: 'none', cursor: 'pointer', lineHeight: 1 }}
+        >
+          ☰
+        </button>
+        <span style={{ color: '#fff', fontWeight: '800', fontSize: '0.85rem' }}>Arco Real</span>
+      </div>
 
-        {/* Cabeçalho */}
-        <div style={{ background: 'linear-gradient(135deg,#1e3a5f,#2d6a9f)', padding: '1.25rem 1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexShrink: 0 }}>
-          <div>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: '800', color: '#fff', margin: 0 }}>Visualizar Presença — Arco Real</h2>
-            {sessao && (
-              <div style={{ marginTop: '0.35rem' }}>
-                <p style={{ color: 'rgba(255,255,255,0.9)', margin: 0, fontSize: '0.9rem', fontWeight: '600' }}>
-                  {sessao.classificacao || 'Sessão'}
-                </p>
-                <p style={{ color: 'rgba(255,255,255,0.75)', margin: '0.1rem 0 0', fontSize: '0.8rem' }}>
-                  Data: {fmtData(sessao.data_sessao)}
-                </p>
-              </div>
-            )}
-          </div>
-          <button onClick={onFechar} style={{ background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.3)', color: '#fff', borderRadius: '50%', width: '2rem', height: '2rem', cursor: 'pointer', fontWeight: '700', fontSize: '1.1rem', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>×</button>
+      {/* Fundo escuro atrás do menu — só aparece no celular quando o menu está aberto */}
+      {menuAberto && (
+        <div
+          onClick={() => setMenuAberto(false)}
+          className="md:hidden fixed inset-0 z-40"
+          style={{ background: 'rgba(0,0,0,0.55)' }}
+        />
+      )}
+
+      {/* Botão para reabrir o menu no desktop, quando ele está recolhido */}
+      {!menuAberto && (
+        <button
+          onClick={() => setMenuAberto(true)}
+          aria-label="Abrir menu"
+          title="Abrir menu"
+          className="hidden md:flex"
+          style={{ position: 'fixed', top: '1rem', left: '1rem', zIndex: 30, width: '2.4rem', height: '2.4rem', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg,#1e3a5f,#2d6a9f)', border: 'none', borderRadius: '50%', color: '#fff', fontSize: '1.2rem', cursor: 'pointer', boxShadow: '0 4px 12px rgba(0,0,0,0.35)' }}
+        >
+          ☰
+        </button>
+      )}
+
+      {/* SIDEBAR — 100% dedicada ao Arco Real, sem nenhum item da Loja */}
+      <aside
+        className={`w-64 fixed h-screen shadow-2xl flex flex-col z-50 transform transition-transform duration-300 ${menuAberto ? 'translate-x-0' : '-translate-x-full'}`}
+        style={{ background: 'linear-gradient(180deg, #111827 0%, #1f2937 100%)', borderRight: '2px solid #2d6a9f' }}
+      >
+        <div style={{ padding: '1.25rem 1rem', background: 'linear-gradient(135deg,#1e3a5f,#2d6a9f)', textAlign: 'center', position: 'relative' }}>
+          {/* Botão X — recolhe o menu (funciona no celular e no desktop) */}
+          <button
+            onClick={() => setMenuAberto(false)}
+            aria-label="Fechar menu"
+            title="Fechar menu"
+            style={{ position: 'absolute', top: '0.6rem', right: '0.6rem', width: '1.9rem', height: '1.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.3)', borderRadius: '50%', color: '#fff', fontSize: '1rem', cursor: 'pointer', lineHeight: 1 }}
+          >
+            ✕
+          </button>
+          <img src={LOGO_ARCO_REAL} alt="Arco Real" style={{ width: '4rem', height: '4rem', objectFit: 'contain', margin: '0 auto 0.6rem' }} />
+          <p style={{ color: '#fff', fontWeight: '800', fontSize: '0.9rem', lineHeight: 1.2 }}>Capítulo Guardiões da Aliança nº 04</p>
+          <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: '0.68rem', marginTop: '0.3rem' }}>{userData?.nome}</p>
         </div>
 
-        {/* Estatísticas */}
-        {!loading && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', background: 'var(--color-surface-2)', borderBottom: '1px solid var(--color-border)', flexShrink: 0 }}>
-            {[
-              { label: 'Total',          val: est.total,  cor: 'var(--color-text)' },
-              { label: 'Presentes',      val: est.pres,   cor: '#10b981' },
-              { label: 'Licenciados',    val: est.lic,    cor: '#f59e0b' },
-              { label: 'Justificados',   val: est.just,   cor: '#f59e0b' },
-              { label: 'Injustificados', val: est.injust, cor: '#ef4444' },
-            ].map((s, i) => (
-              <div key={s.label} style={{ textAlign: 'center', padding: '0.9rem 0.5rem', borderRight: i < 4 ? '1px solid var(--color-border)' : 'none' }}>
-                <p style={{ fontSize: '0.72rem', fontWeight: '600', color: 'var(--color-text-muted)', margin: '0 0 0.2rem', textTransform: 'uppercase' }}>{s.label}</p>
-                <p style={{ fontSize: '1.6rem', fontWeight: '800', color: s.cor, margin: 0 }}>{s.val}</p>
-              </div>
-            ))}
+        <nav className="flex-1 overflow-y-auto py-2">
+          {itensMenuVisiveis.map(item => item.tipo === 'grupo' ? (
+            <div key={item.id}>
+              <button
+                onClick={() => setGrupoPresencaAberto(v => !v)}
+                className="w-full px-4 py-2.5 flex items-center gap-2 text-sm transition"
+                style={{
+                  background: PAGINAS_PRESENCA.includes(pagina) ? 'rgba(45,106,159,0.18)' : 'transparent',
+                  borderLeft: PAGINAS_PRESENCA.includes(pagina) ? '4px solid #2d6a9f' : '4px solid transparent',
+                  color: '#fff', cursor: 'pointer',
+                }}
+              >
+                <span>{item.icone}</span>
+                <span className="font-semibold">{item.label}</span>
+                <span style={{ marginLeft: 'auto', fontSize: '0.65rem', opacity: 0.7 }}>{grupoPresencaAberto ? '▼' : '▶'}</span>
+              </button>
+              {grupoPresencaAberto && item.itens.filter(sub => sub.id !== 'cadastro-sessao' || podeEditarPresenca).map(sub => (
+                <button
+                  key={sub.id}
+                  onClick={() => selecionarPagina(sub.id)}
+                  className="w-full flex items-center gap-2 text-sm transition"
+                  style={{
+                    padding: '0.5rem 1rem 0.5rem 2.25rem',
+                    background: pagina === sub.id ? 'rgba(45,106,159,0.25)' : 'transparent',
+                    borderLeft: pagina === sub.id ? '4px solid #2d6a9f' : '4px solid transparent',
+                    color: pagina === sub.id ? '#fff' : 'rgba(255,255,255,0.8)', cursor: 'pointer',
+                  }}
+                >
+                  <span>{sub.icone}</span>
+                  <span className="font-semibold">{sub.label}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <button
+              key={item.id}
+              disabled={!item.pronto}
+              onClick={() => { if (item.pronto) selecionarPagina(item.id); }}
+              className="w-full px-4 py-2.5 flex items-center gap-2 text-sm transition"
+              style={{
+                background: pagina === item.id && item.pronto ? 'rgba(45,106,159,0.25)' : 'transparent',
+                borderLeft: pagina === item.id && item.pronto ? '4px solid #2d6a9f' : '4px solid transparent',
+                color: item.pronto ? '#fff' : 'rgba(255,255,255,0.35)',
+                cursor: item.pronto ? 'pointer' : 'not-allowed',
+              }}
+            >
+              <span>{item.icone}</span>
+              <span className="font-semibold">{item.label}</span>
+              {!item.pronto && <span style={{ marginLeft: 'auto', fontSize: '0.62rem', fontWeight: '700', background: 'rgba(255,255,255,0.1)', padding: '0.1rem 0.4rem', borderRadius: '999px' }}>em breve</span>}
+            </button>
+          ))}
+        </nav>
+
+        <div style={{ padding: '0.75rem 1rem', borderTop: '1px solid rgba(45,106,159,0.4)', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+          {podeVoltarLoja && (
+            <button
+              onClick={onTrocarSistema}
+              className="w-full px-3 py-2 flex items-center gap-2 text-xs rounded transition"
+              style={{ background: 'rgba(255,255,255,0.08)', color: '#fff', cursor: 'pointer' }}
+            >
+              🔁 Trocar para Loja Acácia
+            </button>
+          )}
+          <button
+            onClick={onSair}
+            className="w-full px-3 py-2 flex items-center gap-2 text-xs rounded transition"
+            style={{ background: 'transparent', color: 'rgba(255,255,255,0.6)', cursor: 'pointer' }}
+          >
+            🚪 Sair
+          </button>
+        </div>
+      </aside>
+
+      {/* CONTEÚDO */}
+      <main
+        className={`flex-1 transition-all duration-300 pt-14 md:pt-0 ${menuAberto ? 'md:ml-64' : 'md:ml-0'}`}
+      >
+        {/* Mensagens de sucesso/erro — o App.jsx já dispara showSuccess/showError,
+            mas o banner que ele mesmo desenha só existe na árvore da Loja; sem
+            este bloco aqui, nada aparece enquanto o usuário está no Arco Real.
+            Fixo e com z-index alto pra aparecer mesmo com um modal aberto por cima. */}
+        {errorMessage && (
+          <div style={{ position: 'fixed', top: '1rem', left: '50%', transform: 'translateX(-50%)', zIndex: 20000, maxWidth: '90vw', width: '32rem' }}>
+            <div style={{ background: '#1f1315', border: '1px solid #ef4444', borderLeft: '4px solid #ef4444', color: '#fca5a5', padding: '0.85rem 1rem', borderRadius: 'var(--radius-md)', fontWeight: 600, fontSize: '0.85rem', boxShadow: '0 10px 30px rgba(0,0,0,0.4)' }}>
+              {errorMessage}
+            </div>
           </div>
         )}
-
-        {/* Tabela de presenças */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '1rem' }}>
-          {loading ? (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '3rem', gap: '0.75rem' }}>
-              <div style={{ width: '2.5rem', height: '2.5rem', border: '3px solid var(--color-border)', borderTopColor: '#2d6a9f', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-              <p style={{ color: 'var(--color-text-muted)', fontSize: '0.875rem', margin: 0 }}>Carregando presenças...</p>
-            </div>
-          ) : presencas.length === 0 ? (
-            <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: '3rem' }}>Nenhum membro elegível para esta sessão.</p>
-          ) : (
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ background: 'var(--color-surface-2)' }}>
-                  {['Membro', 'Situação', 'Presença', 'Justificativa'].map((h, i) => (
-                    <th key={h} style={{ padding: '0.5rem 0.75rem', textAlign: i === 0 ? 'left' : 'center', fontSize: '0.65rem', fontWeight: '700', color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', borderBottom: '2px solid var(--color-border)' }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {presencas.map((reg, idx) => {
-                  const ehLic = reg.membro.situacao === 'licenciado';
-                  const bgRow = reg.presente
-                    ? idx % 2 === 0 ? 'rgba(16,185,129,0.06)' : 'rgba(16,185,129,0.1)'
-                    : reg.justificativa
-                      ? idx % 2 === 0 ? 'rgba(245,158,11,0.06)' : 'rgba(245,158,11,0.1)'
-                      : idx % 2 === 0 ? 'rgba(239,68,68,0.04)' : 'rgba(239,68,68,0.08)';
-                  const sitCor = SITUACAO_COR[reg.membro.situacao] || { bg: 'var(--color-surface-2)', color: 'var(--color-text-muted)', border: 'var(--color-border)' };
-                  return (
-                    <tr key={reg.membro.id} style={{ background: bgRow, borderBottom: '1px solid var(--color-border)' }}>
-                      <td style={{ padding: '0.55rem 0.75rem' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                          {reg.membro.foto_url && (
-                            <img src={reg.membro.foto_url} alt={reg.membro.nome} style={{ width: '2rem', height: '2rem', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
-                          )}
-                          <div>
-                            <p style={{ margin: 0, fontSize: '0.82rem', fontWeight: '600', color: 'var(--color-text)' }}>{reg.membro.nome}</p>
-                            {reg.membro.cargo && (
-                              <p style={{ margin: 0, fontSize: '0.68rem', color: 'var(--color-text-muted)' }}>{reg.membro.cargo}</p>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td style={{ padding: '0.55rem 0.75rem', textAlign: 'center' }}>
-                        <span style={{ fontSize: '0.72rem', fontWeight: '700', padding: '0.2rem 0.6rem', borderRadius: '999px', background: sitCor.bg, color: sitCor.color, border: `1px solid ${sitCor.border}` }}>
-                          {ehLic ? 'Licenciado' : 'Regular'}
-                        </span>
-                      </td>
-                      <td style={{ padding: '0.55rem 0.75rem', textAlign: 'center' }}>
-                        {reg.presente ? (
-                          <span style={{ fontSize: '0.75rem', fontWeight: '700', padding: '0.2rem 0.65rem', borderRadius: '999px', background: 'rgba(16,185,129,0.15)', color: '#10b981', border: '1px solid rgba(16,185,129,0.3)' }}>✓ Presente</span>
-                        ) : ehLic ? (
-                          <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>—</span>
-                        ) : reg.justificativa ? (
-                          <span style={{ fontSize: '0.75rem', fontWeight: '700', padding: '0.2rem 0.65rem', borderRadius: '999px', background: 'rgba(245,158,11,0.15)', color: '#b45309', border: '1px solid rgba(245,158,11,0.3)' }}>J Justificado</span>
-                        ) : (
-                          <span style={{ fontSize: '0.75rem', fontWeight: '700', padding: '0.2rem 0.65rem', borderRadius: '999px', background: 'rgba(239,68,68,0.15)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.3)' }}>✗ Ausente</span>
-                        )}
-                      </td>
-                      <td style={{ padding: '0.55rem 0.75rem', textAlign: 'center' }}>
-                        {reg.justificativa ? (
-                          <span style={{ fontSize: '0.75rem', color: 'var(--color-text)', background: 'rgba(245,158,11,0.1)', padding: '0.2rem 0.5rem', borderRadius: 'var(--radius-md)', display: 'inline-block' }}>{reg.justificativa}</span>
-                        ) : (
-                          <span style={{ color: 'var(--color-text-muted)', fontSize: '0.75rem' }}>—</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </div>
-
-        {/* Rodapé */}
-        <div style={{ padding: '0.75rem 1.25rem', borderTop: '1px solid var(--color-border)', background: 'var(--color-surface)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Taxa de Presença:</span>
-            <span style={{ fontSize: '1.1rem', fontWeight: '800', color: pct >= 70 ? '#10b981' : pct >= 50 ? '#f59e0b' : '#ef4444' }}>{pct}%</span>
-            <div style={{ width: '80px', height: '6px', background: 'var(--color-surface-2)', borderRadius: '999px', overflow: 'hidden' }}>
-              <div style={{ height: '100%', width: `${pct}%`, background: pct >= 70 ? '#10b981' : pct >= 50 ? '#f59e0b' : '#ef4444', borderRadius: '999px', transition: 'width 0.3s' }} />
+        {successMessage && (
+          <div style={{ position: 'fixed', top: '1rem', left: '50%', transform: 'translateX(-50%)', zIndex: 20000, maxWidth: '90vw', width: '32rem' }}>
+            <div style={{ background: '#0f1f19', border: '1px solid #10b981', borderLeft: '4px solid #10b981', color: '#6ee7b7', padding: '0.85rem 1rem', borderRadius: 'var(--radius-md)', fontWeight: 600, fontSize: '0.85rem', boxShadow: '0 10px 30px rgba(0,0,0,0.4)' }}>
+              {successMessage}
             </div>
           </div>
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
-            {onEditar && <button
-              onClick={() => { onFechar(); onEditar(sessaoId); }}
-              style={{ padding: '0.5rem 1.1rem', background: '#10b981', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: '700', cursor: 'pointer', fontSize: '0.875rem' }}
-            >
-              ✏️ Editar Presenças
-            </button>}
-            <button onClick={onFechar} style={{ padding: '0.5rem 1.1rem', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', fontWeight: '600', cursor: 'pointer', fontSize: '0.875rem' }}>
-              Fechar
-            </button>
+        )}
+        {/* Celular: botão para ativar os avisos (push) — o mesmo da Loja; um aparelho serve para os dois */}
+        {ehCelular() && (
+          <div style={{ padding: '0.75rem 1rem 0' }}>
+            <PushMobile />
           </div>
-        </div>
-      </div>
+        )}
+        <ErroBoundaryArcoReal chave={pagina}>
+        {!bloqueada && (<>
+        {pagina === 'dashboard' && <DashboardArcoReal />}
+        {pagina === 'cronograma' && (
+          <CronogramaArcoReal showSuccess={showSuccess} showError={showError} userEmail={userData?.email} permissoes={permCrono} />
+        )}
+        {pagina === 'visualizar-membros' && (
+          <VisualizarMembrosArcoReal permissoes={permMembros} meuMembroId={meuMembroId} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'quadro-membros' && (
+          <QuadroMembrosArcoReal showError={showError} />
+        )}
+        {pagina === 'licencas' && (
+          <LicencasSituacoesArcoReal podeEditar={editar('licencas', !!permissoes?.canEditMembers)} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'dados-arco-real' && (
+          <DadosArcoReal podeEditar={editar('dados_arco', !!permissoes?.canEditMembers)} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'arquivos' && (
+          <ArquivosArcoReal podeEditar={editar('arquivos', !!permissoes?.canEditMembers)} userData={userData} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'financeiro' && (
+          <ArcoReal
+            isOpen={true}
+            modoPagina={true}
+            somenteLeitura={pers && !podeEditarFinanceiro}
+            showSuccess={showSuccess}
+            showError={showError}
+          />
+        )}
+        {emPresenca && podeEditarPresenca && sessaoPresencaId !== null && (
+          <RegistroPresencaArcoReal
+            sessaoId={sessaoPresencaId}
+            onVoltar={() => setSessaoPresencaId(null)}
+            showSuccess={showSuccess}
+            showError={showError}
+            mobile={telaDeCelular()}
+          />
+        )}
+        {emPresenca && (sessaoPresencaId === null || !podeEditarPresenca) && (
+          <>
+            {pagina === 'dashboard-presenca' && (
+              <DashboardPresencaArcoReal
+                onCadastrarSessao={podeEditarPresenca ? () => selecionarPagina('cadastro-sessao') : undefined}
+                showError={showError}
+              />
+            )}
+            {pagina === 'cadastro-sessao' && podeEditarPresenca && (
+              <CadastroSessaoArcoReal onSuccess={() => {}} onRegistrarPresenca={(id) => setSessaoPresencaId(id)} />
+            )}
+            {pagina === 'lista-sessoes' && (
+              <ListaSessoesArcoReal
+                podeEditar={podeEditarPresenca}
+                onVisualizar={(id) => setSessaoVisualizarId(id)}
+                onEditarPresenca={(id) => setSessaoPresencaId(id)}
+                onNovaSessao={() => selecionarPagina('cadastro-sessao')}
+                showSuccess={showSuccess}
+                showError={showError}
+              />
+            )}
+          </>
+        )}
+        {sessaoVisualizarId !== null && (
+          <ModalVisualizarPresencaArcoReal
+            sessaoId={sessaoVisualizarId}
+            onFechar={() => setSessaoVisualizarId(null)}
+            onEditar={podeEditarPresenca ? (id) => { setSessaoVisualizarId(null); setSessaoPresencaId(id); } : undefined}
+            mobile={telaDeCelular()}
+          />
+        )}
+        {pagina === 'controle-acesso' && (
+          <div className="p-6">
+            <ControleAcesso userData={userData} showSuccess={showSuccess} showError={showError} escopo="arco_real" />
+          </div>
+        )}
+        {pagina === 'inadimplentes' && (
+          <InadimplentesArcoReal podeGerenciar={nivel('inadimplentes') !== 'nenhum'} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'email-financeiro' && (
+          <EmailArcoReal permissoes={permEmail} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'corpo-admin' && (
+          <CorpoAdministrativoArcoReal permissoes={permCorpo} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'notificacoes' && podeAvisos && (
+          <NotificacoesArcoReal showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'notificacoes' && !podeAvisos && (
+          <div className="p-10 text-center" style={{ color: 'var(--color-text-muted)' }}>
+            <p style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>🔒</p>
+            <p>Somente o Administrador e o 1º Principal acessam Avisos e Notificações.</p>
+          </div>
+        )}
+        {pagina === 'estatisticas' && (
+          <EstatisticasArcoReal podeVerFinanceiro={nivel('financeiro') !== 'nenhum' || (!pers && !!permissoes?.canViewFinancial)} />
+        )}
+        </>)}
+        </ErroBoundaryArcoReal>
+        {bloqueada && (
+          <div className="p-10 text-center" style={{ color: 'var(--color-text-muted)' }}>
+            <p style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>🔒</p>
+            <p>Você não tem permissão para acessar esta tela.</p>
+          </div>
+        )}
+        {pagina !== 'dashboard' && pagina !== 'cronograma' && pagina !== 'visualizar-membros' && pagina !== 'quadro-membros' && pagina !== 'licencas' && pagina !== 'dados-arco-real' && pagina !== 'arquivos' && pagina !== 'financeiro' && !emPresenca && pagina !== 'controle-acesso' && pagina !== 'inadimplentes' && pagina !== 'corpo-admin' && pagina !== 'estatisticas' && pagina !== 'email-financeiro' && pagina !== 'notificacoes' && (
+          <div className="p-10 text-center" style={{ color: 'var(--color-text-muted)' }}>
+            <p style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>🚧</p>
+            <p>Essa etapa do módulo Arco Real ainda está sendo construída.</p>
+          </div>
+        )}
+      </main>
     </div>
   );
 }
