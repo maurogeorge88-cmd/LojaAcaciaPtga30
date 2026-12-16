@@ -1,7 +1,7 @@
 /**
  * AVISO DE VERSÃO NOVA (versão celular)
- * Ao abrir o app, ao voltar para ele e a cada 10 minutos, compara o build que está rodando no
- * aparelho com o publicado no Vercel (/version.json, gerado pelo vite.config.js).
+ * Ao abrir o app, ao voltar para ele e a cada 10 minutos, compara o arquivo principal que está
+ * rodando no aparelho (/assets/index-XXXX.js) com o que a página publicada no Vercel usa agora.
  * Se for diferente, mostra "Nova versão disponível" com o botão Atualizar, que limpa o cache
  * e recarrega o endereço com uma marca nova (o iPhone, pelo atalho da tela de início,
  * às vezes reabre a página antiga sem baixar de novo).
@@ -9,16 +9,28 @@
 import { useState, useEffect } from 'react';
 import { modoMobileAtivo } from './AppMobile';
 
-const BUILD_ATUAL = typeof __APP_BUILD__ !== 'undefined' ? __APP_BUILD__ : '';
 const PARAM = 'atualizado';
 const INTERVALO = 10 * 60 * 1000;
+const RX_JS = /\/assets\/index-[^"'\s>]+\.js/;
 
-async function buscarBuildPublicado() {
+// Arquivo principal (com código de versão no nome) que está rodando neste aparelho
+const jsAtual = () => {
   try {
-    const r = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
+    const el = Array.from(document.querySelectorAll('script[type="module"][src]')).find((s) => RX_JS.test(s.getAttribute('src') || ''));
+    const m = el ? (el.getAttribute('src') || '').match(RX_JS) : null;
+    return m ? m[0] : '';
+  } catch (e) { return ''; }
+};
+
+// Baixa a página inicial publicada (sem cache) e vê qual arquivo principal ela usa hoje.
+// Não depende de nenhum arquivo extra: cada deploy gera um nome novo para esse arquivo.
+async function buscarJsPublicado() {
+  try {
+    const r = await fetch(`/?verificar_versao=${Date.now()}`, { cache: 'no-store', headers: { 'Cache-Control': 'no-cache' } });
     if (!r.ok) return null;
-    const j = await r.json();
-    return j?.build || null;
+    const html = await r.text();
+    const m = html.match(RX_JS);
+    return m ? m[0] : null;
   } catch (e) { return null; }
 }
 
@@ -36,7 +48,7 @@ async function atualizarAgora(buildNovo) {
   } catch (e) { /* ignora */ }
   try {
     const url = new URL(window.location.href);
-    url.searchParams.set(PARAM, String(buildNovo || Date.now()).replace(/\D/g, '').slice(0, 14));
+    url.searchParams.set(PARAM, String(Date.now()));
     window.location.replace(url.toString());
   } catch (e) {
     window.location.reload();
@@ -59,11 +71,12 @@ export default function AvisoNovaVersao() {
       }
     } catch (e) { /* ignora */ }
 
-    if (!ativo || !BUILD_ATUAL) return undefined;
+    const atual = jsAtual();
+    if (!ativo || !atual) return undefined;   // em desenvolvimento (npm run dev) não há arquivo com versão
     let vivo = true;
     const conferir = async () => {
-      const publicado = await buscarBuildPublicado();
-      if (vivo && publicado && publicado !== BUILD_ATUAL) setNovo(publicado);
+      const publicado = await buscarJsPublicado();
+      if (vivo && publicado && publicado !== atual) setNovo(publicado);
     };
     conferir();
     const aoVoltar = () => { if (document.visibilityState === 'visible') conferir(); };
@@ -112,3 +125,4 @@ export default function AvisoNovaVersao() {
     </div>
   );
 }
+
