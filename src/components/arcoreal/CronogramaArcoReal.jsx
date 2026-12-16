@@ -224,7 +224,7 @@ const gerarRelatorioAnual = async (eventos, ano) => {
 
 const MOSTRAR_SELETOR_VISAO = false;
 
-export default function CronogramaArcoReal({ showSuccess, showError, userEmail, permissoes }) {
+export default function CronogramaArcoReal({ showSuccess, showError, userEmail, permissoes, mobile = false }) {
   const [eventos, setEventos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
@@ -563,6 +563,47 @@ export default function CronogramaArcoReal({ showSuccess, showError, userEmail, 
     const d = new Date(evento.data_evento + 'T00:00:00');
     const ehHoje = evento.data_evento === hojeStr;
     const cancelado = evento.status === 'cancelado';
+    if (mobile) {
+      const seloM = { display: 'inline-flex', alignItems: 'center', padding: '0.1rem 0.5rem', borderRadius: 999, fontSize: '0.66rem', fontWeight: 700, whiteSpace: 'nowrap' };
+      const hora = evento.hora_inicio ? `🕐 ${formatarHora(evento.hora_inicio)}${evento.hora_fim ? ` – ${formatarHora(evento.hora_fim)}` : ''}` : '';
+      const grauNome = evento.tipo !== 'feriado' && evento.grau_sessao_id ? getGrauNome(evento.grau_sessao_id) : '';
+      return (
+        <div key={evento.id} onClick={() => { setEventoVisualizar(evento); setModalVisualizacao(true); }}
+          style={{ padding: '0.7rem 0.75rem', borderBottom: '1px solid var(--color-border)', opacity: cancelado ? 0.6 : 1, cursor: 'pointer' }}>
+          <div style={{ display: 'flex', gap: '0.65rem', alignItems: 'flex-start' }}>
+            <div style={{ width: 46, flexShrink: 0, textAlign: 'center', border: '1px solid var(--color-border-light)', borderRadius: 'var(--radius-md)', overflow: 'hidden', background: 'var(--color-bg)' }}>
+              <div style={{ background: cor, color: '#fff', fontSize: '0.55rem', fontWeight: 800, letterSpacing: '0.06em', padding: '0.1rem 0' }}>{MESES_ABREV[d.getMonth()].toUpperCase()}</div>
+              <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--color-text)', lineHeight: 1.15 }}>{String(d.getDate()).padStart(2, '0')}</div>
+              <div style={{ fontSize: '0.58rem', color: 'var(--color-text-muted)', paddingBottom: '0.1rem' }}>{DIAS_ABREV[d.getDay()]}</div>
+              <div style={{ fontSize: '0.55rem', fontWeight: 700, color: '#f59e0b', paddingBottom: '0.15rem' }}>{ehHoje ? 'HOJE' : relativo(evento.data_evento)}</div>
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h4 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 700, lineHeight: 1.25, color: 'var(--color-text)', textDecoration: cancelado ? 'line-through' : 'none', overflowWrap: 'anywhere' }}>{evento.titulo}</h4>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginTop: '0.4rem' }}>
+                <span style={{ ...seloM, color: cor, background: `${cor}22`, border: `1px solid ${cor}66` }}>{rotuloDoTipo(evento.tipo)}</span>
+                {grauNome && <span style={{ ...seloM, background: 'var(--color-surface-2)', border: '1px solid var(--color-border-light)', color: 'var(--color-text)' }}>{grauNome}</span>}
+                {evento.tipo !== 'feriado' && <span style={{ ...obterStyleStatus(evento.status), ...seloM }}>{obterLabelStatus(evento.status)}</span>}
+              </div>
+              {(hora || evento.local) && (
+                <div style={{ marginTop: '0.4rem', fontSize: '0.76rem', color: 'var(--color-text-muted)', display: 'flex', flexWrap: 'wrap', gap: '0.1rem 0.7rem' }}>
+                  {hora && <span style={{ whiteSpace: 'nowrap' }}>{hora}</span>}
+                  {evento.local && <span style={{ overflowWrap: 'anywhere' }}>📍 {evento.local}</span>}
+                </div>
+              )}
+              {evento.responsavel && (
+                <div style={{ marginTop: '0.15rem', fontSize: '0.76rem', color: 'var(--color-text-muted)', overflowWrap: 'anywhere' }}>👤 {evento.responsavel}</div>
+              )}
+            </div>
+          </div>
+          {evento.descricao && (
+            <div style={{ marginTop: '0.55rem', paddingTop: '0.45rem', borderTop: '1px solid var(--color-border)' }}>
+              <div style={{ fontSize: '0.6rem', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--color-text-muted)', marginBottom: '0.15rem' }}>Assunto</div>
+              <div style={{ fontSize: '0.8rem', lineHeight: 1.4, color: 'var(--color-text)', whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{evento.descricao}</div>
+            </div>
+          )}
+        </div>
+      );
+    }
     return (
       <div key={evento.id} style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', flexWrap: 'wrap', padding: '0.85rem 1.1rem', borderBottom: '1px solid var(--color-border)', opacity: cancelado ? 0.6 : 1 }}>
         {/* Bloco de calendário */}
@@ -721,13 +762,14 @@ export default function CronogramaArcoReal({ showSuccess, showError, userEmail, 
     <div className="space-y-6" style={{background:"var(--color-bg)",minHeight:"100vh",padding:"0.5rem",overflowX:"hidden"}}>
       {/* Cabeçalho */}
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
-        <div>
+        <div style={mobile ? { display: 'none' } : undefined}>
           <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--color-text)', margin: 0 }}>📅 Cronograma{anoExibido ? ` ${anoExibido}` : ''}</h2>
           <p style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', margin: '0.2rem 0 0' }}>
             {anoExibido === 0 ? 'Todos os anos — eventos, sessões e atividades do Capítulo' : 'Eventos, sessões e atividades do Capítulo'}
           </p>
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.6rem' }}>
+        <div style={mobile ? { display: 'flex', alignItems: 'center', gap: '0.4rem', width: '100%' } : { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.6rem' }} className={mobile ? 'ar-crono-acoes' : undefined}>
+          {mobile && <style>{`.ar-crono-acoes > * { flex: 1 1 0; min-width: 0; padding: 0 0.4rem !important; font-size: 0.8rem !important; justify-content: center; }`}</style>}
           <select
             value={anoExibido}
             onChange={(e) => { setAnoFiltro(parseInt(e.target.value)); setFiltroMes(''); }}
@@ -749,7 +791,7 @@ export default function CronogramaArcoReal({ showSuccess, showError, userEmail, 
               onClick={() => { limparFormulario(); setMostrarFormulario(true); }}
               style={{ ...btnBaseTela, background: 'var(--color-accent)', color: '#fff', border: 'none' }}
             >
-              ➕ Novo Evento
+              {mobile ? '➕ Novo' : '➕ Novo Evento'}
             </button>
           )}
         </div>
@@ -1289,7 +1331,7 @@ export default function CronogramaArcoReal({ showSuccess, showError, userEmail, 
           )}
         </div>
       ) : (
-        <CalendarioAnualArcoReal key={anoCalendario} eventos={eventosPorTipo} ano={anoCalendario} podeEditar={podeEditar} onEditar={editarEvento} onExcluir={excluirEvento} onVisualizar={(ev) => { setEventoVisualizar(ev); setModalVisualizacao(true); }} />
+        <CalendarioAnualArcoReal key={anoCalendario} eventos={eventosPorTipo} ano={anoCalendario} podeEditar={podeEditar} onEditar={editarEvento} onExcluir={excluirEvento} onVisualizar={(ev) => { setEventoVisualizar(ev); setModalVisualizacao(true); }} mobile={mobile} />
       )}
 
       {/* Modal de Visualização */}
