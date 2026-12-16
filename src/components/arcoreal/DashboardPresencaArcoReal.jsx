@@ -26,10 +26,10 @@ const tooltipEstilo = {
   itemStyle: { color: 'var(--color-text)' },
 };
 
-const KpiCard = ({ cor, rotulo, valor, sub, barra, chips = [] }) => (
-  <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderTop: `3px solid ${cor}`, borderRadius: 'var(--radius-xl)', padding: '1rem 1.1rem', minWidth: 0 }}>
-    <p style={{ margin: 0, fontSize: '0.72rem', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{rotulo}</p>
-    <p style={{ margin: '0.25rem 0 0', fontSize: '2rem', fontWeight: 800, color: 'var(--color-text)', lineHeight: 1.1 }}>{valor}</p>
+const KpiCard = ({ cor, rotulo, valor, sub, barra, chips = [], compacto = false }) => (
+  <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderTop: `3px solid ${cor}`, borderRadius: 'var(--radius-xl)', padding: compacto ? '0.6rem 0.7rem' : '1rem 1.1rem', minWidth: 0 }}>
+    <p style={{ margin: 0, fontSize: compacto ? '0.62rem' : '0.72rem', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{rotulo}</p>
+    <p style={{ margin: '0.25rem 0 0', fontSize: compacto ? '1.45rem' : '2rem', fontWeight: 800, color: 'var(--color-text)', lineHeight: 1.1 }}>{valor}</p>
     {sub && <p style={{ margin: '0.2rem 0 0', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>{sub}</p>}
     {barra != null && (
       <div style={{ height: 6, borderRadius: 999, background: 'var(--color-border)', marginTop: '0.6rem', overflow: 'hidden' }}>
@@ -139,7 +139,7 @@ const paginar = async (montar) => {
   return todos;
 };
 
-export default function DashboardPresencaArcoReal({ onCadastrarSessao, showError }) {
+export default function DashboardPresencaArcoReal({ onCadastrarSessao, showError, mobile = false }) {
   const hoje = new Date();
   const hojeISO = `${hoje.getFullYear()}-${pad(hoje.getMonth() + 1)}-${pad(hoje.getDate())}`;
 
@@ -273,32 +273,32 @@ export default function DashboardPresencaArcoReal({ onCadastrarSessao, showError
   const td = { padding: '0.75rem 1rem', fontSize: '0.875rem', color: 'var(--color-text)', textAlign: 'center' };
 
   return (
-    <div style={{ padding: '2rem', background: 'var(--color-bg)', minHeight: '100vh' }}>
-      <div className="card" style={{ marginBottom: '1.25rem' }}>
+    <div style={{ padding: mobile ? '0.75rem 0.6rem 1.2rem' : '2rem', background: 'var(--color-bg)', minHeight: '100vh' }}>
+      <div className="card" style={{ marginBottom: mobile ? '0.75rem' : '1.25rem', padding: mobile ? '0.75rem' : undefined }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '1rem' }}>
           <div>
-            <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--color-text)', margin: 0 }}>Dashboard de Presença</h1>
+            {!mobile && <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--color-text)', margin: 0 }}>Dashboard de Presença</h1>}
             <p style={{ margin: '0.3rem 0 0', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
               📅 <strong style={{ color: 'var(--color-text)' }}>{fmtDataBR(dataInicio)}</strong> até <strong style={{ color: 'var(--color-text)' }}>{fmtDataBR(dataFim)}</strong> · Capítulo Guardiões da Aliança nº 04
             </p>
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.6rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', padding: '0.25rem', background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)' }}>
+          <div style={mobile ? { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', width: '100%' } : { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.6rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', padding: '0.25rem', background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', ...(mobile ? { gridColumn: '1 / -1' } : {}) }}>
               {['mes', 'trimestre', 'semestre'].map(p => (
                 <button key={p} onClick={() => setPeriodo(p)}
-                  style={{ padding: '0.45rem 1rem', borderRadius: 'var(--radius-md)', border: 'none', fontSize: '0.85rem', fontWeight: 700, cursor: 'pointer', background: periodo === p ? 'var(--color-accent)' : 'transparent', color: periodo === p ? '#fff' : 'var(--color-text)' }}>
-                  {p === 'mes' ? 'Mês' : p.charAt(0).toUpperCase() + p.slice(1)}
+                  style={{ padding: mobile ? '0.45rem 0.2rem' : '0.45rem 1rem', flex: mobile ? '1 1 0' : undefined, minWidth: 0, borderRadius: 'var(--radius-md)', border: 'none', fontSize: '0.85rem', fontWeight: 700, cursor: 'pointer', background: periodo === p ? 'var(--color-accent)' : 'transparent', color: periodo === p ? '#fff' : 'var(--color-text)' }}>
+                  {p === 'mes' ? 'Mês' : mobile ? (p === 'trimestre' ? 'Trim.' : 'Sem.') : p.charAt(0).toUpperCase() + p.slice(1)}
                 </button>
               ))}
               <select value={ano} onChange={e => { setAno(Number(e.target.value)); setPeriodo('ano'); }}
-                style={{ padding: '0.45rem 0.9rem', borderRadius: 'var(--radius-md)', border: 'none', fontSize: '0.85rem', fontWeight: 700, cursor: 'pointer', background: periodo === 'ano' ? 'var(--color-accent)' : 'transparent', color: periodo === 'ano' ? '#fff' : 'var(--color-text)' }}>
+                style={{ padding: mobile ? '0.45rem 0.3rem' : '0.45rem 0.9rem', flex: mobile ? '1 1 0' : undefined, minWidth: 0, borderRadius: 'var(--radius-md)', border: 'none', fontSize: '0.85rem', fontWeight: 700, cursor: 'pointer', background: periodo === 'ano' ? 'var(--color-accent)' : 'transparent', color: periodo === 'ano' ? '#fff' : 'var(--color-text)' }}>
                 {anos.map(a => <option key={a} value={a} style={{ color: '#111' }}>{a}</option>)}
               </select>
             </div>
             {onCadastrarSessao && (
-              <button onClick={onCadastrarSessao} style={{ padding: '0.6rem 1.1rem', borderRadius: 'var(--radius-lg)', border: 'none', background: 'var(--color-accent)', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>➕ Cadastrar Sessão</button>
+              <button onClick={onCadastrarSessao} style={{ padding: mobile ? '0.6rem 0.4rem' : '0.6rem 1.1rem', fontSize: mobile ? '0.8rem' : undefined, borderRadius: 'var(--radius-lg)', border: 'none', background: 'var(--color-accent)', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>➕ Cadastrar Sessão</button>
             )}
-            <button onClick={() => setMostrarGrade(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1.1rem', borderRadius: 'var(--radius-lg)', border: '1px solid var(--color-accent)', background: 'transparent', color: 'var(--color-accent)', fontWeight: 700, cursor: 'pointer' }}>
+            <button onClick={() => setMostrarGrade(true)} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', padding: mobile ? '0.6rem 0.4rem' : '0.6rem 1.1rem', fontSize: mobile ? '0.8rem' : undefined, gridColumn: mobile && !onCadastrarSessao ? '1 / -1' : undefined, borderRadius: 'var(--radius-lg)', border: '1px solid var(--color-accent)', background: 'transparent', color: 'var(--color-accent)', fontWeight: 700, cursor: 'pointer' }}>
               <span>📊</span> Matrix Presença
             </button>
           </div>
@@ -309,15 +309,15 @@ export default function DashboardPresencaArcoReal({ onCadastrarSessao, showError
         <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>Carregando...</div>
       ) : (
         <>
-          <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-5">
-            <KpiCard cor="var(--color-accent)" rotulo="Sessões" valor={sessoesJanela.length} sub="no período" />
-            <KpiCard cor="#f59e0b" rotulo="Média de presença" valor={`${mediaPresenca}%`} barra={mediaPresenca} />
-            <KpiCard cor="#6366f1" rotulo="Irmãos ativos" valor={elegiveisBase.length} chips={[{ rotulo: 'Regulares', valor: stats.regulares }, { rotulo: 'Licenciados', valor: stats.licenciados }]} />
-            <KpiCard cor="#10b981" rotulo="Quadro de irmãos" valor={stats.total}
+          <div className={mobile ? 'grid grid-cols-2 gap-2 mb-3' : 'grid grid-cols-2 xl:grid-cols-4 gap-4 mb-5'}>
+            <KpiCard cor="var(--color-accent)" rotulo="Sessões" compacto={mobile} valor={sessoesJanela.length} sub="no período" />
+            <KpiCard cor="#f59e0b" rotulo="Média de presença" compacto={mobile} valor={`${mediaPresenca}%`} barra={mediaPresenca} />
+            <KpiCard cor="#6366f1" rotulo="Companheiros ativos" compacto={mobile} valor={elegiveisBase.length} chips={[{ rotulo: 'Regulares', valor: stats.regulares }, { rotulo: 'Licenciados', valor: stats.licenciados }]} />
+            <KpiCard cor="#10b981" rotulo="Quadro de companheiros" compacto={mobile} valor={stats.total}
               chips={[{ rotulo: 'Ativos', valor: elegiveisBase.length }, ...(stats.falecidos ? [{ rotulo: 'Falecidos', valor: stats.falecidos }] : []), ...(stats.desligados ? [{ rotulo: SITUACOES_ARCO_REAL.desligado.label + 's', valor: stats.desligados }] : []), ...(stats.excluidos ? [{ rotulo: 'Excluídos', valor: stats.excluidos }] : [])]} />
           </div>
 
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-5">
+          <div className={mobile ? 'grid grid-cols-1 gap-3 mb-3' : 'grid grid-cols-1 xl:grid-cols-2 gap-4 mb-5'}>
             <GraficoPizza titulo="Sessões por classificação" dados={classificacoes} />
             <GraficoPresencaMensal dados={presencaMensal} />
           </div>
@@ -330,8 +330,28 @@ export default function DashboardPresencaArcoReal({ onCadastrarSessao, showError
                 <select value={qtdRecentes} onChange={e => setQtdRecentes(Number(e.target.value))} style={selEstilo}>{[4, 6, 8, 10].map(n => <option key={n} value={n}>{n}</option>)}</select>
               </div>
             </div>
-            <div className="p-4">
-              {recentes.length === 0 ? <Vazio>Nenhuma sessão em {ano}</Vazio> : (
+            <div className={mobile ? 'px-3 py-1' : 'p-4'}>
+              {recentes.length === 0 ? <Vazio>Nenhuma sessão em {ano}</Vazio> : mobile ? (
+                <div>
+                  {recentes.map(s => {
+                    const pct = s.tem && s.elegiveis ? Math.round((s.presentes / s.elegiveis) * 100) : null;
+                    const cor = COR_CLASSIFICACAO[s.classificacao] || '#64748b';
+                    return (
+                      <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.55rem 0', borderBottom: '1px solid var(--color-border)' }}>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--color-text)' }}>{fmtDataBR(s.data_sessao)}</div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.35rem', marginTop: '0.2rem', fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>
+                            {s.classificacao && <span style={{ padding: '0.05rem 0.5rem', borderRadius: 999, fontSize: '0.66rem', fontWeight: 700, background: `${cor}26`, color: cor, border: `1px solid ${cor}55` }}>{s.classificacao}</span>}
+                            {s.tem && <span>{s.presentes}/{s.elegiveis} presentes</span>}
+                            {(visitantes[s.id] || 0) > 0 && <span>· {visitantes[s.id]} visit.</span>}
+                          </div>
+                        </div>
+                        {pct === null ? <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>Sem registro</span> : <span style={{ padding: '0.15rem 0.6rem', borderRadius: 999, fontWeight: 700, fontSize: '0.8rem', background: pct >= 80 ? 'rgba(16,185,129,0.15)' : pct >= 60 ? 'rgba(245,158,11,0.15)' : 'rgba(239,68,68,0.15)', color: pct >= 80 ? '#10b981' : pct >= 60 ? '#f59e0b' : '#ef4444' }}>{pct}%</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full">
                     <thead style={{ background: 'var(--color-surface-2)' }}>
@@ -368,10 +388,10 @@ export default function DashboardPresencaArcoReal({ onCadastrarSessao, showError
             </div>
           </div>
 
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-            <Quadro cor="#10b981" icone="🏆" titulo={`Presença 100% - ${presenca100.length} ${presenca100.length === 1 ? 'Irmão' : 'Irmãos'}`}
+          <div className={mobile ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-1 xl:grid-cols-2 gap-6'}>
+            <Quadro cor="#10b981" icone="🏆" titulo={`Presença 100% - ${presenca100.length} ${presenca100.length === 1 ? 'Companheiro' : 'Companheiros'}`}
               direita={<span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>em {ano}</span>}>
-              {presenca100.length === 0 ? <Vazio>Nenhum irmão com 100% em {ano}</Vazio> : presenca100.map(r => (
+              {presenca100.length === 0 ? <Vazio>Nenhum companheiro com 100% em {ano}</Vazio> : presenca100.map(r => (
                 <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem', marginBottom: '0.5rem', background: 'rgba(16,185,129,0.1)', borderRadius: 'var(--radius-md)' }}>
                   <span style={{ fontWeight: 500, color: 'var(--color-text)' }}>{nomeCurto(r.nome)}</span>
                   <span style={{ background: '#10b981', color: '#fff', padding: '0.25rem 0.75rem', borderRadius: 'var(--radius-md)', fontSize: '0.875rem', fontWeight: 600 }}>{r.elegiveis}</span>
@@ -391,7 +411,7 @@ export default function DashboardPresencaArcoReal({ onCadastrarSessao, showError
                   <span style={{ fontSize: '0.875rem' }}>%</span>
                 </div>
               }>
-              {ausencias.length === 0 ? <Vazio>Nenhum irmão com ≥{percentualAlerta}% de ausências no período</Vazio> : ausencias.map(r => (
+              {ausencias.length === 0 ? <Vazio>Nenhum companheiro com ≥{percentualAlerta}% de ausências no período</Vazio> : ausencias.map(r => (
                 <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem', marginBottom: '0.5rem', background: 'rgba(245,158,11,0.1)', borderRadius: 'var(--radius-md)' }}>
                   <div>
                     <p style={{ fontWeight: 500, color: 'var(--color-text)', margin: 0 }}>{nomeCurto(r.nome)}</p>
@@ -402,8 +422,8 @@ export default function DashboardPresencaArcoReal({ onCadastrarSessao, showError
               ))}
             </Quadro>
 
-            <Quadro cor="#6366f1" icone="📋" titulo={`Irmãos Licenciados - ${licenciados.length} ${licenciados.length === 1 ? 'Irmão' : 'Irmãos'}`}>
-              {licenciados.length === 0 ? <Vazio>Nenhum irmão licenciado</Vazio> : licenciados.map(r => (
+            <Quadro cor="#6366f1" icone="📋" titulo={`Companheiros Licenciados - ${licenciados.length}`}>
+              {licenciados.length === 0 ? <Vazio>Nenhum companheiro licenciado</Vazio> : licenciados.map(r => (
                 <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem', marginBottom: '0.5rem', background: 'rgba(99,102,241,0.1)', borderRadius: 'var(--radius-md)' }}>
                   <span style={{ fontWeight: 500, color: 'var(--color-text)' }}>{nomeCurto(r.nome)}</span>
                   <span style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)' }}>{r.desde ? `desde ${fmtData(r.desde)}${r.ate ? ` até ${fmtData(r.ate)}` : ''}` : ''}</span>
