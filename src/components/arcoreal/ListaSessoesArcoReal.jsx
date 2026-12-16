@@ -1,241 +1,472 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { acessoArcoReal, TELA_DA_PAGINA } from '../../config/permissoesArcoReal';
 import { supabase } from '../../supabaseClient';
-import { buscarPeriodosSituacao } from '../../utils/arcoRealMembros';
-import { situacaoNaData } from '../../utils/elegibilidadeArcoReal';
+import DashboardArcoReal from './DashboardArcoReal';
+import ArcoReal from '../financeiro/ArcoReal';
+import DashboardPresencaArcoReal from './DashboardPresencaArcoReal';
+import RegistroPresencaArcoReal from './RegistroPresencaArcoReal';
+import CadastroSessaoArcoReal from './CadastroSessaoArcoReal';
+import ListaSessoesArcoReal from './ListaSessoesArcoReal';
+import ModalVisualizarPresencaArcoReal from './ModalVisualizarPresencaArcoReal';
+import ControleAcesso from '../administracao/ControleAcesso';
+import CorpoAdministrativoArcoReal from './CorpoAdministrativoArcoReal';
+import InadimplentesArcoReal from './InadimplentesArcoReal';
+import EmailArcoReal from './EmailArcoReal';
+import EstatisticasArcoReal from './EstatisticasArcoReal';
+import VisualizarMembrosArcoReal from './VisualizarMembrosArcoReal';
+import QuadroMembrosArcoReal from './QuadroMembrosArcoReal';
+import LicencasSituacoesArcoReal from './LicencasSituacoesArcoReal';
+import DadosArcoReal from './DadosArcoReal';
+import ArquivosArcoReal from './ArquivosArcoReal';
+import CronogramaArcoReal from './CronogramaArcoReal';
+import ErroBoundaryArcoReal from './ErroBoundaryArcoReal';
+import NotificacoesArcoReal from './NotificacoesArcoReal';
+import PushMobile from '../mobile/PushMobile';
+import { ehCelular } from '../mobile/AppMobile';
+import { podeGerirAvisosArcoReal, TELAS_PUSH_ARCO_REAL, recadoArcoReal } from '../../utils/avisosArcoReal';
 
-const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-const CLASSIFICACOES = ['Econômica', 'Especial', 'Magna', 'Extraordinária'];
-const COR_CLASS = {
-  'Econômica': ['rgba(16,185,129,0.14)', '#10b981', 'rgba(16,185,129,0.35)'],
-  'Especial': ['rgba(139,92,246,0.14)', '#8b5cf6', 'rgba(139,92,246,0.35)'],
-  'Magna': ['rgba(245,158,11,0.14)', '#f59e0b', 'rgba(245,158,11,0.35)'],
-  'Extraordinária': ['rgba(239,68,68,0.14)', '#ef4444', 'rgba(239,68,68,0.35)'],
+// Logo do Arco Real — bucket público "arcoreal" no Supabase Storage
+const LOGO_ARCO_REAL = supabase.storage.from('arcoreal').getPublicUrl('logo.png').data.publicUrl;
+
+const ITENS_MENU = [
+  { id: 'dashboard', label: 'Dashboard', icone: '📊', pronto: true },
+  { id: 'visualizar-membros', label: 'Membros', icone: '🔎', pronto: true },
+  { id: 'quadro-membros', label: 'Quadro de Membros', icone: '📋', pronto: true },
+  { id: 'licencas', label: 'Licenças e Situações', icone: '🗓️', pronto: true },
+  { tipo: 'grupo', id: 'presenca', label: 'Presença Irmãos', icone: '✅', requer: 'presenca', itens: [
+    { id: 'dashboard-presenca', label: 'Dashboard', icone: '📊' },
+    { id: 'cadastro-sessao', label: 'Cadastrar Sessão', icone: '📋' },
+    { id: 'lista-sessoes', label: 'Sessões Realizadas', icone: '📑' },
+  ] },
+  { id: 'financeiro', label: 'Finanças', icone: '💰', pronto: true, requer: 'financeiro' },
+  { id: 'inadimplentes', label: 'Inadimplentes', icone: '⚠️', pronto: true, requer: 'financeiro' },
+  { id: 'email-financeiro', label: 'E-mails', icone: '✉️', pronto: true, requer: 'email' },
+  { id: 'estatisticas', label: 'Estatísticas', icone: '📈', pronto: true },
+  { id: 'cronograma', label: 'Cronograma', icone: '📅', pronto: true },
+  { id: 'corpo-admin', label: 'Corpo Administrativo', icone: '🏛️', pronto: true },
+  { id: 'dados-arco-real', label: 'Dados do Arco Real', icone: '🔺', pronto: true },
+  { id: 'arquivos', label: 'Arquivos', icone: '📁', pronto: true },
+  // Avisos e Notificações: por enquanto só Administrador e 1º Principal (fora da grade de permissões)
+  { id: 'notificacoes', label: 'Avisos e Notificações', icone: '🔔', pronto: true, especial: 'avisos' },
+  { id: 'controle-acesso', label: 'Controle de Acesso', icone: '🔐', pronto: true, requer: 'usuarios' },
+];
+
+// Nome bonito de cada tela do Arco Real pro Controle de Acesso — mesmo
+// texto do menu lateral. 'dashboard' e 'controle-acesso' ficam de fora de
+// propósito (a própria tela de controle de acesso não precisa se auto-logar).
+const PAGINAS_PRESENCA = ['dashboard-presenca', 'cadastro-sessao', 'lista-sessoes'];
+
+const NOMES_TELAS_ARCO_REAL = {
+  'cronograma': '📅 Arco Real / Cronograma',
+  'visualizar-membros': '🔎 Arco Real / Membros',
+  'quadro-membros': '📋 Arco Real / Quadro de Membros',
+  'licencas': '🗓️ Arco Real / Licenças e Situações',
+  'dashboard-presenca': '📊 Arco Real / Presença / Dashboard',
+  'cadastro-sessao': '📋 Arco Real / Presença / Cadastrar Sessão',
+  'lista-sessoes': '📑 Arco Real / Presença / Sessões Realizadas',
+  'financeiro': '💰 Arco Real / Finanças',
+  'inadimplentes': '⚠️ Arco Real / Inadimplentes',
+  'email-financeiro': '✉️ Arco Real / E-mails',
+  'estatisticas': '📈 Arco Real / Estatísticas',
+  'corpo-admin': '🏛️ Arco Real / Corpo Administrativo',
+  'dados-arco-real': '🔺 Arco Real / Dados do Arco Real',
+  'arquivos': '📁 Arco Real / Arquivos',
+  'notificacoes': '🔔 Arco Real / Avisos e Notificações',
 };
-const corClass = (n) => COR_CLASS[n] || ['var(--color-surface-2)', 'var(--color-text-muted)', 'var(--color-border)'];
-const corPct = (p) => (p >= 70 ? '#10b981' : p >= 50 ? '#f59e0b' : '#ef4444');
-const fmtBR = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
 
-const paginar = async (montar) => {
-  let todos = [], de = 0;
-  while (true) {
-    const { data, error } = await montar().range(de, de + 999);
-    if (error) throw error;
-    todos = todos.concat(data || []);
-    if (!data || data.length < 1000) break;
-    de += 1000;
-  }
-  return todos;
+// Presença no celular: além do navegador de celular, pega o celular em "modo site para computador"
+// (iPhone/Android que se apresentam como PC) e a janela estreita.
+const telaDeCelular = () => {
+  try {
+    if (ehCelular()) return true;
+    if (window.innerWidth <= 768) return true;
+    const toque = (navigator.maxTouchPoints || 0) > 0;
+    const ladoMenor = Math.min(window.screen?.width || 9999, window.screen?.height || 9999);
+    return toque && ladoMenor <= 900;
+  } catch (e) { return false; }
 };
 
-const pilula = (bg, cor, borda) => ({ display: 'inline-flex', alignItems: 'center', padding: '0.15rem 0.6rem', borderRadius: 999, fontSize: '0.7rem', fontWeight: 700, background: bg, color: cor, border: `1px solid ${borda}`, whiteSpace: 'nowrap' });
-const filtroSel = { height: '2.1rem', padding: '0 0.6rem', background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', fontSize: '0.8rem' };
-const btnIcone = (cor) => ({ width: 34, height: 34, borderRadius: 8, border: `1px solid ${cor}55`, background: `${cor}1f`, color: cor, cursor: 'pointer', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' });
+export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = null, podeVoltarLoja, onTrocarSistema, onSair, showSuccess, showError, successMessage, errorMessage }) {
+  const [pagina, setPagina] = useState('dashboard');
+  const [sessaoPresencaId, setSessaoPresencaId] = useState(null); // sessão aberta na tela de Registro de Presença
+  const [sessaoVisualizarId, setSessaoVisualizarId] = useState(null); // modal de visualizar presença
+  const [grupoPresencaAberto, setGrupoPresencaAberto] = useState(false);
+  const [menuAberto, setMenuAberto] = useState(true); // sidebar aberta/recolhida (desktop) ou dentro/fora (mobile)
 
-// "Sessões Realizadas" — mesma ideia da ListaSessoes da Loja: sessões do ano
-// agrupadas por mês (recolhíveis), com presença, visitantes e ações numa linha só.
-export default function ListaSessoesArcoReal({ podeEditar, onVisualizar, onEditarPresenca, onNovaSessao, showSuccess, showError }) {
-  const [loading, setLoading] = useState(true);
-  const [sessoes, setSessoes] = useState([]);
-  const [stats, setStats] = useState({});      // { sessaoId: { total, pres, just, injust, lic } }
-  const [visitantes, setVisitantes] = useState({});
-  const [anos, setAnos] = useState([new Date().getFullYear()]);
-  const [ano, setAno] = useState(new Date().getFullYear());
-  const [classFiltro, setClassFiltro] = useState('');
-  const [fechados, setFechados] = useState({}); // meses recolhidos
-  const [excluindo, setExcluindo] = useState(null);
+  // ── Acesso por tela ─────────────────────────────────────────────────────
+  // Sem grade personalizada (usuarios.permissoes_arco_real vazio), vale a regra
+  // de sempre, derivada das permissões atuais — nada muda para quem não foi
+  // configurado. Com grade, cada tela tem Nenhum / Ver / Editar só no Arco Real
+  // (as permissões da Loja não são tocadas). Admin/Venerável: tudo liberado.
+  const acesso = useMemo(() => acessoArcoReal(userData, permissoes), [userData, permissoes]);
+  const pers = acesso.personalizado;
+  const nivel = (tela) => acesso.mapa[tela] || 'nenhum';
+  const telaDaPagina = TELA_DA_PAGINA[pagina];
+  const bloqueada = !!telaDaPagina && nivel(telaDaPagina) === 'nenhum';
 
+  const podeEditarPresenca = nivel('presenca') === 'editar';
+  const podeEditarFinanceiro = nivel('financeiro') === 'editar';
+  const editar = (tela, legado) => (pers ? nivel(tela) === 'editar' : legado);
+  // Objetos de permissão repassados às telas (na grade personalizada, sobrescrevem o que a tela lê)
+  const permMembros = pers ? { ...permissoes, canEdit: editar('membros'), canEditMembers: editar('membros') } : permissoes;
+  const permCorpo   = pers ? { ...permissoes, canEditMembers: editar('corpo_admin') } : permissoes;
+  const permEmail   = pers ? { ...permissoes, canViewFinancial: editar('email'), canEditMembers: editar('email') } : permissoes;
+  const permCrono   = pers ? { canEdit: editar('cronograma'), canEditMembers: editar('cronograma') } : { canEdit: !!permissoes?.canEditMembers, canEditMembers: !!permissoes?.canEditMembers };
+
+  const emPresenca = PAGINAS_PRESENCA.includes(pagina);
+  const telaDoItem = (item) => (item.tipo === 'grupo' ? 'presenca' : TELA_DA_PAGINA[item.id]);
+  // Tela de Avisos e Notificações: só Administrador e 1º Principal da gestão atual
+  const [podeAvisos, setPodeAvisos] = useState(false);
   useEffect(() => {
-    (async () => {
-      const { data } = await supabase.from('arco_real_sessoes').select('data_sessao');
-      const lista = [...new Set([...(data || []).map(s => new Date(s.data_sessao + 'T00:00:00').getFullYear()), new Date().getFullYear()])].sort((a, b) => b - a);
-      setAnos(lista);
-      if (!lista.includes(ano)) setAno(lista[0]);
-    })();
+    let vivo = true;
+    podeGerirAvisosArcoReal(userData, meuMembroId).then((ok) => { if (vivo) setPodeAvisos(!!ok); });
+    return () => { vivo = false; };
+  }, [userData?.id, userData?.nivel_acesso, userData?.cargo, meuMembroId]);
+
+  const itensMenuVisiveis = ITENS_MENU.filter(item => (item.especial === 'avisos' ? podeAvisos : nivel(telaDoItem(item)) !== 'nenhum'));
+
+  // Se a tela inicial (Dashboard) estiver bloqueada, abre a primeira liberada
+  useEffect(() => {
+    if (!bloqueada) return;
+    const prim = ITENS_MENU.find(i => nivel(telaDoItem(i)) !== 'nenhum');
+    if (prim) setPagina(prim.tipo === 'grupo' ? prim.itens[0].id : prim.id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { carregar(); }, [ano]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Guarda quais telas do Arco Real já foram registradas nesta passagem
+  // pelo módulo (zera se ele sair e entrar de novo, o que é aceitável).
+  const telasJaAcessadasRef = useRef(new Set());
 
-  const carregar = async () => {
-    setLoading(true);
-    try {
-      const { data: ss, error } = await supabase.from('arco_real_sessoes').select('*')
-        .gte('data_sessao', `${ano}-01-01`).lte('data_sessao', `${ano}-12-31`).order('data_sessao', { ascending: false });
-      if (error) throw error;
-      setSessoes(ss || []);
-      const ids = (ss || []).map(s => s.id);
-      const st = {}, vis = {};
-      if (ids.length) {
-        const [{ data: membros }, periodos, regs, vs] = await Promise.all([
-          supabase.from('arco_real_membros').select('id, situacao, ativo, data_exaltacao, data_nascimento, homenagem'),
-          buscarPeriodosSituacao(),
-          paginar(() => supabase.from('arco_real_registros_presenca').select('sessao_id, membro_id, presente, justificativa').in('sessao_id', ids)),
-          paginar(() => supabase.from('arco_real_visitantes_sessao').select('id, sessao_id').in('sessao_id', ids)),
-        ]);
-        const mm = new Map((membros || []).map(m => [m.id, m]));
-        const dataDe = new Map((ss || []).map(s => [s.id, s.data_sessao]));
-        regs.forEach(r => {
-          const m = mm.get(r.membro_id), dt = dataDe.get(r.sessao_id);
-          if (!m || !dt || !situacaoNaData(m, periodos, dt).elegivel) return; // não elegível na data: ignora
-          const x = st[r.sessao_id] || (st[r.sessao_id] = { total: 0, pres: 0, just: 0, injust: 0, lic: 0 });
-          x.total++;
-          if (r.presente) x.pres++;
-          else if (situacaoNaData(m, periodos, dt).licenca) x.lic++;
-          else if (r.justificativa) x.just++;
-          else x.injust++;
-        });
-        vs.forEach(v => { vis[v.sessao_id] = (vis[v.sessao_id] || 0) + 1; });
-      }
-      setStats(st); setVisitantes(vis);
-    } catch (e) {
-      console.error(e);
-      showError?.('Erro ao carregar sessões.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Registra "acessou a tela X" do Arco Real — só uma vez, mesma lógica
+  // já usada nas telas da Loja (App.jsx).
+  useEffect(() => {
+    if (!userData?.id) return;
+    if (!NOMES_TELAS_ARCO_REAL[pagina]) return;
+    if (telasJaAcessadasRef.current.has(pagina)) return;
 
-  const filtradas = useMemo(() => sessoes.filter(s => !classFiltro || (classFiltro === '__sem' ? !s.classificacao : s.classificacao === classFiltro)), [sessoes, classFiltro]);
-  const grupos = useMemo(() => {
-    const g = [];
-    filtradas.forEach(s => {
-      const chave = s.data_sessao.slice(0, 7);
-      const ult = g[g.length - 1];
-      if (ult && ult.chave === chave) ult.itens.push(s); else g.push({ chave, mes: parseInt(chave.slice(5), 10), itens: [s] });
+    telasJaAcessadasRef.current.add(pagina);
+    supabase.from('logs_acesso').insert({
+      usuario_id: userData.id,
+      acao: 'acessar_tela',
+      detalhes: `Acessou: ${NOMES_TELAS_ARCO_REAL[pagina]}`,
+      user_agent: navigator.userAgent,
+      created_at: new Date().toISOString()
+    }).then(({ error }) => {
+      if (error) console.error('Erro ao registrar acesso à tela (Arco Real):', error);
     });
-    return g;
-  }, [filtradas]);
+  }, [pagina, userData?.id]);
 
-  const pctSessao = (id) => { const x = stats[id]; return x && x.total > 0 ? Math.round((x.pres / x.total) * 100) : null; };
-  const mediaGrupo = (itens) => {
-    const ps = itens.map(s => pctSessao(s.id)).filter(p => p !== null);
-    return ps.length ? Math.round(ps.reduce((a, b) => a + b, 0) / ps.length) : null;
-  };
-
-  const excluir = async () => {
-    const alvo = excluindo; setExcluindo(null);
+  // Aviso (push) do Arco Real: abre a tela indicada em ?tela=ar-... ou no recado
+  // deixado pelo service worker (iPhone às vezes abre o app sem a URL do aviso).
+  useEffect(() => {
+    const abrirTela = (t) => {
+      const destino = TELAS_PUSH_ARCO_REAL[t];
+      if (!destino) return;
+      setPagina(destino);
+      if (PAGINAS_PRESENCA.includes(destino)) setGrupoPresencaAberto(true);
+      if (window.innerWidth < 768) setMenuAberto(false);
+    };
     try {
-      const { error } = await supabase.from('arco_real_sessoes').delete().eq('id', alvo.id).select();
-      if (error) throw error;
-      showSuccess?.('Sessão excluída com sucesso!');
-      carregar();
-    } catch { showError?.('Erro ao excluir sessão.'); }
-  };
+      const url = new URL(window.location.href);
+      const t = url.searchParams.get('tela');
+      if (t && t.startsWith('ar-')) {
+        abrirTela(t);
+        url.searchParams.delete('tela'); url.searchParams.delete('area');
+        window.history.replaceState({}, '', url.pathname + (url.search || '') + url.hash);
+      }
+    } catch (e) { /* ignora */ }
+    const lerRecado = () => { recadoArcoReal({ apagar: true }).then((t) => { if (t) abrirTela(t); }); };
+    lerRecado();
+    const aoMensagem = (ev) => { if (ev?.data?.tipo === 'abrir' && String(ev.data.tela || '').startsWith('ar-')) abrirTela(ev.data.tela); };
+    const aoVoltar = () => { if (document.visibilityState === 'visible') lerRecado(); };
+    try { navigator.serviceWorker?.addEventListener('message', aoMensagem); } catch (e) { /* ignora */ }
+    document.addEventListener('visibilitychange', aoVoltar);
+    return () => {
+      try { navigator.serviceWorker?.removeEventListener('message', aoMensagem); } catch (e) { /* ignora */ }
+      document.removeEventListener('visibilitychange', aoVoltar);
+    };
+  }, []);
 
-  const totalAno = sessoes.length;
-  const pctAno = (() => { const ps = sessoes.map(s => pctSessao(s.id)).filter(p => p !== null); return ps.length ? Math.round(ps.reduce((a, b) => a + b, 0) / ps.length) : null; })();
+  // No celular o menu some da tela (off-canvas) ao navegar, pra liberar
+  // espaço pro conteúdo — no desktop ele continua aberto normalmente.
+  const selecionarPagina = (id) => {
+    setPagina(id);
+    if (PAGINAS_PRESENCA.includes(id)) setGrupoPresencaAberto(true);
+    setSessaoPresencaId(null);
+    setSessaoVisualizarId(null);
+    if (window.innerWidth < 768) setMenuAberto(false);
+  };
 
   return (
-    <div style={{ padding: '1.5rem', maxWidth: '100%' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem' }}>
-        <div>
-          <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--color-text)', margin: 0 }}>📑 Sessões Realizadas</h2>
-          <p style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', margin: '0.2rem 0 0' }}>{totalAno} sessão(ões) em {ano}{pctAno !== null ? ` · presença média ${pctAno}%` : ''}</p>
-        </div>
-        {podeEditar && onNovaSessao && (
-          <button onClick={onNovaSessao} style={{ height: '2.5rem', padding: '0 1.1rem', background: 'var(--color-accent)', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: 700, cursor: 'pointer' }}>➕ Nova Sessão</button>
-        )}
+    <div className="flex min-h-screen" style={{ background: 'var(--color-bg)' }}>
+      {/* Barra superior — visível só no celular, com botão para abrir o menu */}
+      <div
+        className="md:hidden fixed top-0 left-0 right-0 z-30 flex items-center gap-3 px-4"
+        style={{ height: '3.25rem', background: 'linear-gradient(135deg,#1e3a5f,#2d6a9f)' }}
+      >
+        <button
+          onClick={() => setMenuAberto(true)}
+          aria-label="Abrir menu"
+          style={{ color: '#fff', fontSize: '1.4rem', background: 'transparent', border: 'none', cursor: 'pointer', lineHeight: 1 }}
+        >
+          ☰
+        </button>
+        <span style={{ color: '#fff', fontWeight: '800', fontSize: '0.85rem' }}>Arco Real</span>
       </div>
 
-      <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)', overflow: 'hidden' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.6rem', padding: '0.75rem 1.25rem', background: 'var(--color-surface-2)', borderBottom: '1px solid var(--color-border)' }}>
-          <select value={ano} onChange={e => setAno(Number(e.target.value))} style={filtroSel} aria-label="Ano">{anos.map(a => <option key={a} value={a}>{a}</option>)}</select>
-          <select value={classFiltro} onChange={e => setClassFiltro(e.target.value)} style={filtroSel} aria-label="Classificação">
-            <option value="">Todas as classificações</option>
-            {CLASSIFICACOES.map(c => <option key={c} value={c}>{c}</option>)}
-            <option value="__sem">Sem classificação</option>
-          </select>
-          {grupos.length > 0 && (
-            <button onClick={() => setFechados(grupos.every(g => fechados[g.chave]) ? {} : Object.fromEntries(grupos.map(g => [g.chave, true])))} style={{ background: 'none', border: 'none', color: 'var(--color-accent)', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}>
-              {grupos.every(g => fechados[g.chave]) ? 'Expandir todos' : 'Recolher todos'}
+      {/* Fundo escuro atrás do menu — só aparece no celular quando o menu está aberto */}
+      {menuAberto && (
+        <div
+          onClick={() => setMenuAberto(false)}
+          className="md:hidden fixed inset-0 z-40"
+          style={{ background: 'rgba(0,0,0,0.55)' }}
+        />
+      )}
+
+      {/* Botão para reabrir o menu no desktop, quando ele está recolhido */}
+      {!menuAberto && (
+        <button
+          onClick={() => setMenuAberto(true)}
+          aria-label="Abrir menu"
+          title="Abrir menu"
+          className="hidden md:flex"
+          style={{ position: 'fixed', top: '1rem', left: '1rem', zIndex: 30, width: '2.4rem', height: '2.4rem', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg,#1e3a5f,#2d6a9f)', border: 'none', borderRadius: '50%', color: '#fff', fontSize: '1.2rem', cursor: 'pointer', boxShadow: '0 4px 12px rgba(0,0,0,0.35)' }}
+        >
+          ☰
+        </button>
+      )}
+
+      {/* SIDEBAR — 100% dedicada ao Arco Real, sem nenhum item da Loja */}
+      <aside
+        className={`w-64 fixed h-screen shadow-2xl flex flex-col z-50 transform transition-transform duration-300 ${menuAberto ? 'translate-x-0' : '-translate-x-full'}`}
+        style={{ background: 'linear-gradient(180deg, #111827 0%, #1f2937 100%)', borderRight: '2px solid #2d6a9f' }}
+      >
+        <div style={{ padding: '1.25rem 1rem', background: 'linear-gradient(135deg,#1e3a5f,#2d6a9f)', textAlign: 'center', position: 'relative' }}>
+          {/* Botão X — recolhe o menu (funciona no celular e no desktop) */}
+          <button
+            onClick={() => setMenuAberto(false)}
+            aria-label="Fechar menu"
+            title="Fechar menu"
+            style={{ position: 'absolute', top: '0.6rem', right: '0.6rem', width: '1.9rem', height: '1.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.3)', borderRadius: '50%', color: '#fff', fontSize: '1rem', cursor: 'pointer', lineHeight: 1 }}
+          >
+            ✕
+          </button>
+          <img src={LOGO_ARCO_REAL} alt="Arco Real" style={{ width: '4rem', height: '4rem', objectFit: 'contain', margin: '0 auto 0.6rem' }} />
+          <p style={{ color: '#fff', fontWeight: '800', fontSize: '0.9rem', lineHeight: 1.2 }}>Capítulo Guardiões da Aliança nº 04</p>
+          <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: '0.68rem', marginTop: '0.3rem' }}>{userData?.nome}</p>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto py-2">
+          {itensMenuVisiveis.map(item => item.tipo === 'grupo' ? (
+            <div key={item.id}>
+              <button
+                onClick={() => setGrupoPresencaAberto(v => !v)}
+                className="w-full px-4 py-2.5 flex items-center gap-2 text-sm transition"
+                style={{
+                  background: PAGINAS_PRESENCA.includes(pagina) ? 'rgba(45,106,159,0.18)' : 'transparent',
+                  borderLeft: PAGINAS_PRESENCA.includes(pagina) ? '4px solid #2d6a9f' : '4px solid transparent',
+                  color: '#fff', cursor: 'pointer',
+                }}
+              >
+                <span>{item.icone}</span>
+                <span className="font-semibold">{item.label}</span>
+                <span style={{ marginLeft: 'auto', fontSize: '0.65rem', opacity: 0.7 }}>{grupoPresencaAberto ? '▼' : '▶'}</span>
+              </button>
+              {grupoPresencaAberto && item.itens.filter(sub => sub.id !== 'cadastro-sessao' || podeEditarPresenca).map(sub => (
+                <button
+                  key={sub.id}
+                  onClick={() => selecionarPagina(sub.id)}
+                  className="w-full flex items-center gap-2 text-sm transition"
+                  style={{
+                    padding: '0.5rem 1rem 0.5rem 2.25rem',
+                    background: pagina === sub.id ? 'rgba(45,106,159,0.25)' : 'transparent',
+                    borderLeft: pagina === sub.id ? '4px solid #2d6a9f' : '4px solid transparent',
+                    color: pagina === sub.id ? '#fff' : 'rgba(255,255,255,0.8)', cursor: 'pointer',
+                  }}
+                >
+                  <span>{sub.icone}</span>
+                  <span className="font-semibold">{sub.label}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <button
+              key={item.id}
+              disabled={!item.pronto}
+              onClick={() => { if (item.pronto) selecionarPagina(item.id); }}
+              className="w-full px-4 py-2.5 flex items-center gap-2 text-sm transition"
+              style={{
+                background: pagina === item.id && item.pronto ? 'rgba(45,106,159,0.25)' : 'transparent',
+                borderLeft: pagina === item.id && item.pronto ? '4px solid #2d6a9f' : '4px solid transparent',
+                color: item.pronto ? '#fff' : 'rgba(255,255,255,0.35)',
+                cursor: item.pronto ? 'pointer' : 'not-allowed',
+              }}
+            >
+              <span>{item.icone}</span>
+              <span className="font-semibold">{item.label}</span>
+              {!item.pronto && <span style={{ marginLeft: 'auto', fontSize: '0.62rem', fontWeight: '700', background: 'rgba(255,255,255,0.1)', padding: '0.1rem 0.4rem', borderRadius: '999px' }}>em breve</span>}
+            </button>
+          ))}
+        </nav>
+
+        <div style={{ padding: '0.75rem 1rem', borderTop: '1px solid rgba(45,106,159,0.4)', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+          {podeVoltarLoja && (
+            <button
+              onClick={onTrocarSistema}
+              className="w-full px-3 py-2 flex items-center gap-2 text-xs rounded transition"
+              style={{ background: 'rgba(255,255,255,0.08)', color: '#fff', cursor: 'pointer' }}
+            >
+              🔁 Trocar para Loja Acácia
             </button>
           )}
+          <button
+            onClick={onSair}
+            className="w-full px-3 py-2 flex items-center gap-2 text-xs rounded transition"
+            style={{ background: 'transparent', color: 'rgba(255,255,255,0.6)', cursor: 'pointer' }}
+          >
+            🚪 Sair
+          </button>
         </div>
+      </aside>
 
-        {loading ? (
-          <div style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>Carregando...</div>
-        ) : grupos.length === 0 ? (
-          <div style={{ padding: '3rem 1rem', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: '0.875rem' }}>
-            <p style={{ fontSize: '2rem', margin: '0 0 0.5rem' }}>📭</p>Nenhuma sessão em {ano}.
-          </div>
-        ) : grupos.map(g => {
-          const aberto = !fechados[g.chave];
-          const media = mediaGrupo(g.itens);
-          return (
-            <div key={g.chave}>
-              <button onClick={() => setFechados(f => ({ ...f, [g.chave]: aberto }))} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.6rem 1.25rem', background: 'var(--color-bg)', border: 'none', borderBottom: '1px solid var(--color-border)', cursor: 'pointer', textAlign: 'left' }}>
-                <span style={{ color: 'var(--color-accent)', fontSize: '0.8rem' }}>{aberto ? '▼' : '▶'}</span>
-                <span style={{ fontWeight: 800, color: 'var(--color-text)', fontSize: '0.95rem' }}>📅 {MESES[g.mes - 1]} de {g.chave.slice(0, 4)}</span>
-                <span style={{ marginLeft: 'auto', display: 'flex', gap: '0.4rem' }}>
-                  <span style={pilula('var(--color-surface-2)', 'var(--color-text-muted)', 'var(--color-border)')}>{g.itens.length} {g.itens.length === 1 ? 'sessão' : 'sessões'}</span>
-                  {media !== null && <span style={pilula(`${corPct(media)}22`, corPct(media), `${corPct(media)}55`)}>presença média {media}%</span>}
-                </span>
-              </button>
-
-              {aberto && g.itens.map(s => {
-                const x = stats[s.id];
-                const p = pctSessao(s.id);
-                const [bg, cor, bd] = corClass(s.classificacao);
-                const futura = s.data_sessao > new Date().toISOString().slice(0, 10);
-                return (
-                  <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', padding: '0.75rem 1.25rem', borderBottom: '1px solid var(--color-border)' }}>
-                    <div style={{ width: 96, flexShrink: 0 }}>
-                      <div style={{ fontWeight: 800, color: 'var(--color-text)', fontSize: '0.9rem' }}>{fmtBR(s.data_sessao)}</div>
-                      <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>{['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'][new Date(s.data_sessao + 'T00:00:00').getDay()]}</div>
-                    </div>
-
-                    <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-                      {s.classificacao ? <span style={pilula(bg, cor, bd)}>{s.classificacao}</span> : <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>Sem classificação</span>}
-                      {s.observacoes && <p style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', margin: '0.3rem 0 0', wordBreak: 'break-word' }}>💬 {s.observacoes}</p>}
-                    </div>
-
-                    <div style={{ flex: '0 0 190px', textAlign: 'center' }}>
-                      {futura ? <span style={pilula('var(--color-surface-2)', 'var(--color-text-muted)', 'var(--color-border)')}>🗓 Agendada</span>
-                        : !x ? <span style={pilula('rgba(245,158,11,0.14)', '#f59e0b', 'rgba(245,158,11,0.35)')}>⚠ Sem registro</span>
-                        : (
-                          <>
-                            <span style={pilula(`${corPct(p)}22`, corPct(p), `${corPct(p)}55`)}>{p}% ({x.pres}/{x.total})</span>
-                            <div style={{ height: 5, borderRadius: 999, background: 'var(--color-border)', margin: '0.35rem 0.5rem' }}><div style={{ width: `${p}%`, height: '100%', borderRadius: 999, background: corPct(p) }} /></div>
-                            <div style={{ fontSize: '0.68rem', color: 'var(--color-text-muted)' }}>
-                              {x.total - x.pres} ausente(s){x.just > 0 && ` · ${x.just} justif.`}{x.lic > 0 && ` · ${x.lic} lic.`}
-                            </div>
-                          </>
-                        )}
-                    </div>
-
-                    <div style={{ width: 56, textAlign: 'center', flexShrink: 0 }} title="Visitantes">
-                      <span style={pilula('rgba(59,130,246,0.14)', '#3b82f6', 'rgba(59,130,246,0.35)')}>👥 {visitantes[s.id] || 0}</span>
-                    </div>
-
-                    <div style={{ display: 'flex', gap: '0.4rem', flexShrink: 0 }}>
-                      <button style={btnIcone('#10b981')} title="Visualizar presença" onClick={() => onVisualizar?.(s.id)}>👁️</button>
-                      {podeEditar && <button style={btnIcone('#3b82f6')} title="Registrar / editar presença" onClick={() => onEditarPresenca?.(s.id)}>📋</button>}
-                      {podeEditar && <button style={btnIcone('#ef4444')} title="Excluir sessão" onClick={() => setExcluindo(s)}>🗑️</button>}
-                    </div>
-                  </div>
-                );
-              })}
+      {/* CONTEÚDO */}
+      <main
+        className={`flex-1 transition-all duration-300 pt-14 md:pt-0 ${menuAberto ? 'md:ml-64' : 'md:ml-0'}`}
+      >
+        {/* Mensagens de sucesso/erro — o App.jsx já dispara showSuccess/showError,
+            mas o banner que ele mesmo desenha só existe na árvore da Loja; sem
+            este bloco aqui, nada aparece enquanto o usuário está no Arco Real.
+            Fixo e com z-index alto pra aparecer mesmo com um modal aberto por cima. */}
+        {errorMessage && (
+          <div style={{ position: 'fixed', top: '1rem', left: '50%', transform: 'translateX(-50%)', zIndex: 20000, maxWidth: '90vw', width: '32rem' }}>
+            <div style={{ background: '#1f1315', border: '1px solid #ef4444', borderLeft: '4px solid #ef4444', color: '#fca5a5', padding: '0.85rem 1rem', borderRadius: 'var(--radius-md)', fontWeight: 600, fontSize: '0.85rem', boxShadow: '0 10px 30px rgba(0,0,0,0.4)' }}>
+              {errorMessage}
             </div>
-          );
-        })}
-      </div>
-
-      {excluindo && (
-        <div onClick={() => setExcluindo(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
-          <div onClick={e => e.stopPropagation()} style={{ background: 'var(--color-surface)', borderRadius: 'var(--radius-xl)', border: '1px solid var(--color-border)', borderTop: '3px solid #ef4444', width: '100%', maxWidth: 420, padding: '1.4rem' }}>
-            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--color-text)' }}>🗑️ Excluir sessão?</h3>
-            <p style={{ margin: '0.75rem 0 0', fontSize: '0.9rem', color: 'var(--color-text)' }}><strong>{fmtBR(excluindo.data_sessao)}</strong>{excluindo.classificacao ? ` · ${excluindo.classificacao}` : ''}</p>
-            {stats[excluindo.id]?.total > 0 && (
-              <div style={{ marginTop: '0.75rem', padding: '0.65rem 0.8rem', borderRadius: 'var(--radius-md)', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.35)', fontSize: '0.8rem', color: 'var(--color-text)' }}>
-                ⚠️ Esta sessão tem <strong>{stats[excluindo.id].total} registros de presença</strong>. A exclusão pode apagá-los junto e afeta os relatórios.
-              </div>
+          </div>
+        )}
+        {successMessage && (
+          <div style={{ position: 'fixed', top: '1rem', left: '50%', transform: 'translateX(-50%)', zIndex: 20000, maxWidth: '90vw', width: '32rem' }}>
+            <div style={{ background: '#0f1f19', border: '1px solid #10b981', borderLeft: '4px solid #10b981', color: '#6ee7b7', padding: '0.85rem 1rem', borderRadius: 'var(--radius-md)', fontWeight: 600, fontSize: '0.85rem', boxShadow: '0 10px 30px rgba(0,0,0,0.4)' }}>
+              {successMessage}
+            </div>
+          </div>
+        )}
+        {/* Celular: botão para ativar os avisos (push) — o mesmo da Loja; um aparelho serve para os dois */}
+        {ehCelular() && (
+          <div style={{ padding: '0.75rem 1rem 0' }}>
+            <PushMobile />
+          </div>
+        )}
+        <ErroBoundaryArcoReal chave={pagina}>
+        {!bloqueada && (<>
+        {pagina === 'dashboard' && <DashboardArcoReal />}
+        {pagina === 'cronograma' && (
+          <CronogramaArcoReal showSuccess={showSuccess} showError={showError} userEmail={userData?.email} permissoes={permCrono} />
+        )}
+        {pagina === 'visualizar-membros' && (
+          <VisualizarMembrosArcoReal permissoes={permMembros} meuMembroId={meuMembroId} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'quadro-membros' && (
+          <QuadroMembrosArcoReal showError={showError} />
+        )}
+        {pagina === 'licencas' && (
+          <LicencasSituacoesArcoReal podeEditar={editar('licencas', !!permissoes?.canEditMembers)} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'dados-arco-real' && (
+          <DadosArcoReal podeEditar={editar('dados_arco', !!permissoes?.canEditMembers)} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'arquivos' && (
+          <ArquivosArcoReal podeEditar={editar('arquivos', !!permissoes?.canEditMembers)} userData={userData} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'financeiro' && (
+          <ArcoReal
+            isOpen={true}
+            modoPagina={true}
+            somenteLeitura={pers && !podeEditarFinanceiro}
+            showSuccess={showSuccess}
+            showError={showError}
+          />
+        )}
+        {emPresenca && podeEditarPresenca && sessaoPresencaId !== null && (
+          <RegistroPresencaArcoReal
+            sessaoId={sessaoPresencaId}
+            onVoltar={() => setSessaoPresencaId(null)}
+            showSuccess={showSuccess}
+            showError={showError}
+            mobile={telaDeCelular()}
+          />
+        )}
+        {emPresenca && (sessaoPresencaId === null || !podeEditarPresenca) && (
+          <>
+            {pagina === 'dashboard-presenca' && (
+              <DashboardPresencaArcoReal
+                onCadastrarSessao={podeEditarPresenca ? () => selecionarPagina('cadastro-sessao') : undefined}
+                showError={showError}
+              />
             )}
-            <div style={{ display: 'flex', gap: '0.65rem', marginTop: '1.25rem' }}>
-              <button onClick={() => setExcluindo(null)} style={{ flex: 1, height: '2.6rem', background: 'transparent', color: 'var(--color-text-muted)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', fontWeight: 600, cursor: 'pointer' }}>Cancelar</button>
-              <button onClick={excluir} style={{ flex: 1, height: '2.6rem', background: '#ef4444', color: '#fff', border: 'none', borderRadius: 'var(--radius-md)', fontWeight: 700, cursor: 'pointer' }}>Excluir</button>
-            </div>
+            {pagina === 'cadastro-sessao' && podeEditarPresenca && (
+              <CadastroSessaoArcoReal onSuccess={() => {}} onRegistrarPresenca={(id) => setSessaoPresencaId(id)} />
+            )}
+            {pagina === 'lista-sessoes' && (
+              <ListaSessoesArcoReal
+                podeEditar={podeEditarPresenca}
+                onVisualizar={(id) => setSessaoVisualizarId(id)}
+                onEditarPresenca={(id) => setSessaoPresencaId(id)}
+                onNovaSessao={() => selecionarPagina('cadastro-sessao')}
+                showSuccess={showSuccess}
+                showError={showError}
+              />
+            )}
+          </>
+        )}
+        {sessaoVisualizarId !== null && (
+          <ModalVisualizarPresencaArcoReal
+            sessaoId={sessaoVisualizarId}
+            onFechar={() => setSessaoVisualizarId(null)}
+            onEditar={podeEditarPresenca ? (id) => { setSessaoVisualizarId(null); setSessaoPresencaId(id); } : undefined}
+            mobile={telaDeCelular()}
+          />
+        )}
+        {pagina === 'controle-acesso' && (
+          <div className="p-6">
+            <ControleAcesso userData={userData} showSuccess={showSuccess} showError={showError} escopo="arco_real" />
           </div>
-        </div>
-      )}
+        )}
+        {pagina === 'inadimplentes' && (
+          <InadimplentesArcoReal podeGerenciar={nivel('inadimplentes') !== 'nenhum'} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'email-financeiro' && (
+          <EmailArcoReal permissoes={permEmail} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'corpo-admin' && (
+          <CorpoAdministrativoArcoReal permissoes={permCorpo} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'notificacoes' && podeAvisos && (
+          <NotificacoesArcoReal showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'notificacoes' && !podeAvisos && (
+          <div className="p-10 text-center" style={{ color: 'var(--color-text-muted)' }}>
+            <p style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>🔒</p>
+            <p>Somente o Administrador e o 1º Principal acessam Avisos e Notificações.</p>
+          </div>
+        )}
+        {pagina === 'estatisticas' && (
+          <EstatisticasArcoReal podeVerFinanceiro={nivel('financeiro') !== 'nenhum' || (!pers && !!permissoes?.canViewFinancial)} />
+        )}
+        </>)}
+        </ErroBoundaryArcoReal>
+        {bloqueada && (
+          <div className="p-10 text-center" style={{ color: 'var(--color-text-muted)' }}>
+            <p style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>🔒</p>
+            <p>Você não tem permissão para acessar esta tela.</p>
+          </div>
+        )}
+        {pagina !== 'dashboard' && pagina !== 'cronograma' && pagina !== 'visualizar-membros' && pagina !== 'quadro-membros' && pagina !== 'licencas' && pagina !== 'dados-arco-real' && pagina !== 'arquivos' && pagina !== 'financeiro' && !emPresenca && pagina !== 'controle-acesso' && pagina !== 'inadimplentes' && pagina !== 'corpo-admin' && pagina !== 'estatisticas' && pagina !== 'email-financeiro' && pagina !== 'notificacoes' && (
+          <div className="p-10 text-center" style={{ color: 'var(--color-text-muted)' }}>
+            <p style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>🚧</p>
+            <p>Essa etapa do módulo Arco Real ainda está sendo construída.</p>
+          </div>
+        )}
+      </main>
     </div>
   );
 }
