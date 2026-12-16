@@ -63,3 +63,18 @@ export async function recadoArcoReal({ apagar = false } = {}) {
   } catch (e) { return null; }
 }
 
+// ── Ícone próprio "Arco Real" na tela de início (iPhone/Android) ──
+// O ícone é instalado a partir de  https://SEU-SITE/?app=arcoreal  (Compartilhar → Adicionar à Tela de Início).
+// Dentro desse ícone o app abre direto no Arco Real e cadastra o aparelho como 'arcoreal',
+// para os avisos do Arco Real chegarem com a logo do Arco Real (o iPhone usa o ícone do app instalado).
+export const LOGO_ARCO_REAL_URL = 'https://ypnvzjctyfdrkkrhskzs.supabase.co/storage/v1/object/public/arcoreal/logo.png';
+const emModoApp = () => {
+  try { return window.navigator.standalone === true || !!window.matchMedia?.('(display-mode: standalone)').matches; } catch (e) { return false; }
+};
+export function appInstalado() {
+  try {
+    if (!emModoApp()) return 'loja';
+    return localStorage.getItem('app_instalado') === 'arcoreal' ? 'arcoreal' : 'loja';
+  } catch (e) { return 'loja'; }
+}
+
