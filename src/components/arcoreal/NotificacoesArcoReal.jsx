@@ -42,6 +42,8 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
   const [avulso, setAvulso] = useState(avulsoVazio);
   const [enviando, setEnviando] = useState(null); // tipo do aviso sendo disparado, ou 'avulso'
   const [buscaAv, setBuscaAv] = useState('');
+  // "Sessão se aproximando" → Enviar agora: escolher a sessão (a próxima já vem marcada)
+  const [escolhaSessao, setEscolhaSessao] = useState(null); // { tipo, eventos, eventoId, texto }
   const [estreito, setEstreito] = useState(typeof window !== 'undefined' && window.innerWidth < 768);
 
   useEffect(() => {
@@ -158,7 +160,35 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
     typeof d.push === 'number' ? `${d.push} celular(es)` : null,
     typeof d.email === 'number' ? `${d.email} e-mail(s)` : null,
   ].filter(Boolean).join(' e ');
+  const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const faltam = (iso) => Math.round((new Date(`${iso}T12:00:00`) - new Date(`${hojeISO()}T12:00:00`)) / 86400000);
+  const textoSessao = (e) => {
+    if (!e) return '';
+    const iso = String(e.data_evento).slice(0, 10);
+    const n = faltam(iso);
+    const quando = n === 0 ? 'hoje' : n === 1 ? 'amanhã' : `faltam ${n} dias`;
+    return `${e.titulo || 'Sessão'}: ${iso.slice(8, 10)}/${iso.slice(5, 7)}${e.hora_inicio ? ` às ${String(e.hora_inicio).slice(0, 5)}` : ''} (${quando}).`;
+  };
+  async function abrirEscolhaSessao(c) {
+    const { data, error } = await supabase.from('arco_real_cronograma').select('id, titulo, tipo, data_evento, hora_inicio, status')
+      .gte('data_evento', hojeISO()).neq('status', 'cancelado').neq('tipo', 'feriado').order('data_evento', { ascending: true }).limit(12);
+    if (error) { showError('Não foi possível ler o Cronograma do Arco Real.'); return; }
+    if (!data?.length) { showError('Não há sessões futuras no Cronograma do Arco Real.'); return; }
+    setEscolhaSessao({ tipo: c.tipo, eventos: data, eventoId: data[0].id, texto: textoSessao(data[0]) });
+  }
+  async function enviarSessaoEscolhida(c) {
+    const ev = escolhaSessao.eventos.find((e) => String(e.id) === String(escolhaSessao.eventoId));
+    if (!ev) { showError('Escolha a sessão.'); return; }
+    const pessoas = destinatarios(c);
+    if (!pessoas.length) { showError('Este aviso não tem ninguém para receber.'); return; }
+    if (!window.confirm(`Enviar agora o aviso da sessão de ${String(ev.data_evento).slice(8, 10)}/${String(ev.data_evento).slice(5, 7)} para ${pessoas.length} pessoa(s)?`)) return;
+    setEnviando(c.tipo);
+    const d = await chamarEnvio({ acao: 'disparar', tipo: c.tipo, manual: true, evento_id: ev.id, mensagem: escolhaSessao.texto.trim() });
+    setEnviando(null);
+    if (d) { showSuccess(`Aviso da sessão enviado${resumoEnvio(d) ? ` (${resumoEnvio(d)})` : ''}.`); setEscolhaSessao(null); carregar(); }
+  }
   async function dispararAgora(c) {
+    if (c.tipo === 'ar_sessao_proxima') { if (escolhaSessao?.tipo === c.tipo) setEscolhaSessao(null); else abrirEscolhaSessao(c); return; }
     const pessoas = destinatarios(c);
     if (!pessoas.length) { showError('Este aviso não tem ninguém para receber.'); return; }
     if (!window.confirm(`Enviar agora "${c.nome}" para ${pessoas.length} pessoa(s) por ${(c.canais || []).map((k) => (k === 'push' ? 'push' : 'e-mail')).join(' e ')}?\nSe não houver nada a avisar hoje (ex.: nenhuma licença vencendo), nada é enviado.`)) return;
@@ -281,7 +311,36 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
                   <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
                     <button type="button" style={btn} onClick={() => setAberto(aberto === c.tipo ? null : c.tipo)}>{aberto === c.tipo ? 'Ocultar quem recebe' : 'Ver quem recebe'}</button>
                     <button type="button" style={{ ...btn, borderColor: '#c9a84c', color: '#c9a84c' }} onClick={() => { setAberto(null); abrirEdicao(c); }}>✎ Escolher quem recebe</button>
-                    <button type="button" disabled={!!enviando} title="Envia este aviso agora, sem esperar o horário" style={{ ...btn, borderColor: '#16a34a', color: '#16a34a', opacity: enviando && enviando !== c.tipo ? 0.5 : 1 }} onClick={() => dispararAgora(c)}>{enviando === c.tipo ? 'Enviando…' : '▶ Enviar agora'}</button>
+                    <button type="button" disabled={!!enviando} title="Envia este aviso agora, sem esperar o horário" style={{ ...btn, borderColor: '#16a34a', color: '#16a34a', opacity: enviando && enviando !== c.tipo ? 0.5 : 1 }} onClick={() => dispararAgora(c)}>{enviando === c.tipo ? 'Enviando…' : escolhaSessao?.tipo === c.tipo ? 'Fechar envio' : '▶ Enviar agora'}</button>
+                  </div>
+                )}
+
+                {escolhaSessao?.tipo === c.tipo && !editando && (
+                  <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${BRD}` }}>
+                    <p style={lb}>Sobre qual sessão avisar</p>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 220, overflowY: 'auto', marginBottom: 10 }}>
+                      {escolhaSessao.eventos.map((e, i) => {
+                        const iso = String(e.data_evento).slice(0, 10);
+                        const n = faltam(iso);
+                        const on = String(e.id) === String(escolhaSessao.eventoId);
+                        return (
+                          <label key={e.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0.35rem 0.5rem', borderRadius: 'var(--radius-md)', border: `1px solid ${on ? '#16a34a' : BRD}`, cursor: 'pointer', fontSize: '0.82rem' }}>
+                            <input type="radio" name={`sessao-${c.tipo}`} checked={on} onChange={() => setEscolhaSessao({ ...escolhaSessao, eventoId: e.id, texto: textoSessao(e) })} />
+                            <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              <b>{iso.slice(8, 10)}/{iso.slice(5, 7)}/{iso.slice(0, 4)}</b>{e.hora_inicio ? ` ${String(e.hora_inicio).slice(0, 5)}` : ''} · {e.titulo || 'Sessão'}
+                            </span>
+                            <span style={{ flexShrink: 0, fontSize: '0.72rem', color: i === 0 ? '#16a34a' : 'var(--color-text-muted)', fontWeight: i === 0 ? 800 : 600 }}>{i === 0 ? 'PRÓXIMA · ' : ''}{n === 0 ? 'hoje' : n === 1 ? 'amanhã' : `em ${n} dias`}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <p style={lb}>Texto do aviso (pode ajustar)</p>
+                    <textarea value={escolhaSessao.texto} maxLength={300} rows={2} onChange={(e) => setEscolhaSessao({ ...escolhaSessao, texto: e.target.value })} style={{ ...campo, width: '100%', resize: 'vertical', marginBottom: 8 }} />
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <button type="button" disabled={!!enviando} onClick={() => enviarSessaoEscolhida(c)} style={{ ...btn, background: '#16a34a', borderColor: '#16a34a', color: '#fff' }}>{enviando === c.tipo ? 'Enviando…' : '▶ Enviar aviso desta sessão'}</button>
+                      <button type="button" onClick={() => setEscolhaSessao(null)} style={btn}>Cancelar</button>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Vai para {pessoas.length} pessoa(s) · {(c.canais || []).includes('push') ? 'push' : ''}</span>
+                    </div>
                   </div>
                 )}
 
