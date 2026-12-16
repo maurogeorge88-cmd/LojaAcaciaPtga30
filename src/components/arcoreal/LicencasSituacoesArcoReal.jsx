@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../../supabaseClient';
 import { nomeCurto } from '../../utils/arcoRealMembros';
+import { Filtro, ContagemFiltro } from '../mobile/FiltroMobile';
 
 // ════════════════════════════════════════════════════════════════════════
 // Licenças e Situações do Arco Real — mesma lógica da tela da Loja, sobre a
@@ -60,7 +61,7 @@ const corDoPrazo = (grupo, dias) => (grupo === 'vencendo' ? (dias <= 3 ? '#ef444
 
 const tabelaAusente = (e) => /does not exist|schema cache|42P01|PGRST205/i.test(`${e?.code || ''} ${e?.message || ''}`);
 
-export default function LicencasSituacoesArcoReal({ podeEditar = false, showSuccess, showError }) {
+export default function LicencasSituacoesArcoReal({ podeEditar = false, showSuccess, showError, mobile = false }) {
   const [situacoes, setSituacoes] = useState([]);
   const [membros, setMembros] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -239,7 +240,7 @@ export default function LicencasSituacoesArcoReal({ podeEditar = false, showSucc
   // ── Estilos ─────────────────────────────────────────────────────────────
   const sCard = { background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', padding: '1rem' };
   const sInput = { padding: '0.5rem 0.75rem', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', fontSize: '0.875rem', width: '100%' };
-  const sBtn = (cor, bg, borda) => ({ padding: '0.25rem 0.65rem', fontSize: '0.8rem', background: bg, color: cor, border: `1px solid ${borda}`, borderRadius: 'var(--radius-md)', cursor: 'pointer', fontWeight: 600 });
+  const sBtn = (cor, bg, borda) => ({ ...(mobile ? { flex: '1 1 0', minWidth: 0, minHeight: '2.3rem', padding: '0.3rem 0.2rem' } : { padding: '0.25rem 0.65rem' }), fontSize: '0.8rem', background: bg, color: cor, border: `1px solid ${borda}`, borderRadius: 'var(--radius-md)', cursor: 'pointer', fontWeight: 600 });
   const sLabel = { display: 'block', fontSize: '0.78rem', fontWeight: 700, color: 'var(--color-text-muted)', marginBottom: '0.3rem' };
 
   if (loading) return <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>Carregando...</div>;
@@ -260,16 +261,16 @@ export default function LicencasSituacoesArcoReal({ podeEditar = false, showSucc
   const membrosSelecionaveis = membros.filter(m => m.situacao !== 'falecido');
 
   return (
-    <div className="p-6" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: '100%' }}>
+    <div className={mobile ? undefined : 'p-6'} style={{ display: 'flex', flexDirection: 'column', gap: mobile ? '0.75rem' : '1rem', maxWidth: '100%', padding: mobile ? '0.75rem 0.6rem 1.2rem' : undefined }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
-        <div>
+        {!mobile && <div>
           <h2 style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--color-text)', margin: 0 }}>🗓️ Licenças e Situações</h2>
           <p style={{ color: 'var(--color-text-muted)', marginTop: '0.25rem', fontSize: '0.875rem' }}>
             Licenças com data final e situações de prazo indefinido (Desligado, Excluído, Falecido)
           </p>
-        </div>
+        </div>}
         {podeEditar && (
-          <button type="button" onClick={abrirNova} style={{ padding: '0.55rem 1.1rem', background: 'var(--color-accent)', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: 700, cursor: 'pointer' }}>
+          <button type="button" onClick={abrirNova} style={{ width: mobile ? '100%' : undefined, padding: '0.55rem 1.1rem', background: 'var(--color-accent)', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: 700, cursor: 'pointer' }}>
             ➕ Nova situação
           </button>
         )}
@@ -279,7 +280,7 @@ export default function LicencasSituacoesArcoReal({ podeEditar = false, showSucc
       <div role="tablist" style={{ display: 'flex', gap: '0.5rem', borderBottom: '1px solid var(--color-border)' }}>
         {Object.entries(ABAS).map(([k, a]) => (
           <button key={k} type="button" role="tab" aria-selected={aba === k} onClick={() => { setAba(k); setGrupoSel('andamento'); }}
-            style={{ padding: '0.6rem 1.25rem', fontWeight: 600, fontSize: '0.875rem', border: 'none', cursor: 'pointer', background: 'transparent', marginBottom: '-1px',
+            style={{ padding: mobile ? '0.6rem 0.3rem' : '0.6rem 1.25rem', flex: mobile ? '1 1 0' : undefined, whiteSpace: 'nowrap', fontWeight: 600, fontSize: mobile ? '0.8rem' : '0.875rem', border: 'none', cursor: 'pointer', background: 'transparent', marginBottom: '-1px',
               borderBottom: aba === k ? '3px solid var(--color-accent)' : '3px solid transparent', color: aba === k ? 'var(--color-accent)' : 'var(--color-text-muted)' }}>
             {a.label}
             <span style={{ marginLeft: '0.5rem', fontSize: '0.72rem', fontWeight: 700, padding: '0.1rem 0.5rem', borderRadius: '999px', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>{qtdAbas[k]}</span>
@@ -288,22 +289,37 @@ export default function LicencasSituacoesArcoReal({ podeEditar = false, showSucc
       </div>
 
       {/* Cartões-resumo */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.75rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: mobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(150px, 1fr))', gap: mobile ? '0.5rem' : '0.75rem' }}>
         {ABAS[aba].grupos.map(g => {
           const info = GRUPOS[g]; const ativo = grupoSel === g;
           return (
             <button key={g} type="button" aria-pressed={ativo} onClick={() => setGrupoSel(ativo ? 'andamento' : g)}
-              style={{ textAlign: 'left', cursor: 'pointer', padding: '0.85rem 1rem', background: ativo ? 'var(--color-accent-bg)' : 'var(--color-surface)',
+              style={{ textAlign: 'left', cursor: 'pointer', padding: mobile ? '0.55rem 0.7rem' : '0.85rem 1rem', minWidth: 0, background: ativo ? 'var(--color-accent-bg)' : 'var(--color-surface)',
                 border: `1px solid ${ativo ? 'var(--color-accent)' : 'var(--color-border)'}`, borderLeft: `4px solid ${info.cor}`, borderRadius: 'var(--radius-lg)' }}>
-              <div style={{ fontSize: '1.75rem', fontWeight: 800, color: contagem[g] > 0 && (g === 'vencida' || g === 'vencendo') ? info.cor : 'var(--color-text)', lineHeight: 1.1 }}>{contagem[g]}</div>
-              <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--color-text)', marginTop: '0.25rem' }}>{info.label}</div>
-              {info.sub && <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>{info.sub}</div>}
+              <div style={{ fontSize: mobile ? '1.35rem' : '1.75rem', fontWeight: 800, color: contagem[g] > 0 && (g === 'vencida' || g === 'vencendo') ? info.cor : 'var(--color-text)', lineHeight: 1.1 }}>{contagem[g]}</div>
+              <div style={{ fontSize: mobile ? '0.74rem' : '0.82rem', fontWeight: 700, color: 'var(--color-text)', marginTop: '0.25rem' }}>{info.label}</div>
+              {info.sub && <div style={{ fontSize: mobile ? '0.64rem' : '0.72rem', color: 'var(--color-text-muted)' }}>{info.sub}</div>}
             </button>
           );
         })}
       </div>
 
       {/* Filtros */}
+      {mobile ? (
+        <div>
+          <input type="text" placeholder="🔍 Buscar companheiro..." value={busca} onChange={e => setBusca(e.target.value)}
+            style={{ width: '100%', boxSizing: 'border-box', height: '2.6rem', padding: '0 0.8rem', borderRadius: 9, background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border-light)', fontSize: '0.9rem', marginBottom: 8 }} />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Filtro rotulo="Tipo" valor={tipoSel} onChange={setTipoSel} opcoes={[['todos', 'Todos os tipos'], ...Object.entries(TIPOS).map(([v, l]) => [v, l])]} />
+            <Filtro rotulo="Situação" valor={['andamento', 'encerrada', 'cancelada'].includes(grupoSel) ? grupoSel : 'andamento'} onChange={setGrupoSel} opcoes={[
+              ['andamento', 'Em andamento'],
+              ...(aba === 'indefinido' ? [] : [['encerrada', 'Encerradas', contagem.encerrada]]),
+              ['cancelada', 'Canceladas', contagem.cancelada],
+            ]} />
+          </div>
+          <ContagemFiltro total={lista.length} rotulo="registro(s)" ativo={!!busca || tipoSel !== 'todos' || grupoSel !== 'andamento'} onLimpar={() => { setBusca(''); setTipoSel('todos'); setGrupoSel('andamento'); }} />
+        </div>
+      ) : (
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
         <input type="text" placeholder="🔍 Buscar membro..." value={busca} onChange={e => setBusca(e.target.value)} style={{ ...sInput, flex: '1 1 200px', width: 'auto', minWidth: 0 }} />
         <select value={tipoSel} onChange={e => setTipoSel(e.target.value)} style={{ ...sInput, width: 'auto' }} aria-label="Tipo de situação">
@@ -325,6 +341,7 @@ export default function LicencasSituacoesArcoReal({ podeEditar = false, showSucc
           ))}
         </div>
       </div>
+      )}
 
       {/* Lista */}
       {lista.length === 0 ? (
@@ -339,16 +356,16 @@ export default function LicencasSituacoesArcoReal({ podeEditar = false, showSucc
             const podeEncerrar = podeEditar && r.tipo_situacao !== 'falecido' && ['vencida', 'vencendo', 'vigente', 'sem_prazo'].includes(r.grupo);
             const podeCancelar = podeEditar && emAndamento;
             return (
-              <div key={r.id} style={{ ...sCard, borderLeft: `4px solid ${info.cor}`, opacity: r.grupo === 'cancelada' ? 0.65 : 1, display: 'flex', flexWrap: 'wrap', gap: '0.75rem', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div style={{ flex: '1 1 260px', minWidth: 0 }}>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem' }}>
-                    <span style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--color-text)' }}>{nomeCurto(r.membro.nome)}</span>
+              <div key={r.id} style={{ ...sCard, padding: mobile ? '0.7rem 0.75rem' : sCard.padding, borderLeft: `4px solid ${info.cor}`, opacity: r.grupo === 'cancelada' ? 0.65 : 1, display: 'flex', flexWrap: 'wrap', gap: mobile ? '0.55rem' : '0.75rem', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div style={{ flex: mobile ? '1 1 100%' : '1 1 260px', minWidth: 0 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: mobile ? '0.35rem 0.45rem' : '0.5rem', marginBottom: '0.35rem' }}>
+                    <span style={{ fontWeight: 700, fontSize: mobile ? '0.92rem' : '1rem', color: 'var(--color-text)' }}>{nomeCurto(r.membro.nome)}</span>
                     <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '0.15rem 0.55rem', borderRadius: '999px', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>{TIPOS[r.tipo_situacao] || r.tipo_situacao}</span>
                     {textoPrazo(r.grupo, r.dias) && <span style={{ fontSize: '0.75rem', fontWeight: 700, color: corPrazo }}>● {textoPrazo(r.grupo, r.dias)}</span>}
                     {r.grupo === 'encerrada' && <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>encerrada</span>}
                     {r.grupo === 'cancelada' && <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>cancelada</span>}
                   </div>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--color-text)', lineHeight: 1.6 }}>
+                  <div style={{ fontSize: mobile ? '0.78rem' : '0.82rem', color: 'var(--color-text)', lineHeight: 1.55, overflowWrap: 'anywhere' }}>
                     <div><strong>Período:</strong> {fmtData(r.data_inicio)}{r.data_fim ? ` → ${fmtData(r.data_fim)}` : ' → sem data final'}</div>
                     {r.motivo && <div><strong>Motivo:</strong> {r.motivo}</div>}
                     {r.grupo === 'vencida' && r.tipo_situacao === 'licenciado' && cadastroLicenciado && (
@@ -357,7 +374,7 @@ export default function LicencasSituacoesArcoReal({ podeEditar = false, showSucc
                   </div>
                 </div>
                 {(podeAlterarPrazo || podeEncerrar || podeCancelar) && (
-                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <div className={mobile ? 'ar-lic-acoes' : undefined} style={mobile ? { display: 'flex', gap: '0.4rem', width: '100%' } : { display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                     {podeAlterarPrazo && (
                       <button type="button" onClick={() => setModalPrazo({ sit: r, novaData: r.data_fim || '' })} style={sBtn('var(--color-accent)', 'var(--color-accent-bg)', 'var(--color-accent)')}>Alterar prazo</button>
                     )}
