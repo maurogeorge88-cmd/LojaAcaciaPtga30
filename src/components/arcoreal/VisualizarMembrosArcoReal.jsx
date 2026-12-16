@@ -5,7 +5,7 @@ import { gerarRelatorioMembrosArcoRealPDF } from '../../utils/gerarRelatorioMemb
 import CadastroArcoRealMembros from './CadastroArcoRealMembros';
 import PerfilPessoalArcoReal from './PerfilPessoalArcoReal';
 import {
-  SITUACOES_ARCO_REAL, situacaoCor, situacaoLabel, fmtData, calcularIdade, tempoDeArcoReal, iniciais, carregarLogoArcoRealBase64,
+  SITUACOES_ARCO_REAL, situacaoCor, situacaoLabel, fmtData, calcularIdade, tempoDeArcoReal, iniciais, nomeCurto, carregarLogoArcoRealBase64,
 } from '../../utils/arcoRealMembros';
 
 const campoLabel = { fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--color-text-muted)', margin: 0 };
@@ -16,8 +16,10 @@ const btnSec = { padding: '0.55rem 1rem', background: 'var(--color-surface-2)', 
 
 const estiloBadge = (cor) => ({ display: 'inline-block', padding: '0.15rem 0.55rem', borderRadius: '999px', fontSize: '0.65rem', fontWeight: 700, background: `${cor}26`, color: cor, border: `1px solid ${cor}55` });
 
-export default function VisualizarMembrosArcoReal({ permissoes = {}, meuMembroId = null, showSuccess, showError }) {
+export default function VisualizarMembrosArcoReal({ permissoes = {}, meuMembroId = null, showSuccess, showError, mobile = false }) {
   const podeEditar = !!permissoes?.canEditMembers;
+  // No celular a tela é só de consulta (igual à tela Irmãos da Loja): cadastro, edição e exclusão ficam no PC
+  const acoesCadastro = podeEditar && !mobile;
   const [membros, setMembros] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busca, setBusca] = useState('');
@@ -130,7 +132,94 @@ export default function VisualizarMembrosArcoReal({ permissoes = {}, meuMembroId
         showError={showError}
         onVoltar={voltar}
         onEditar={(id) => setTela({ tipo: 'form', id })}
+        mobile={mobile}
       />
+    );
+  }
+
+  // ══════════════ VERSÃO CELULAR — só consulta, toque no cartão abre o perfil ══════════════
+  if (mobile) {
+    const selM = { ...inputStyle, padding: '0.5rem 0.6rem', fontSize: '0.82rem', minWidth: 0 };
+    return (
+      <div style={{ padding: '0.75rem 0.6rem 1rem', overflowX: 'hidden', background: 'var(--color-bg)' }}>
+        <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)', padding: '0.6rem', marginBottom: '0.6rem' }}>
+          <input type="text" placeholder="🔍 Buscar por nome..." value={busca} onChange={e => setBusca(e.target.value)} style={{ ...inputStyle, marginBottom: '0.5rem' }} />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.5rem' }}>
+            <select value={filtroSituacao} onChange={e => setFiltroSituacao(e.target.value)} style={selM}>
+              <option value="regular,licenciado">Regulares e Licenc.</option>
+              <option value="todos">Todas as Situações</option>
+              {Object.entries(SITUACOES_ARCO_REAL).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
+            </select>
+            <select value={ordem} onChange={e => setOrdem(e.target.value)} style={selM}>
+              <option value="nome">Nome A-Z</option>
+              <option value="antigo">Mais antigo no A.R.</option>
+              <option value="recente">Mais recente no A.R.</option>
+            </select>
+          </div>
+          <div style={{ marginTop: '0.5rem', fontSize: '0.78rem', color: 'var(--color-text-muted)' }}>
+            Exibindo <strong style={{ color: 'var(--color-text)' }}>{filtrados.length}</strong> de <strong style={{ color: 'var(--color-text)' }}>{membros.length}</strong> companheiros
+          </div>
+        </div>
+
+        {meuMembroId && (
+          <button onClick={() => setTela({ tipo: 'perfil', id: meuMembroId })}
+            style={{ width: '100%', padding: '0.7rem', marginBottom: '0.6rem', background: '#c9a84c', color: '#1e293b', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: 800, fontSize: '0.92rem', cursor: 'pointer' }}>
+            👤 Meus Dados
+          </button>
+        )}
+
+        {loading ? (
+          <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: '2rem' }}>Carregando...</p>
+        ) : filtrados.length === 0 ? (
+          <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: '2rem 1rem', fontSize: '0.88rem' }}>🔍 Nenhum membro encontrado</p>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.55rem' }}>
+            {filtrados.map(m => {
+              const cor = situacaoCor(m.situacao);
+              const licenciado = m.situacao === 'licenciado';
+              return (
+                <div key={m.id} onClick={() => setTela({ tipo: 'perfil', id: m.id })}
+                  style={{
+                    cursor: 'pointer', background: 'var(--color-surface)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', minWidth: 0,
+                    borderTop: licenciado ? `2px solid ${cor}` : '1px solid var(--color-border)',
+                    borderRight: licenciado ? `2px solid ${cor}` : '1px solid var(--color-border)',
+                    borderBottom: licenciado ? `2px solid ${cor}` : '1px solid var(--color-border)',
+                    borderLeft: `${licenciado ? 8 : 4}px solid ${licenciado ? cor : 'var(--color-accent)'}`,
+                    opacity: ['desligado', 'excluido', 'falecido'].includes(m.situacao) ? 0.8 : 1,
+                  }}>
+                  <div style={{ position: 'relative', background: 'var(--color-surface-2)', height: '6rem', overflow: 'hidden' }}>
+                    {m.foto_url ? (
+                      <img src={m.foto_url} alt={m.nome} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center 35%', display: 'block' }} />
+                    ) : (
+                      <div style={{ width: '100%', height: '100%', background: 'linear-gradient(135deg,#1e3a5f,#2d6a9f)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <span style={{ fontSize: '1.7rem', fontWeight: 800, color: '#fff' }}>{iniciais(m.nome)}</span>
+                      </div>
+                    )}
+                    {m.cargo && (
+                      <div style={{ position: 'absolute', top: '0.35rem', right: '0.35rem', background: 'rgba(0,0,0,0.65)', color: '#fff', padding: '0.12rem 0.5rem', borderRadius: '999px', fontSize: '0.6rem', fontWeight: 700, maxWidth: '85%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.cargo}</div>
+                    )}
+                  </div>
+                  <div style={{ padding: '0.5rem 0.55rem' }}>
+                    <p style={{ fontWeight: 700, fontSize: '0.82rem', color: 'var(--color-accent)', margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nomeCurto(m.nome)}</p>
+                    <p style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', margin: '0.2rem 0 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {m.data_nascimento && <>{calcularIdade(m.data_nascimento)} anos</>}
+                      {m.data_exaltacao && <>{m.data_nascimento ? ' · ' : ''}🔺 {fmtData(m.data_exaltacao)}</>}
+                    </p>
+                    <p style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {m.data_exaltacao ? `${tempoDeArcoReal(m.data_exaltacao)} de A.R.` : 'Sem data de exaltação'}
+                    </p>
+                    <div style={{ marginTop: '0.4rem', display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+                      <span style={estiloBadge(cor)}>{situacaoLabel(m.situacao)}</span>
+                      {String(m.id) === String(meuMembroId) && <span style={estiloBadge('#f59e0b')}>Você</span>}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <p style={{ textAlign: 'center', fontSize: '0.72rem', color: 'var(--color-text-muted)', marginTop: '0.7rem' }}>toque no cartão para abrir o perfil</p>
+      </div>
     );
   }
 
