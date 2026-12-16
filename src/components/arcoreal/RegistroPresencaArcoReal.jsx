@@ -312,7 +312,7 @@ export default function RegistroPresencaArcoReal({ sessaoId, onVoltar, showSucce
     const gravarVisitante = async () => { const ok = await adicionarVisitante(); if (ok) setVisitanteSheet(false); };
 
     return (
-      <div style={{ padding: '0.25rem 0 calc(6.5rem + env(safe-area-inset-bottom, 0px))', background: 'var(--color-bg)', overflowX: 'hidden' }}>
+      <div style={{ padding: '0.5rem 0.75rem calc(6.5rem + env(safe-area-inset-bottom, 0px))', background: 'var(--color-bg)', overflowX: 'hidden', width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box' }}>
         <button type="button" onClick={onVoltar} style={{ background: 'none', border: 'none', color: 'var(--color-text-muted)', fontSize: 15, fontWeight: 600, padding: '0.3rem 0.1rem 0.6rem', cursor: 'pointer' }}>‹ Voltar às sessões</button>
 
         {/* Cartão-resumo */}
