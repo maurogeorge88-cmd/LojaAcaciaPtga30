@@ -21,6 +21,7 @@ import ArquivosArcoReal from './ArquivosArcoReal';
 import CronogramaArcoReal from './CronogramaArcoReal';
 import ErroBoundaryArcoReal from './ErroBoundaryArcoReal';
 import NotificacoesArcoReal from './NotificacoesArcoReal';
+import PerfilPessoalArcoReal from './PerfilPessoalArcoReal';
 import PushMobile from '../mobile/PushMobile';
 import { ehCelular } from '../mobile/AppMobile';
 import { podeGerirAvisosArcoReal, TELAS_PUSH_ARCO_REAL, recadoArcoReal } from '../../utils/avisosArcoReal';
@@ -49,6 +50,33 @@ const ITENS_MENU = [
   // Avisos e Notificações: por enquanto só Administrador e 1º Principal (fora da grade de permissões)
   { id: 'notificacoes', label: 'Avisos e Notificações', icone: '🔔', pronto: true, especial: 'avisos' },
   { id: 'controle-acesso', label: 'Controle de Acesso', icone: '🔐', pronto: true, requer: 'usuarios' },
+];
+
+// ── Celular: tela inicial com botões em grupos (mesmo jeito do AppMobile da Loja) ──
+// E-mails, Avisos e Notificações e Controle de Acesso ficam só na versão completa.
+const TELAS_CELULAR = {
+  'dashboard': { icone: '🔺', titulo: 'Painel do Capítulo' },
+  'meu-perfil': { icone: '🙋', titulo: 'Meu perfil' },
+  'visualizar-membros': { icone: '🔎', titulo: 'Membros' },
+  'quadro-membros': { icone: '📋', titulo: 'Quadro de Membros' },
+  'licencas': { icone: '🗓️', titulo: 'Licenças e Situações' },
+  'lista-sessoes': { icone: '📑', titulo: 'Sessões' },
+  'dashboard-presenca': { icone: '📊', titulo: 'Dashboard de Presença' },
+  'cadastro-sessao': { icone: '➕', titulo: 'Cadastrar Sessão' },
+  'cronograma': { icone: '📅', titulo: 'Agenda' },
+  'corpo-admin': { icone: '🏛️', titulo: 'Corpo Administrativo' },
+  'dados-arco-real': { icone: '🔺', titulo: 'Dados do Arco Real' },
+  'arquivos': { icone: '📁', titulo: 'Arquivos' },
+  'estatisticas': { icone: '📈', titulo: 'Estatísticas' },
+  'financeiro': { icone: '💰', titulo: 'Finanças' },
+  'inadimplentes': { icone: '⚠️', titulo: 'Inadimplentes' },
+};
+const GRUPOS_CELULAR = [
+  { id: 'g-comp', icone: '👥', titulo: 'Companheiros', itens: ['visualizar-membros', 'quadro-membros', 'licencas'] },
+  { id: 'g-pres', icone: '🗓️', titulo: 'Sessões e Presença', itens: ['lista-sessoes', 'dashboard-presenca', 'cadastro-sessao'] },
+  { id: 'g-agenda', icone: '📅', titulo: 'Agenda', itens: ['cronograma'] },
+  { id: 'g-cap', icone: '🏛️', titulo: 'Capítulo', itens: ['corpo-admin', 'dados-arco-real', 'arquivos', 'estatisticas'] },
+  { id: 'g-fin', icone: '💰', titulo: 'Finanças', itens: ['financeiro', 'inadimplentes'] },
 ];
 
 // Nome bonito de cada tela do Arco Real pro Controle de Acesso — mesmo
@@ -87,11 +115,16 @@ const telaDeCelular = () => {
 };
 
 export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = null, podeVoltarLoja, onTrocarSistema, onSair, showSuccess, showError, successMessage, errorMessage }) {
-  const [pagina, setPagina] = useState('dashboard');
+  // Celular: abre na tela de botões; "Abrir versão completa" volta ao menu ☰ de antes
+  const [celular] = useState(() => telaDeCelular());
+  const [versaoCompleta, setVersaoCompleta] = useState(false);
+  const modoBotoes = celular && !versaoCompleta;
+  const [grupoCelular, setGrupoCelular] = useState(null);
+  const [pagina, setPagina] = useState(() => (telaDeCelular() ? 'inicio' : 'dashboard'));
   const [sessaoPresencaId, setSessaoPresencaId] = useState(null); // sessão aberta na tela de Registro de Presença
   const [sessaoVisualizarId, setSessaoVisualizarId] = useState(null); // modal de visualizar presença
   const [grupoPresencaAberto, setGrupoPresencaAberto] = useState(false);
-  const [menuAberto, setMenuAberto] = useState(true); // sidebar aberta/recolhida (desktop) ou dentro/fora (mobile)
+  const [menuAberto, setMenuAberto] = useState(() => !telaDeCelular()); // sidebar aberta/recolhida (desktop) ou dentro/fora (mobile)
 
   // ── Acesso por tela ─────────────────────────────────────────────────────
   // Sem grade personalizada (usuarios.permissoes_arco_real vazio), vale a regra
@@ -196,6 +229,242 @@ export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = n
     if (window.innerWidth < 768) setMenuAberto(false);
   };
 
+  const renderConteudo = () => (
+    <>
+        {/* Mensagens de sucesso/erro — o App.jsx já dispara showSuccess/showError,
+            mas o banner que ele mesmo desenha só existe na árvore da Loja; sem
+            este bloco aqui, nada aparece enquanto o usuário está no Arco Real.
+            Fixo e com z-index alto pra aparecer mesmo com um modal aberto por cima. */}
+        {errorMessage && (
+          <div style={{ position: 'fixed', top: '1rem', left: '50%', transform: 'translateX(-50%)', zIndex: 20000, maxWidth: '90vw', width: '32rem' }}>
+            <div style={{ background: '#1f1315', border: '1px solid #ef4444', borderLeft: '4px solid #ef4444', color: '#fca5a5', padding: '0.85rem 1rem', borderRadius: 'var(--radius-md)', fontWeight: 600, fontSize: '0.85rem', boxShadow: '0 10px 30px rgba(0,0,0,0.4)' }}>
+              {errorMessage}
+            </div>
+          </div>
+        )}
+        {successMessage && (
+          <div style={{ position: 'fixed', top: '1rem', left: '50%', transform: 'translateX(-50%)', zIndex: 20000, maxWidth: '90vw', width: '32rem' }}>
+            <div style={{ background: '#0f1f19', border: '1px solid #10b981', borderLeft: '4px solid #10b981', color: '#6ee7b7', padding: '0.85rem 1rem', borderRadius: 'var(--radius-md)', fontWeight: 600, fontSize: '0.85rem', boxShadow: '0 10px 30px rgba(0,0,0,0.4)' }}>
+              {successMessage}
+            </div>
+          </div>
+        )}
+        {/* Celular na versão completa: botão para ativar os avisos (push) — o mesmo da Loja */}
+        {ehCelular() && !modoBotoes && (
+          <div style={{ padding: '0.75rem 1rem 0' }}>
+            <PushMobile />
+          </div>
+        )}
+        <ErroBoundaryArcoReal chave={pagina}>
+        {!bloqueada && (<>
+        {pagina === 'dashboard' && <DashboardArcoReal mobile={telaDeCelular()} />}
+        {pagina === 'meu-perfil' && meuMembroId && (
+          <PerfilPessoalArcoReal meuMembroId={meuMembroId} membroId={meuMembroId} permissoes={permMembros} showError={showError} showSuccess={showSuccess} mobile />
+        )}
+        {pagina === 'cronograma' && (
+          <CronogramaArcoReal showSuccess={showSuccess} showError={showError} userEmail={userData?.email} permissoes={permCrono} mobile={telaDeCelular()} />
+        )}
+        {pagina === 'visualizar-membros' && (
+          <VisualizarMembrosArcoReal permissoes={permMembros} meuMembroId={meuMembroId} showSuccess={showSuccess} showError={showError} mobile={telaDeCelular()} />
+        )}
+        {pagina === 'quadro-membros' && (
+          <QuadroMembrosArcoReal showError={showError} showSuccess={showSuccess} mobile={telaDeCelular()} meuMembroId={meuMembroId} permissoes={permMembros} />
+        )}
+        {pagina === 'licencas' && (
+          <LicencasSituacoesArcoReal podeEditar={editar('licencas', !!permissoes?.canEditMembers)} showSuccess={showSuccess} showError={showError} mobile={telaDeCelular()} />
+        )}
+        {pagina === 'dados-arco-real' && (
+          <DadosArcoReal podeEditar={editar('dados_arco', !!permissoes?.canEditMembers)} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'arquivos' && (
+          <ArquivosArcoReal podeEditar={editar('arquivos', !!permissoes?.canEditMembers)} userData={userData} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'financeiro' && (
+          <ArcoReal
+            isOpen={true}
+            modoPagina={true}
+            somenteLeitura={pers && !podeEditarFinanceiro}
+            mobile={telaDeCelular()}
+            showSuccess={showSuccess}
+            showError={showError}
+          />
+        )}
+        {emPresenca && podeEditarPresenca && sessaoPresencaId !== null && (
+          <RegistroPresencaArcoReal
+            sessaoId={sessaoPresencaId}
+            onVoltar={() => setSessaoPresencaId(null)}
+            showSuccess={showSuccess}
+            showError={showError}
+            mobile={telaDeCelular()}
+          />
+        )}
+        {emPresenca && (sessaoPresencaId === null || !podeEditarPresenca) && (
+          <>
+            {pagina === 'dashboard-presenca' && (
+              <DashboardPresencaArcoReal
+                onCadastrarSessao={podeEditarPresenca ? () => selecionarPagina('cadastro-sessao') : undefined}
+                showError={showError}
+                mobile={telaDeCelular()}
+              />
+            )}
+            {pagina === 'cadastro-sessao' && podeEditarPresenca && (
+              <CadastroSessaoArcoReal onSuccess={() => {}} onRegistrarPresenca={(id) => setSessaoPresencaId(id)} mobile={telaDeCelular()} />
+            )}
+            {pagina === 'lista-sessoes' && (
+              <ListaSessoesArcoReal
+                podeEditar={podeEditarPresenca}
+                onVisualizar={(id) => setSessaoVisualizarId(id)}
+                onEditarPresenca={(id) => setSessaoPresencaId(id)}
+                onNovaSessao={() => selecionarPagina('cadastro-sessao')}
+                mobile={telaDeCelular()}
+                showSuccess={showSuccess}
+                showError={showError}
+              />
+            )}
+          </>
+        )}
+        {sessaoVisualizarId !== null && (
+          <ModalVisualizarPresencaArcoReal
+            sessaoId={sessaoVisualizarId}
+            onFechar={() => setSessaoVisualizarId(null)}
+            onEditar={podeEditarPresenca ? (id) => { setSessaoVisualizarId(null); setSessaoPresencaId(id); } : undefined}
+            mobile={telaDeCelular()}
+          />
+        )}
+        {pagina === 'controle-acesso' && (
+          <div className="p-6">
+            <ControleAcesso userData={userData} showSuccess={showSuccess} showError={showError} escopo="arco_real" />
+          </div>
+        )}
+        {pagina === 'inadimplentes' && (
+          <InadimplentesArcoReal podeGerenciar={nivel('inadimplentes') !== 'nenhum'} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'email-financeiro' && (
+          <EmailArcoReal permissoes={permEmail} showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'corpo-admin' && (
+          <CorpoAdministrativoArcoReal permissoes={permCorpo} showSuccess={showSuccess} showError={showError} mobile={telaDeCelular()} />
+        )}
+        {pagina === 'notificacoes' && podeAvisos && (
+          <NotificacoesArcoReal showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'notificacoes' && !podeAvisos && (
+          <div className="p-10 text-center" style={{ color: 'var(--color-text-muted)' }}>
+            <p style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>🔒</p>
+            <p>Somente o Administrador e o 1º Principal acessam Avisos e Notificações.</p>
+          </div>
+        )}
+        {pagina === 'estatisticas' && (
+          <EstatisticasArcoReal podeVerFinanceiro={nivel('financeiro') !== 'nenhum' || (!pers && !!permissoes?.canViewFinancial)} />
+        )}
+        </>)}
+        </ErroBoundaryArcoReal>
+        {bloqueada && (
+          <div className="p-10 text-center" style={{ color: 'var(--color-text-muted)' }}>
+            <p style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>🔒</p>
+            <p>Você não tem permissão para acessar esta tela.</p>
+          </div>
+        )}
+        {pagina !== 'inicio' && pagina !== 'meu-perfil' && pagina !== 'dashboard' && pagina !== 'cronograma' && pagina !== 'visualizar-membros' && pagina !== 'quadro-membros' && pagina !== 'licencas' && pagina !== 'dados-arco-real' && pagina !== 'arquivos' && pagina !== 'financeiro' && !emPresenca && pagina !== 'controle-acesso' && pagina !== 'inadimplentes' && pagina !== 'corpo-admin' && pagina !== 'estatisticas' && pagina !== 'email-financeiro' && pagina !== 'notificacoes' && (
+          <div className="p-10 text-center" style={{ color: 'var(--color-text-muted)' }}>
+            <p style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>🚧</p>
+            <p>Essa etapa do módulo Arco Real ainda está sendo construída.</p>
+          </div>
+        )}
+    </>
+  );
+
+
+  // ── Celular: tela de botões ──────────────────────────────────────────
+  const liberadaCelular = (id) => {
+    if (id === 'meu-perfil') return !!meuMembroId;
+    if (id === 'cadastro-sessao') return podeEditarPresenca;
+    const tela = TELA_DA_PAGINA[id];
+    return !!tela && nivel(tela) !== 'nenhum';
+  };
+  const gruposCelular = GRUPOS_CELULAR
+    .map(g => ({ ...g, telas: g.itens.filter(liberadaCelular) }))
+    .filter(g => g.telas.length);
+  const grupoAtualCelular = pagina === 'inicio' ? gruposCelular.find(g => g.id === grupoCelular) : null;
+  const abrirCelular = (id) => { setSessaoPresencaId(null); setSessaoVisualizarId(null); setPagina(id); window.scrollTo(0, 0); };
+  const abrirGrupoCelular = (g) => (g.telas.length === 1 ? abrirCelular(g.telas[0]) : setGrupoCelular(g.id));
+  const voltarCelular = () => {
+    if (sessaoPresencaId !== null) { setSessaoPresencaId(null); return; }
+    if (pagina !== 'inicio') { setPagina('inicio'); setSessaoVisualizarId(null); return; }
+    setGrupoCelular(null);
+  };
+  const abrirVersaoCompleta = () => { setVersaoCompleta(true); setPagina('dashboard'); setMenuAberto(true); };
+  const telaAtualCelular = TELAS_CELULAR[pagina];
+
+  if (modoBotoes) {
+    const btnTopo = { background: 'rgba(255,255,255,0.15)', border: 'none', color: '#fff', borderRadius: 8, padding: '0.35rem 0.7rem', fontSize: '0.8rem', cursor: 'pointer', whiteSpace: 'nowrap' };
+    const naInicial = pagina === 'inicio' && !grupoAtualCelular;
+    return (
+      <div className="ar-shell" style={{ minHeight: '100vh', background: 'var(--color-bg)', color: 'var(--color-text)', maxWidth: '100vw', overflowX: 'hidden' }}>
+        <style>{`
+          .ar-shell .ar-btn { transition: transform .08s; }
+          .ar-shell .ar-btn:active { transform: scale(0.97); }
+          .ar-shell .ar-grupo-n { position: absolute; top: 5px; right: 6px; min-width: 1.15rem; padding: 0 0.3rem; border-radius: 999px; background: #2d6a9f; color: #fff; font-size: 0.65rem; line-height: 1.15rem; text-align: center; font-weight: 700; }
+        `}</style>
+        {/* Barra superior */}
+        <div style={{ position: 'sticky', top: 0, zIndex: 40, display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.65rem 0.9rem', paddingTop: 'calc(0.65rem + env(safe-area-inset-top, 0px))', background: 'linear-gradient(135deg,#1e3a5f,#2d6a9f)', color: '#fff', boxShadow: '0 2px 6px rgba(0,0,0,0.25)' }}>
+          {!naInicial && (
+            <button onClick={voltarCelular} aria-label="Voltar" style={{ ...btnTopo, fontSize: '1rem' }}>←</button>
+          )}
+          {naInicial && <img src={LOGO_ARCO_REAL} alt="" style={{ width: '2.1rem', height: '2.1rem', objectFit: 'contain' }} />}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: '1rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {telaAtualCelular ? `${telaAtualCelular.icone} ${telaAtualCelular.titulo}` : grupoAtualCelular ? `${grupoAtualCelular.icone} ${grupoAtualCelular.titulo}` : 'Arco Real'}
+            </div>
+            {naInicial && <div style={{ fontSize: '0.72rem', opacity: 0.85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Capítulo Guardiões da Aliança nº 04</div>}
+          </div>
+          {naInicial && podeVoltarLoja && <button onClick={onTrocarSistema} style={btnTopo}>🔁 Loja</button>}
+          {naInicial && <button onClick={onSair} style={btnTopo}>Sair</button>}
+        </div>
+
+        {pagina === 'inicio' ? (
+          <div style={{ padding: '0.6rem' }}>
+            {!grupoAtualCelular && (<>
+              <p style={{ margin: '0.2rem 0 0.8rem', fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
+                Olá, {String(userData?.nome || '').split(' ')[0] || 'Companheiro'}! Escolha uma tela:
+              </p>
+              <PushMobile />
+            </>)}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem' }}>
+              {!grupoAtualCelular && liberadaCelular('dashboard') && (
+                <button className="ar-btn" onClick={() => abrirCelular('dashboard')}
+                  style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.6rem', padding: '0.9rem', background: 'linear-gradient(135deg,#1e3a5f,#2d6a9f)', color: '#fff', border: '1px solid #c9a84c', borderRadius: 14, boxShadow: '0 2px 8px rgba(30,58,95,0.45)', cursor: 'pointer', fontSize: '1rem', fontWeight: 700 }}>
+                  <img src={LOGO_ARCO_REAL} alt="" style={{ width: '1.6rem', height: '1.6rem', objectFit: 'contain' }} />
+                  Painel do Capítulo
+                </button>
+              )}
+              {(grupoAtualCelular
+                ? grupoAtualCelular.telas.map(id => ({ id, ...TELAS_CELULAR[id] }))
+                : [
+                    ...(liberadaCelular('meu-perfil') ? [{ id: 'meu-perfil', ...TELAS_CELULAR['meu-perfil'] }] : []),
+                    ...gruposCelular.map(g => ({ ...g, ehGrupo: true })),
+                  ]
+              ).map(t => (
+                <button key={t.id} className="ar-btn" onClick={() => (t.ehGrupo ? abrirGrupoCelular(t) : abrirCelular(t.id))}
+                  style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.35rem', minHeight: 92, padding: '0.6rem 0.25rem', fontSize: '0.72rem', lineHeight: 1.2, textAlign: 'center', wordBreak: 'break-word', background: t.ehGrupo && t.telas.length > 1 ? 'rgba(45,106,159,0.14)' : 'var(--color-surface)', color: 'var(--color-text)', border: `1px solid ${t.ehGrupo && t.telas.length > 1 ? 'rgba(45,106,159,0.55)' : 'var(--color-border)'}`, borderRadius: 14, boxShadow: '0 1px 4px rgba(0,0,0,0.08)', cursor: 'pointer', fontWeight: 600 }}>
+                  {t.ehGrupo && t.telas.length > 1 && <span className="ar-grupo-n">{t.telas.length}</span>}
+                  <span style={{ fontSize: '1.7rem', lineHeight: 1 }}>{t.icone}</span>
+                  {t.titulo}
+                </button>
+              ))}
+            </div>
+            {!grupoAtualCelular && (
+              <button onClick={abrirVersaoCompleta} style={{ marginTop: '1.4rem', width: '100%', padding: '0.7rem', background: 'transparent', color: 'var(--color-text-muted)', border: '1px dashed var(--color-border)', borderRadius: 10, fontSize: '0.85rem', cursor: 'pointer' }}>
+                🖥️ Abrir versão completa (menu ☰)
+              </button>
+            )}
+          </div>
+        ) : (
+          <div style={{ minWidth: 0 }}>{renderConteudo()}</div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="flex min-h-screen" style={{ background: 'var(--color-bg)' }}>
       {/* Barra superior — visível só no celular, com botão para abrir o menu */}
@@ -309,6 +578,15 @@ export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = n
         </nav>
 
         <div style={{ padding: '0.75rem 1rem', borderTop: '1px solid rgba(45,106,159,0.4)', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+          {celular && (
+            <button
+              onClick={() => { setVersaoCompleta(false); setPagina('inicio'); setGrupoCelular(null); setMenuAberto(false); }}
+              className="w-full px-3 py-2 flex items-center gap-2 text-xs rounded transition"
+              style={{ background: 'rgba(201,168,76,0.18)', color: '#fff', cursor: 'pointer' }}
+            >
+              📱 Voltar para a tela de botões
+            </button>
+          )}
           {podeVoltarLoja && (
             <button
               onClick={onTrocarSistema}
@@ -333,141 +611,7 @@ export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = n
         className={`flex-1 transition-all duration-300 pt-14 md:pt-0 ${menuAberto ? 'md:ml-64' : 'md:ml-0'}`}
         style={{ minWidth: 0 }} // sem isso, texto comprido numa tela faz o conteúdo passar da largura do celular
       >
-        {/* Mensagens de sucesso/erro — o App.jsx já dispara showSuccess/showError,
-            mas o banner que ele mesmo desenha só existe na árvore da Loja; sem
-            este bloco aqui, nada aparece enquanto o usuário está no Arco Real.
-            Fixo e com z-index alto pra aparecer mesmo com um modal aberto por cima. */}
-        {errorMessage && (
-          <div style={{ position: 'fixed', top: '1rem', left: '50%', transform: 'translateX(-50%)', zIndex: 20000, maxWidth: '90vw', width: '32rem' }}>
-            <div style={{ background: '#1f1315', border: '1px solid #ef4444', borderLeft: '4px solid #ef4444', color: '#fca5a5', padding: '0.85rem 1rem', borderRadius: 'var(--radius-md)', fontWeight: 600, fontSize: '0.85rem', boxShadow: '0 10px 30px rgba(0,0,0,0.4)' }}>
-              {errorMessage}
-            </div>
-          </div>
-        )}
-        {successMessage && (
-          <div style={{ position: 'fixed', top: '1rem', left: '50%', transform: 'translateX(-50%)', zIndex: 20000, maxWidth: '90vw', width: '32rem' }}>
-            <div style={{ background: '#0f1f19', border: '1px solid #10b981', borderLeft: '4px solid #10b981', color: '#6ee7b7', padding: '0.85rem 1rem', borderRadius: 'var(--radius-md)', fontWeight: 600, fontSize: '0.85rem', boxShadow: '0 10px 30px rgba(0,0,0,0.4)' }}>
-              {successMessage}
-            </div>
-          </div>
-        )}
-        {/* Celular: botão para ativar os avisos (push) — o mesmo da Loja; um aparelho serve para os dois */}
-        {ehCelular() && (
-          <div style={{ padding: '0.75rem 1rem 0' }}>
-            <PushMobile />
-          </div>
-        )}
-        <ErroBoundaryArcoReal chave={pagina}>
-        {!bloqueada && (<>
-        {pagina === 'dashboard' && <DashboardArcoReal mobile={telaDeCelular()} />}
-        {pagina === 'cronograma' && (
-          <CronogramaArcoReal showSuccess={showSuccess} showError={showError} userEmail={userData?.email} permissoes={permCrono} />
-        )}
-        {pagina === 'visualizar-membros' && (
-          <VisualizarMembrosArcoReal permissoes={permMembros} meuMembroId={meuMembroId} showSuccess={showSuccess} showError={showError} mobile={telaDeCelular()} />
-        )}
-        {pagina === 'quadro-membros' && (
-          <QuadroMembrosArcoReal showError={showError} showSuccess={showSuccess} mobile={telaDeCelular()} meuMembroId={meuMembroId} permissoes={permMembros} />
-        )}
-        {pagina === 'licencas' && (
-          <LicencasSituacoesArcoReal podeEditar={editar('licencas', !!permissoes?.canEditMembers)} showSuccess={showSuccess} showError={showError} />
-        )}
-        {pagina === 'dados-arco-real' && (
-          <DadosArcoReal podeEditar={editar('dados_arco', !!permissoes?.canEditMembers)} showSuccess={showSuccess} showError={showError} />
-        )}
-        {pagina === 'arquivos' && (
-          <ArquivosArcoReal podeEditar={editar('arquivos', !!permissoes?.canEditMembers)} userData={userData} showSuccess={showSuccess} showError={showError} />
-        )}
-        {pagina === 'financeiro' && (
-          <ArcoReal
-            isOpen={true}
-            modoPagina={true}
-            somenteLeitura={pers && !podeEditarFinanceiro}
-            showSuccess={showSuccess}
-            showError={showError}
-          />
-        )}
-        {emPresenca && podeEditarPresenca && sessaoPresencaId !== null && (
-          <RegistroPresencaArcoReal
-            sessaoId={sessaoPresencaId}
-            onVoltar={() => setSessaoPresencaId(null)}
-            showSuccess={showSuccess}
-            showError={showError}
-            mobile={telaDeCelular()}
-          />
-        )}
-        {emPresenca && (sessaoPresencaId === null || !podeEditarPresenca) && (
-          <>
-            {pagina === 'dashboard-presenca' && (
-              <DashboardPresencaArcoReal
-                onCadastrarSessao={podeEditarPresenca ? () => selecionarPagina('cadastro-sessao') : undefined}
-                showError={showError}
-              />
-            )}
-            {pagina === 'cadastro-sessao' && podeEditarPresenca && (
-              <CadastroSessaoArcoReal onSuccess={() => {}} onRegistrarPresenca={(id) => setSessaoPresencaId(id)} />
-            )}
-            {pagina === 'lista-sessoes' && (
-              <ListaSessoesArcoReal
-                podeEditar={podeEditarPresenca}
-                onVisualizar={(id) => setSessaoVisualizarId(id)}
-                onEditarPresenca={(id) => setSessaoPresencaId(id)}
-                onNovaSessao={() => selecionarPagina('cadastro-sessao')}
-                mobile={telaDeCelular()}
-                showSuccess={showSuccess}
-                showError={showError}
-              />
-            )}
-          </>
-        )}
-        {sessaoVisualizarId !== null && (
-          <ModalVisualizarPresencaArcoReal
-            sessaoId={sessaoVisualizarId}
-            onFechar={() => setSessaoVisualizarId(null)}
-            onEditar={podeEditarPresenca ? (id) => { setSessaoVisualizarId(null); setSessaoPresencaId(id); } : undefined}
-            mobile={telaDeCelular()}
-          />
-        )}
-        {pagina === 'controle-acesso' && (
-          <div className="p-6">
-            <ControleAcesso userData={userData} showSuccess={showSuccess} showError={showError} escopo="arco_real" />
-          </div>
-        )}
-        {pagina === 'inadimplentes' && (
-          <InadimplentesArcoReal podeGerenciar={nivel('inadimplentes') !== 'nenhum'} showSuccess={showSuccess} showError={showError} />
-        )}
-        {pagina === 'email-financeiro' && (
-          <EmailArcoReal permissoes={permEmail} showSuccess={showSuccess} showError={showError} />
-        )}
-        {pagina === 'corpo-admin' && (
-          <CorpoAdministrativoArcoReal permissoes={permCorpo} showSuccess={showSuccess} showError={showError} />
-        )}
-        {pagina === 'notificacoes' && podeAvisos && (
-          <NotificacoesArcoReal showSuccess={showSuccess} showError={showError} />
-        )}
-        {pagina === 'notificacoes' && !podeAvisos && (
-          <div className="p-10 text-center" style={{ color: 'var(--color-text-muted)' }}>
-            <p style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>🔒</p>
-            <p>Somente o Administrador e o 1º Principal acessam Avisos e Notificações.</p>
-          </div>
-        )}
-        {pagina === 'estatisticas' && (
-          <EstatisticasArcoReal podeVerFinanceiro={nivel('financeiro') !== 'nenhum' || (!pers && !!permissoes?.canViewFinancial)} />
-        )}
-        </>)}
-        </ErroBoundaryArcoReal>
-        {bloqueada && (
-          <div className="p-10 text-center" style={{ color: 'var(--color-text-muted)' }}>
-            <p style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>🔒</p>
-            <p>Você não tem permissão para acessar esta tela.</p>
-          </div>
-        )}
-        {pagina !== 'dashboard' && pagina !== 'cronograma' && pagina !== 'visualizar-membros' && pagina !== 'quadro-membros' && pagina !== 'licencas' && pagina !== 'dados-arco-real' && pagina !== 'arquivos' && pagina !== 'financeiro' && !emPresenca && pagina !== 'controle-acesso' && pagina !== 'inadimplentes' && pagina !== 'corpo-admin' && pagina !== 'estatisticas' && pagina !== 'email-financeiro' && pagina !== 'notificacoes' && (
-          <div className="p-10 text-center" style={{ color: 'var(--color-text-muted)' }}>
-            <p style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>🚧</p>
-            <p>Essa etapa do módulo Arco Real ainda está sendo construída.</p>
-          </div>
-        )}
+        {renderConteudo()}
       </main>
     </div>
   );
