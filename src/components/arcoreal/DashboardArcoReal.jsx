@@ -28,7 +28,13 @@ function Kpi({ icone, titulo, valor, detalhe, cor }) {
   );
 }
 
-export default function DashboardArcoReal() {
+// Logo do Arco Real — mesmo arquivo usado no menu (bucket público "arcoreal")
+const LOGO_ARCO_REAL = supabase.storage.from('arcoreal').getPublicUrl('logo.png').data.publicUrl;
+
+// Cores claras para as barras no fundo azul-marinho (versão celular)
+const COR_CLARA = { '#10b981': '#5fd4a0', '#6366f1': '#a5b4fc', '#f59e0b': '#fcd34d', '#f97316': '#fdba74', '#64748b': '#cbd5e1', '#ef4444': '#fca5a5', '#8b5cf6': '#c4b5fd' };
+
+export default function DashboardArcoReal({ mobile = false }) {
   const [membros, setMembros] = useState([]);
   const [sessoes, setSessoes] = useState([]);
   const [presencas, setPresencas] = useState([]);
@@ -104,6 +110,11 @@ export default function DashboardArcoReal() {
     const maisAntigo = tempos.length ? tempos.reduce((a, b) => (b.meses > a.meses ? b : a)) : null;
     const faixas = FAIXAS_TEMPO.map(f => ({ ...f, qtd: tempos.filter(t => t.meses >= f.min && t.meses < f.max).length }));
     const semData = quadro.length - tempos.length;
+    const tempoTres = [
+      { label: 'até 5 anos', qtd: tempos.filter(t => t.meses < 60).length, cor: '#f5c542' },
+      { label: '5 a 10 anos', qtd: tempos.filter(t => t.meses >= 60 && t.meses < 120).length, cor: '#5fd4a0' },
+      { label: '10 anos ou +', qtd: tempos.filter(t => t.meses >= 120).length, cor: '#8fb8ff' },
+    ];
 
     // Presença do exercício
     const mapa = new Map(presencas.map(p => [`${p.membro_id}|${p.sessao_id}`, !!p.presente]));
@@ -144,13 +155,177 @@ export default function DashboardArcoReal() {
       .sort((a, b) => a.p.data_fim.localeCompare(b.p.data_fim))
       .map(x => ({ ...x, vencida: x.p.data_fim < hojeIso }));
 
-    return { quadro, contagem, mediaMeses, maisAntigo, faixas, semData, mediaPresenca, cem, mensal, hoje, prox7, doMes, licAlertas, totEleg, totPres };
+    return { quadro, contagem, mediaMeses, maisAntigo, faixas, semData, tempoTres, mediaPresenca, cem, mensal, hoje, prox7, doMes, licAlertas, totEleg, totPres };
   }, [membros, sessoes, presencas, periodos]);
 
   if (loading) return <div className="p-6" style={{ color: 'var(--color-text-muted)', textAlign: 'center' }}>Carregando...</div>;
 
   const totalCadastrados = membros.length;
   const maxFaixa = Math.max(1, ...d.faixas.map(f => f.qtd));
+
+
+  // ══════════════ VERSÃO CELULAR — mesmo padrão do Painel da Loja ══════════════
+  if (mobile) {
+    const OURO = '#c9a84c';
+    const quadroNavy = { position: 'relative', background: '#14284f', border: `1px solid ${OURO}`, borderRadius: 'var(--radius-xl)', padding: '1.1rem', color: '#fff', display: 'flex', flexDirection: 'column', gap: '0.8rem' };
+    const rotNavy = { fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: OURO, margin: '0 0 0.25rem' };
+    const divisor = { borderTop: '1px solid rgba(201,168,76,0.35)', paddingTop: '0.7rem' };
+    const numeroGrande = (n, unidade) => (
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem' }}>
+        <span style={{ fontSize: '3rem', fontWeight: 900, lineHeight: 1 }}>{n}</span>
+        <span style={{ fontSize: '0.82rem', color: '#b9c3d9' }}>{unidade}</span>
+      </div>
+    );
+    const linhaBarra = (rot, val, total, cor, larg = 96, texto) => (
+      <div key={rot} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+        <span style={{ fontSize: '0.78rem', width: larg, flexShrink: 0, color: '#e5e9f2' }}>{rot}</span>
+        <div style={{ flex: '1 1 0', minWidth: 0, height: '5px', borderRadius: '3px', overflow: 'hidden', background: 'rgba(255,255,255,0.14)' }}>
+          <div style={{ width: total > 0 ? `${Math.min(100, (val / total) * 100).toFixed(0)}%` : '0%', height: '100%', borderRadius: '3px', background: cor }} />
+        </div>
+        <span style={{ fontSize: '0.82rem', fontWeight: 700, minWidth: '24px', flexShrink: 0, textAlign: 'right', color: cor }}>{texto ?? val}</span>
+      </div>
+    );
+    const ultima = sessoes.length ? sessoes[sessoes.length - 1] : null;
+    const cardAniv = { background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '0.55rem 0.7rem' };
+
+    return (
+      <div style={{ padding: '0.75rem 0.6rem 1rem', overflowX: 'hidden', background: 'var(--color-bg)' }}>
+        {/* Logo do Arco Real no topo */}
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '1rem' }}>
+          <img src={LOGO_ARCO_REAL} alt="Arco Real" style={{ height: '96px', width: 'auto', maxWidth: '100%', objectFit: 'contain' }} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+        </div>
+
+        {/* Os 3 Principais */}
+        {(principais.p1 || principais.p2 || principais.p3) && (
+          <div style={{ position: 'relative', border: '2px solid #f59e0b', borderRadius: 'var(--radius-xl)', padding: '1.4rem 0.6rem 0.6rem', marginBottom: '1rem' }}>
+            <span style={{ position: 'absolute', top: '-0.7rem', left: '50%', transform: 'translateX(-50%)', background: 'var(--color-bg)', padding: '0.1rem 1rem', fontSize: '0.78rem', fontWeight: 700, letterSpacing: '0.05em', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+              Exercício - {anoAtual}
+            </span>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '0.6rem' }}>
+              {[
+                { cargo: '1º Principal', irmao: principais.p1, gradiente: 'linear-gradient(135deg, #c9a84c 0%, #a3792f 100%)' },
+                { cargo: '2º Principal', irmao: principais.p2, gradiente: 'linear-gradient(135deg, var(--color-accent) 0%, #4338ca 100%)' },
+                { cargo: '3º Principal', irmao: principais.p3, gradiente: 'linear-gradient(135deg, #0891b2 0%, #0e7490 100%)' },
+              ].map(c => (
+                <div key={c.cargo} style={{ background: c.gradiente, borderRadius: 'var(--radius-xl)', padding: '0.6rem 0.9rem', color: '#fff', display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
+                  {c.irmao?.foto_url ? (
+                    <img src={c.irmao.foto_url} alt={c.irmao.nome} style={{ width: '76px', height: '76px', borderRadius: '50%', objectFit: 'cover', border: '2px solid rgba(255,255,255,0.6)', flexShrink: 0 }} />
+                  ) : (
+                    <div style={{ width: '76px', height: '76px', borderRadius: '50%', background: 'rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2.2rem', flexShrink: 0 }}>
+                      {c.irmao ? '👤' : '❔'}
+                    </div>
+                  )}
+                  <div style={{ minWidth: 0 }}>
+                    <p style={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.75)', margin: '0 0 0.3rem' }}>{c.cargo}</p>
+                    <p style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.irmao ? nomeCurto(c.irmao.nome) : 'Vago'}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '1rem', marginBottom: '1rem' }}>
+          {/* Quadro de Membros */}
+          <div style={quadroNavy}>
+            <div>
+              <p style={rotNavy}>Quadro de Membros</p>
+              {numeroGrande(d.quadro.length, 'ativos')}
+            </div>
+            <div style={{ ...divisor, display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+              {linhaBarra('✅ Regulares', d.contagem.regular || 0, d.quadro.length, '#5fd4a0')}
+              {linhaBarra('🎫 Licenciados', d.contagem.licenciado || 0, d.quadro.length, '#8fb8ff')}
+              {(d.contagem.irregular || 0) > 0 && linhaBarra('⚠️ Irregulares', d.contagem.irregular, d.quadro.length, '#fcd34d')}
+              {(d.contagem.suspenso || 0) > 0 && linhaBarra('⛔ Suspensos', d.contagem.suspenso, d.quadro.length, '#fdba74')}
+            </div>
+            <div style={divisor}>
+              <p style={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.6)', margin: '0 0 0.5rem' }}>Tempo de Arco Real</p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: '0.5rem', textAlign: 'center' }}>
+                {d.tempoTres.map(t => (
+                  <div key={t.label} style={{ background: 'rgba(255,255,255,0.12)', borderRadius: 'var(--radius-md)', padding: '0.4rem 0.25rem' }}>
+                    <p style={{ fontSize: '1.2rem', fontWeight: 800, margin: '0 0 0.1rem', color: t.cor }}>{t.qtd}</p>
+                    <p style={{ fontSize: '0.58rem', opacity: 0.8, margin: 0, whiteSpace: 'nowrap' }}>{t.label}</p>
+                  </div>
+                ))}
+              </div>
+              <p style={{ fontSize: '0.7rem', opacity: 0.65, marginTop: '0.45rem', textAlign: 'center' }}>
+                {fundacao ? `Fundado há ${tempoTexto(mesesEntre(fundacao))}` : 'Fundação não cadastrada'}
+                {d.maisAntigo ? ` · Mais antigo: ${Math.floor(d.maisAntigo.meses / 12)} anos` : ''}
+                {d.semData > 0 ? ` · ${d.semData} sem data` : ''}
+              </p>
+            </div>
+          </div>
+
+          {/* Total no Cadastro */}
+          <div style={quadroNavy}>
+            <div>
+              <p style={rotNavy}>Total no Cadastro</p>
+              {numeroGrande(totalCadastrados, 'companheiros')}
+            </div>
+            <div style={{ ...divisor, display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+              {Object.entries(SITUACOES_ARCO_REAL).filter(([k]) => d.contagem[k] > 0).map(([k, s]) => (
+                linhaBarra(s.label === 'Excluído' ? 'Excluídos' : `${s.label}s`, d.contagem[k], totalCadastrados, COR_CLARA[s.cor] || s.cor, 84)
+              ))}
+            </div>
+          </div>
+
+          {/* Sessões do exercício (no lugar de Balaustres) */}
+          <div style={quadroNavy}>
+            <div style={{ position: 'absolute', top: '1rem', right: '1rem', background: 'rgba(201,168,76,0.2)', color: OURO, padding: '0.15rem 0.65rem', borderRadius: '999px', fontSize: '0.75rem', fontWeight: 700 }}>{anoAtual}</div>
+            <div>
+              <p style={rotNavy}>Sessões</p>
+              {numeroGrande(sessoes.length, 'com presença')}
+            </div>
+            <div style={{ ...divisor, display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+              {linhaBarra('Presença média', d.mediaPresenca || 0, 100, '#5fd4a0', 110, d.mediaPresenca === null ? '—' : `${String(d.mediaPresenca).replace('.', ',')}%`)}
+              {linhaBarra('Presença 100%', d.cem.length, d.quadro.length, OURO, 110)}
+              {ultima && <p style={{ fontSize: '0.74rem', color: '#b9c3d9', margin: '0.2rem 0 0' }}>Última sessão: {fmtData(ultima.data_sessao)}</p>}
+            </div>
+          </div>
+        </div>
+
+        {/* Licenças a vencer — só quando houver */}
+        {d.licAlertas.length > 0 && (
+          <div style={{ ...boxCard, padding: '0.9rem', borderLeft: '4px solid #6366f1', marginBottom: '1rem' }}>
+            <p style={tituloBox}>📋 Licenças a Vencer</p>
+            <div style={{ marginTop: '0.6rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+              {d.licAlertas.map(({ p, membro, vencida }) => (
+                <div key={p.id} style={{ ...cardAniv, display: 'flex', justifyContent: 'space-between', gap: '0.5rem', alignItems: 'center' }}>
+                  <span style={{ fontWeight: 700, fontSize: '0.84rem', color: 'var(--color-text)' }}>{nomeCurto(membro.nome)}</span>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 700, color: vencida ? '#ef4444' : '#f59e0b', whiteSpace: 'nowrap' }}>{vencida ? 'Venceu ' : 'Vence '}{fmtData(p.data_fim)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Aniversariantes resumidos (hoje + próximos 7 dias) */}
+        <div style={{ ...boxCard, padding: '0.9rem' }}>
+          <p style={tituloBox}>🎂 Aniversariantes</p>
+          <div style={{ marginTop: '0.6rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+            {d.hoje.length === 0 ? (
+              <div style={cardAniv}><span style={{ fontWeight: 700, color: 'var(--color-text)', fontSize: '0.84rem' }}>Hoje:</span> <span style={{ color: 'var(--color-text-muted)', fontSize: '0.82rem' }}>nenhum</span></div>
+            ) : d.hoje.map(a => (
+              <div key={a.m.id} style={{ ...cardAniv, borderColor: '#f43f5e' }}>
+                <p style={{ fontWeight: 700, margin: 0, color: 'var(--color-text)', fontSize: '0.86rem' }}>🎉 {nomeCurto(a.m.nome)}</p>
+                <p style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', margin: '0.1rem 0 0' }}>{a.idade} anos hoje</p>
+              </div>
+            ))}
+            {d.prox7.map(a => (
+              <div key={a.m.id} style={{ ...cardAniv, display: 'flex', justifyContent: 'space-between', gap: '0.5rem', alignItems: 'center' }}>
+                <div style={{ minWidth: 0 }}>
+                  <p style={{ fontWeight: 700, margin: 0, color: 'var(--color-text)', fontSize: '0.84rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nomeCurto(a.m.nome)}</p>
+                  <p style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', margin: '0.1rem 0 0' }}>{a.m.data_nascimento.substring(8, 10)}/{a.m.data_nascimento.substring(5, 7)} · fará {a.idade} anos</p>
+                </div>
+                <span style={{ background: 'var(--color-accent-bg)', color: 'var(--color-accent)', borderRadius: '999px', padding: '0.1rem 0.55rem', fontSize: '0.7rem', fontWeight: 700, whiteSpace: 'nowrap' }}>{a.dias} {a.dias === 1 ? 'dia' : 'dias'}</span>
+              </div>
+            ))}
+            {d.prox7.length === 0 && <p style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)', margin: 0, textAlign: 'center' }}>Nenhum nos próximos 7 dias</p>}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6" style={{ maxWidth: '100%' }}>
