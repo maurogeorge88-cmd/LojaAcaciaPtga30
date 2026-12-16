@@ -60,4 +60,3 @@ export async function recadoArcoReal({ apagar = false } = {}) {
     return rec.tela;
   } catch (e) { return null; }
 }
-
