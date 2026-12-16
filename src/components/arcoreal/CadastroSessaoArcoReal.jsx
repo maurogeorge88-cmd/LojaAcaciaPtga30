@@ -59,7 +59,7 @@ const paginar = async (montar) => {
 const relUm = (rel) => (Array.isArray(rel) ? rel[0] : rel);
 
 // ── Componente ────────────────────────────────────────────────────────────────
-const CadastroSessaoArcoReal = ({ onSuccess, onRegistrarPresenca }) => {
+const CadastroSessaoArcoReal = ({ onSuccess, onRegistrarPresenca, mobile = false }) => {
   const classificacoes = CLASSIFICACOES;
   const [sessoes, setSessoes] = useState([]);
   const [presencas, setPresencas] = useState({});        // { sessaoId: { total, presentes } }
@@ -348,18 +348,18 @@ const CadastroSessaoArcoReal = ({ onSuccess, onRegistrarPresenca }) => {
 
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
-    <div style={{ padding: '1.5rem', background: 'var(--color-bg)', minHeight: '100vh' }}>
+    <div style={{ padding: mobile ? '0.75rem 0.6rem 1.2rem' : '1.5rem', background: 'var(--color-bg)', minHeight: '100vh' }}>
 
       {/* ── Cabeçalho ─────────────────────────────────────────────── */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginBottom: '1.25rem' }}>
-        <div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginBottom: mobile ? '0.75rem' : '1.25rem' }}>
+        {!mobile && <div>
           <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--color-text)', margin: 0 }}>📋 Sessões</h2>
           <p style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', margin: '0.2rem 0 0' }}>
             Cadastro das sessões realizadas pelo Capítulo
           </p>
-        </div>
+        </div>}
         <button onClick={() => abrirModalNovo()} style={{
-          height: '2.6rem', padding: '0 1.2rem', background: 'var(--color-accent)', color: '#fff',
+          width: mobile ? '100%' : undefined, justifyContent: 'center', height: mobile ? '3rem' : '2.6rem', fontSize: mobile ? '1rem' : undefined, padding: '0 1.2rem', background: 'var(--color-accent)', color: '#fff',
           border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: 700, fontSize: '0.875rem',
           cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.45rem',
         }}>
@@ -367,8 +367,15 @@ const CadastroSessaoArcoReal = ({ onSuccess, onRegistrarPresenca }) => {
         </button>
       </div>
 
+      {/* Celular: só o cadastro (a lista e os números ficam na tela Sessões) */}
+      {mobile && (
+        <p style={{ margin: '0 0 0.75rem', fontSize: '0.78rem', color: 'var(--color-text-muted)', textAlign: 'center' }}>
+          A lista das sessões, com editar e excluir, fica em <strong style={{ color: 'var(--color-text)' }}>Sessões</strong>.
+        </p>
+      )}
+
       {/* ── Informativos ──────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-4">
+      {!mobile && <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-4">
 
         {/* Sessões no ano, por grau */}
         <div style={{ ...cartao, borderTop: '3px solid var(--color-accent)', padding: '1rem 1.1rem', minWidth: 0 }}>
@@ -426,7 +433,7 @@ const CadastroSessaoArcoReal = ({ onSuccess, onRegistrarPresenca }) => {
             <p style={{ margin: '0.75rem 0 0', fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>Nenhuma sessão futura no Cronograma</p>
           )}
         </div>
-      </div>
+      </div>}
 
       {/* ── Avisos ────────────────────────────────────────────────── */}
       {(pendenciasCronograma.length > 0 || semPresenca.length > 0) && (
@@ -473,7 +480,7 @@ const CadastroSessaoArcoReal = ({ onSuccess, onRegistrarPresenca }) => {
       {!modalAberto && mensagem.texto && <div style={{ marginBottom: '1rem' }}><MensagemBox /></div>}
 
       {/* ── Lista ─────────────────────────────────────────────────── */}
-      <div style={{ ...cartao, overflow: 'hidden' }}>
+      {!mobile && <div style={{ ...cartao, overflow: 'hidden' }}>
 
         {/* Filtros */}
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.6rem', padding: '0.75rem 1.25rem', background: 'var(--color-surface-2)', borderBottom: '1px solid var(--color-border)' }}>
@@ -565,7 +572,7 @@ const CadastroSessaoArcoReal = ({ onSuccess, onRegistrarPresenca }) => {
             })}
           </div>
         ))}
-      </div>
+      </div>}
 
       {/* ── MODAL: nova / editar sessão ───────────────────────────── */}
       {modalAberto && (
