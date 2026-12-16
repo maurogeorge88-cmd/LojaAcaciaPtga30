@@ -1,362 +1,614 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { supabase } from '../../supabaseClient';
-import { sincronizarFamiliaresDaLoja } from '../../utils/arcoRealFamiliares';
-import { gerarRelatorioMembrosArcoRealPDF } from '../../utils/gerarRelatorioMembrosArcoRealPDF';
-import CadastroArcoRealMembros from './CadastroArcoRealMembros';
-import PerfilPessoalArcoReal from './PerfilPessoalArcoReal';
-import {
-  SITUACOES_ARCO_REAL, situacaoCor, situacaoLabel, fmtData, calcularIdade, tempoDeArcoReal, iniciais, nomeCurto, carregarLogoArcoRealBase64,
-} from '../../utils/arcoRealMembros';
+import { carregarFamiliaresArcoReal } from '../../utils/arcoRealFamiliares';
+import { mascararCPF, mascararRG } from '../../utils/mascararDocumento';
 
-const campoLabel = { fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--color-text-muted)', margin: 0 };
-const campoValor = { fontSize: '0.9rem', fontWeight: 600, color: 'var(--color-text)', margin: '0.15rem 0 0' };
-const inputStyle = { width: '100%', padding: '0.5rem 0.9rem', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)' };
+const fmt  = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0);
+const fmtD = (d) => { if (!d) return '—'; const [a, m, dia] = d.split('T')[0].split('-'); return `${dia}/${m}/${a}`; };
+const MESES_NOME = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const NOMES_MES_CURTO = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 
-const btnSec = { padding: '0.55rem 1rem', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' };
+const badgeStatus = (s) => {
+  const map = {
+    pago:      { bg: 'rgba(16,185,129,0.15)', cor: '#10b981', txt: '✅ Pago' },
+    pendente:  { bg: 'rgba(245,158,11,0.15)', cor: '#f59e0b', txt: '⏳ Pendente' },
+  };
+  return map[s] || map.pendente;
+};
 
-const estiloBadge = (cor) => ({ display: 'inline-block', padding: '0.15rem 0.55rem', borderRadius: '999px', fontSize: '0.65rem', fontWeight: 700, background: `${cor}26`, color: cor, border: `1px solid ${cor}55` });
+const inp = {
+  padding: '0.38rem 0.75rem', borderRadius: 'var(--radius-md)', fontSize: '0.82rem',
+  background: 'var(--color-surface-2)', color: 'var(--color-text)',
+  border: '1px solid var(--color-border)', cursor: 'pointer', outline: 'none',
+};
 
-export default function VisualizarMembrosArcoReal({ permissoes = {}, meuMembroId = null, showSuccess, showError, mobile = false }) {
+const sBtn = (ativo) => ({
+  padding: '0.4rem 1rem', borderRadius: 'var(--radius-lg)', fontWeight: '600',
+  fontSize: '0.82rem', cursor: 'pointer', border: 'none', transition: 'all 0.15s',
+  background: ativo ? 'var(--color-accent)' : 'var(--color-surface-2)',
+  color: ativo ? '#fff' : 'var(--color-text)',
+});
+
+const PERIODOS = [
+  { id: 'mes-atual',     label: 'Mês Atual' },
+  { id: 'trimestre',     label: 'Trimestre' },
+  { id: 'semestre',      label: 'Semestre' },
+  { id: 'ano-atual',     label: 'Ano Atual' },
+  { id: 'personalizado', label: 'Personalizado' },
+];
+
+const taxaCor = (t) => t >= 90 ? '#10b981' : t >= 70 ? '#3b82f6' : t >= 50 ? '#f59e0b' : '#ef4444';
+
+// ── Cartão de campo — mesmo visual do "Meus Dados" da Loja: rótulo
+// pequeno em maiúsculas, valor em destaque ──────────────────────────────
+const Campo = ({ label, valor }) => (
+  <div>
+    <p style={{ fontSize: '0.68rem', fontWeight: '700', color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.03em', margin: '0 0 0.2rem' }}>{label}</p>
+    <p style={{ color: 'var(--color-text)', margin: 0, fontSize: '0.92rem' }}>{valor || 'Não informado'}</p>
+  </div>
+);
+
+const Secao = ({ icone, titulo, children }) => (
+  <div style={{ borderRadius: 'var(--radius-xl)', border: '1px solid var(--color-border)', background: 'var(--color-surface)', overflow: 'hidden' }}>
+    <div style={{ padding: '0.7rem 1.1rem', background: 'var(--color-surface-2)', borderBottom: '1px solid var(--color-border)' }}>
+      <span style={{ fontWeight: '700', color: 'var(--color-text)', fontSize: '0.85rem' }}>{icone} {titulo}</span>
+    </div>
+    <div className="ar-secao-grade" style={{ padding: '1.1rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
+      {children}
+    </div>
+  </div>
+);
+
+export default function PerfilPessoalArcoReal({ meuMembroId, membroId = null, permissoes = {}, showError, showSuccess, onVoltar, onEditar, mobile = false }) {
+  // Alvo: o membro escolhido na tela Membros; sem escolha, o próprio usuário.
+  const idAlvo = membroId || meuMembroId;
+  // Presença e finanças só aparecem no PRÓPRIO perfil — em cadastro de outro
+  // membro ficam ocultas (mesmo para quem tem permissão de gestão).
+  const ehMeu = !!idAlvo && !!meuMembroId && String(idAlvo) === String(meuMembroId);
   const podeEditar = !!permissoes?.canEditMembers;
-  // No celular a tela é só de consulta (igual à tela Irmãos da Loja): cadastro, edição e exclusão ficam no PC
-  const acoesCadastro = podeEditar && !mobile;
-  const [membros, setMembros] = useState([]);
+  // CPF/RG completos só no próprio perfil e para quem edita membros; os demais veem mascarado (igual à Loja)
+  const verDocumentos = ehMeu || podeEditar;
+
+  const [aba, setAba] = useState('dados');
   const [loading, setLoading] = useState(true);
-  const [busca, setBusca] = useState('');
-  const [filtroSituacao, setFiltroSituacao] = useState('regular,licenciado');
-  const [ordem, setOrdem] = useState('nome');
-  // 'lista' | { tipo: 'perfil' | 'form', id?, importar? }
-  const [tela, setTela] = useState('lista');
+  const [membro, setMembro] = useState(null);
+  const [lancamentos, setLancamentos] = useState([]);
+  const [sessoes, setSessoes] = useState([]);
+  const [presencas, setPresencas] = useState({});
+
+  // Filtros — Meu Financeiro
+  const [filtroStatus, setFiltroStatus] = useState('pendente');
+  const [filtroAno, setFiltroAno] = useState('');
+  const [filtroMes, setFiltroMes] = useState('');
+
+  // Filtro de período — Minha Presença
+  const [periodo, setPeriodo] = useState('ano-atual');
+  const anoAtual = new Date().getFullYear();
+  const [dataInicio, setDataInicio] = useState(`${anoAtual}-01-01`);
+  const [dataFim, setDataFim] = useState(`${anoAtual}-12-31`);
+
+  const [maconico, setMaconico] = useState(null);
+  const [familia, setFamilia] = useState(null);
+  useEffect(() => { setAba('dados'); if (idAlvo) carregar(); else setLoading(false); }, [idAlvo]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (idAlvo && ehMeu && periodo !== 'personalizado') carregarPresencas(); }, [periodo, idAlvo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const carregar = async () => {
     setLoading(true);
     try {
-      let { data, error } = await supabase.from('arco_real_membros').select('*, irmaos:irmao_vinculado_id(nome)').order('nome');
-      if (error) {
-        // se o relacionamento com irmaos falhar, carrega sem ele
-        const r = await supabase.from('arco_real_membros').select('*').order('nome');
-        data = r.data; error = r.error;
+      const { data: m } = await supabase.from('arco_real_membros').select('*, irmaos:irmao_vinculado_id(nome)').eq('id', idAlvo).single();
+      setMembro(m || null);
+      setMaconico(null);
+      if (m?.irmao_vinculado_id) {
+        const { data: mac } = await supabase.from('irmaos')
+          .select('data_iniciacao, data_elevacao, data_exaltacao, data_instalacao, mestre_instalado')
+          .eq('id', m.irmao_vinculado_id).maybeSingle();
+        setMaconico(mac || null);
       }
-      if (error) throw error;
-      setMembros(data || []);
+      try { const r = await carregarFamiliaresArcoReal(idAlvo); setFamilia(r.semTabela ? null : r.familia); } catch { setFamilia(null); }
+      if (ehMeu) {
+        const { data: lancs } = await supabase.from('arco_real_lancamentos').select('*, categoria_manual:categoria_id(nome)').eq('origem_membro_id', idAlvo).order('data_vencimento', { ascending: false });
+        setLancamentos(lancs || []);
+        await carregarPresencas();
+      } else {
+        setLancamentos([]); setSessoes([]); setPresencas({});
+      }
     } catch (e) {
-      showError && showError('Erro ao carregar membros: ' + e.message);
+      showError?.('Erro ao carregar seus dados: ' + e.message);
     } finally {
       setLoading(false);
     }
   };
-  useEffect(() => { carregar(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const voltar = () => { setTela('lista'); carregar(); };
-
-  const excluir = async (m) => {
-    if (!window.confirm(`Excluir ${m.nome} do Arco Real? Essa ação não pode ser desfeita.`)) return;
-    try {
-      const { data, error } = await supabase.from('arco_real_membros').delete().eq('id', m.id).select();
-      if (error) throw error;
-      if (!data || data.length === 0) { showError && showError('❌ Nada foi excluído — provável falta de permissão (RLS).'); return; }
-      showSuccess && showSuccess('✅ Membro excluído.');
-      carregar();
-    } catch (e) {
-      showError && showError('Erro ao excluir: ' + e.message);
+  const calcularPeriodo = () => {
+    const hoje = new Date();
+    let inicio, fim;
+    switch (periodo) {
+      case 'mes-atual':
+        inicio = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+        fim = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0);
+        break;
+      case 'trimestre': {
+        const t = Math.floor(hoje.getMonth() / 3) * 3;
+        inicio = new Date(hoje.getFullYear(), t, 1);
+        fim = new Date(hoje.getFullYear(), t + 3, 0);
+        break;
+      }
+      case 'semestre': {
+        const s = hoje.getMonth() < 6 ? 0 : 6;
+        inicio = new Date(hoje.getFullYear(), s, 1);
+        fim = new Date(hoje.getFullYear(), s + 6, 0);
+        break;
+      }
+      case 'personalizado':
+        if (!dataInicio || !dataFim) return null;
+        inicio = new Date(dataInicio); fim = new Date(dataFim);
+        break;
+      default:
+        inicio = new Date(hoje.getFullYear(), 0, 1);
+        fim = new Date(hoje.getFullYear(), 11, 31);
     }
+    if (fim > hoje) fim = hoje;
+    return { inicio: inicio.toISOString().split('T')[0], fim: fim.toISOString().split('T')[0] };
   };
 
-  const [sincronizando, setSincronizando] = useState(false);
-  const puxarFamiliaresDaLoja = async () => {
-    if (!window.confirm('Copiar da Loja Acácia os familiares dos membros vinculados que ainda não têm familiares no Arco Real?\n\nQuem já tem cadastro não é alterado.')) return;
-    setSincronizando(true);
-    try {
-      const r = await sincronizarFamiliaresDaLoja(membros);
-      if (r.semTabela) { showError && showError('Tabelas de familiares não existem ainda. Rode o arco_real_familiares.sql no Supabase.'); return; }
-      showSuccess && showSuccess(`✅ ${r.copiados} membro(s) com familiares copiados da Loja. ${r.ignorados} ignorado(s) (já tinham ou sem familiares na Loja).`);
-    } catch (e) {
-      showError && showError('Erro ao puxar familiares: ' + e.message);
-    } finally {
-      setSincronizando(false);
+  const carregarPresencas = async () => {
+    if (!idAlvo) return;
+    const p = calcularPeriodo();
+    if (!p) return;
+    const hoje = new Date().toISOString().split('T')[0];
+    const { data: sessoesData } = await supabase.from('arco_real_sessoes')
+      .select('id, data_sessao, classificacao')
+      .gte('data_sessao', p.inicio).lte('data_sessao', p.fim).lte('data_sessao', hoje)
+      .order('data_sessao', { ascending: false });
+
+    const sessaoIds = (sessoesData || []).map(s => s.id);
+    let registros = [];
+    if (sessaoIds.length > 0) {
+      const { data } = await supabase.from('arco_real_registros_presenca')
+        .select('sessao_id, presente, justificativa')
+        .eq('membro_id', idAlvo)
+        .in('sessao_id', sessaoIds);
+      registros = data || [];
     }
+    const mapaPresencas = {};
+    registros.forEach(r => { mapaPresencas[r.sessao_id] = r; });
+
+    setSessoes(sessoesData || []);
+    setPresencas(mapaPresencas);
   };
 
-  const [modalRelatorio, setModalRelatorio] = useState(false);
-
-  const gerarRelatorio = async (ordemRel) => {
-    setModalRelatorio(false);
-    if (filtrados.length === 0) { showError && showError('Nenhum membro para gerar relatório.'); return; }
-    const logo = await carregarLogoArcoRealBase64();
-    const porNome = (a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR');
-    const lista = [...filtrados].sort(ordemRel === 'exaltacao'
-      ? (a, b) => (a.data_exaltacao || '9999').localeCompare(b.data_exaltacao || '9999') || porNome(a, b)
-      : porNome);
-    gerarRelatorioMembrosArcoRealPDF(lista, logo);
-  };
-
-  const filtrados = useMemo(() => {
-    const termo = busca.trim().toLowerCase();
-    const lista = membros.filter(m => {
-      if (termo && !(m.nome || '').toLowerCase().includes(termo)) return false;
-      const s = m.situacao || 'regular';
-      if (filtroSituacao === 'todos') return true;
-      if (filtroSituacao === 'regular,licenciado') return s === 'regular' || s === 'licenciado';
-      return s === filtroSituacao;
-    });
-    const porNome = (a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR');
-    if (ordem === 'antigo') {
-      return [...lista].sort((a, b) => (a.data_exaltacao || '9999').localeCompare(b.data_exaltacao || '9999') || porNome(a, b));
-    }
-    if (ordem === 'recente') {
-      return [...lista].sort((a, b) => (b.data_exaltacao || '').localeCompare(a.data_exaltacao || '') || porNome(a, b));
-    }
-    return [...lista].sort(porNome);
-  }, [membros, busca, filtroSituacao, ordem]);
-
-  if (tela !== 'lista' && tela.tipo === 'form') {
+  if (!idAlvo) {
     return (
-      <CadastroArcoRealMembros
-        membroId={tela.id || null}
-        abrirImportarAoIniciar={!!tela.importar}
-        onVoltar={voltar}
-        onSalvo={voltar}
-        showSuccess={showSuccess}
-        showError={showError}
-        permissoes={permissoes}
-      />
-    );
-  }
-  if (tela !== 'lista' && tela.tipo === 'perfil') {
-    return (
-      <PerfilPessoalArcoReal
-        meuMembroId={meuMembroId}
-        membroId={tela.id}
-        permissoes={permissoes}
-        showSuccess={showSuccess}
-        showError={showError}
-        onVoltar={voltar}
-        onEditar={(id) => setTela({ tipo: 'form', id })}
-        mobile={mobile}
-      />
-    );
-  }
-
-  // ══════════════ VERSÃO CELULAR — só consulta, toque no cartão abre o perfil ══════════════
-  if (mobile) {
-    const selM = { ...inputStyle, padding: '0.5rem 0.6rem', fontSize: '0.82rem', minWidth: 0 };
-    return (
-      <div style={{ padding: '0.75rem 0.6rem 1rem', overflowX: 'hidden', background: 'var(--color-bg)' }}>
-        <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)', padding: '0.6rem', marginBottom: '0.6rem' }}>
-          <input type="text" placeholder="🔍 Buscar por nome..." value={busca} onChange={e => setBusca(e.target.value)} style={{ ...inputStyle, marginBottom: '0.5rem' }} />
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.5rem' }}>
-            <select value={filtroSituacao} onChange={e => setFiltroSituacao(e.target.value)} style={selM}>
-              <option value="regular,licenciado">Regulares e Licenc.</option>
-              <option value="todos">Todas as Situações</option>
-              {Object.entries(SITUACOES_ARCO_REAL).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
-            </select>
-            <select value={ordem} onChange={e => setOrdem(e.target.value)} style={selM}>
-              <option value="nome">Nome A-Z</option>
-              <option value="antigo">Mais antigo no A.R.</option>
-              <option value="recente">Mais recente no A.R.</option>
-            </select>
-          </div>
-          <div style={{ marginTop: '0.5rem', fontSize: '0.78rem', color: 'var(--color-text-muted)' }}>
-            Exibindo <strong style={{ color: 'var(--color-text)' }}>{filtrados.length}</strong> de <strong style={{ color: 'var(--color-text)' }}>{membros.length}</strong> companheiros
-          </div>
-        </div>
-
-        {meuMembroId && (
-          <button onClick={() => setTela({ tipo: 'perfil', id: meuMembroId })}
-            style={{ width: '100%', padding: '0.7rem', marginBottom: '0.6rem', background: '#c9a84c', color: '#1e293b', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: 800, fontSize: '0.92rem', cursor: 'pointer' }}>
-            👤 Meus Dados
-          </button>
-        )}
-
-        {loading ? (
-          <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: '2rem' }}>Carregando...</p>
-        ) : filtrados.length === 0 ? (
-          <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: '2rem 1rem', fontSize: '0.88rem' }}>🔍 Nenhum membro encontrado</p>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.55rem' }}>
-            {filtrados.map(m => {
-              const cor = situacaoCor(m.situacao);
-              const licenciado = m.situacao === 'licenciado';
-              return (
-                <div key={m.id} onClick={() => setTela({ tipo: 'perfil', id: m.id })}
-                  style={{
-                    cursor: 'pointer', background: 'var(--color-surface)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', minWidth: 0,
-                    borderTop: licenciado ? `2px solid ${cor}` : '1px solid var(--color-border)',
-                    borderRight: licenciado ? `2px solid ${cor}` : '1px solid var(--color-border)',
-                    borderBottom: licenciado ? `2px solid ${cor}` : '1px solid var(--color-border)',
-                    borderLeft: `${licenciado ? 8 : 4}px solid ${licenciado ? cor : 'var(--color-accent)'}`,
-                    opacity: ['desligado', 'excluido', 'falecido'].includes(m.situacao) ? 0.8 : 1,
-                  }}>
-                  <div style={{ position: 'relative', background: 'var(--color-surface-2)', height: '6rem', overflow: 'hidden' }}>
-                    {m.foto_url ? (
-                      <img src={m.foto_url} alt={m.nome} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center 35%', display: 'block' }} />
-                    ) : (
-                      <div style={{ width: '100%', height: '100%', background: 'linear-gradient(135deg,#1e3a5f,#2d6a9f)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <span style={{ fontSize: '1.7rem', fontWeight: 800, color: '#fff' }}>{iniciais(m.nome)}</span>
-                      </div>
-                    )}
-                    {m.cargo && (
-                      <div style={{ position: 'absolute', top: '0.35rem', right: '0.35rem', background: 'rgba(0,0,0,0.65)', color: '#fff', padding: '0.12rem 0.5rem', borderRadius: '999px', fontSize: '0.6rem', fontWeight: 700, maxWidth: '85%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.cargo}</div>
-                    )}
-                  </div>
-                  <div style={{ padding: '0.5rem 0.55rem' }}>
-                    <p style={{ fontWeight: 700, fontSize: '0.82rem', color: 'var(--color-accent)', margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{nomeCurto(m.nome)}</p>
-                    <p style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', margin: '0.2rem 0 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {m.data_nascimento && <>{calcularIdade(m.data_nascimento)} anos</>}
-                      {m.data_exaltacao && <>{m.data_nascimento ? ' · ' : ''}🔺 {fmtData(m.data_exaltacao)}</>}
-                    </p>
-                    <p style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {m.data_exaltacao ? `${tempoDeArcoReal(m.data_exaltacao)} de A.R.` : 'Sem data de exaltação'}
-                    </p>
-                    <div style={{ marginTop: '0.4rem', display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
-                      <span style={estiloBadge(cor)}>{situacaoLabel(m.situacao)}</span>
-                      {String(m.id) === String(meuMembroId) && <span style={estiloBadge('#f59e0b')}>Você</span>}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-        <p style={{ textAlign: 'center', fontSize: '0.72rem', color: 'var(--color-text-muted)', marginTop: '0.7rem' }}>toque no cartão para abrir o perfil</p>
+      <div className="p-6" style={{ maxWidth: '700px', margin: '0 auto', textAlign: 'center' }}>
+        <p style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⚠️</p>
+        <p style={{ color: 'var(--color-text)', fontWeight: '700' }}>Seu acesso ainda não está vinculado a um cadastro de membro.</p>
+        <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', marginTop: '0.5rem' }}>Peça para o administrador do sistema vincular seu login ao seu cadastro no Arco Real.</p>
       </div>
     );
   }
+
+  if (loading) {
+    return <div className="p-6" style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Carregando...</div>;
+  }
+
+  if (!membro) {
+    return <div className="p-6" style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Cadastro não encontrado.</div>;
+  }
+
+  // ── Cálculos: Meu Financeiro ──────────────────────────────────────────
+  const anosDisp = [...new Set(lancamentos.map(l => l.data_vencimento?.substring(0, 4)).filter(Boolean))].sort((a, b) => b - a);
+  const mesesDisp = [...new Set(
+    lancamentos.filter(l => !filtroAno || l.data_vencimento?.startsWith(filtroAno)).map(l => l.data_vencimento?.substring(5, 7)).filter(Boolean)
+  )].sort((a, b) => b.localeCompare(a));
+
+  const lancsFiltrados = lancamentos.filter(l => {
+    const statusOk = filtroStatus === 'todos' || l.status === filtroStatus;
+    const anoOk = !filtroAno || l.data_vencimento?.startsWith(filtroAno);
+    const mesOk = !filtroMes || l.data_vencimento?.substring(5, 7) === filtroMes;
+    return statusOk && anoOk && mesOk;
+  });
+
+  const pendentes = lancamentos.filter(l => l.status === 'pendente');
+  const totalDevo = pendentes.filter(l => l.tipo === 'receita').reduce((s, l) => s + parseFloat(l.valor || 0), 0);
+  const totalCredito = pendentes.filter(l => l.tipo === 'despesa').reduce((s, l) => s + parseFloat(l.valor || 0), 0);
+  const totalPago = lancamentos.filter(l => l.status === 'pago').reduce((s, l) => s + parseFloat(l.valor || 0), 0);
+  const saldo = totalDevo - totalCredito;
+
+  const porMes = {};
+  lancsFiltrados.forEach(l => {
+    const dvenc = l.data_vencimento?.split('T')[0] || '';
+    const mesKey = dvenc.substring(0, 7);
+    const diaKey = dvenc;
+    if (!porMes[mesKey]) porMes[mesKey] = {};
+    if (!porMes[mesKey][diaKey]) porMes[mesKey][diaKey] = [];
+    porMes[mesKey][diaKey].push(l);
+  });
+  const mesesOrdenadosFin = Object.keys(porMes).sort((a, b) => b.localeCompare(a));
+  const labelMesFin = (key) => { const [a, m] = key.split('-'); return `${MESES_NOME[parseInt(m) - 1]} / ${a}`; };
+
+  // ── Cálculos: Minha Presença ──────────────────────────────────────────
+  const totalSessoes = sessoes.length;
+  const totalPresentes = sessoes.filter(s => presencas[s.id]?.presente).length;
+  const totalJustificadas = sessoes.filter(s => presencas[s.id] && !presencas[s.id].presente && presencas[s.id].justificativa).length;
+  const totalAusentes = sessoes.filter(s => !presencas[s.id] || (!presencas[s.id].presente && !presencas[s.id].justificativa)).length;
+  const taxaPresenca = totalSessoes > 0 ? Math.round((totalPresentes / totalSessoes) * 100) : 0;
+
+  const porMesPresenca = {};
+  sessoes.forEach(s => {
+    const key = s.data_sessao.substring(0, 7);
+    if (!porMesPresenca[key]) porMesPresenca[key] = [];
+    porMesPresenca[key].push(s);
+  });
+  const mesesOrdenadosPres = Object.keys(porMesPresenca).sort((a, b) => b.localeCompare(a));
+
+  const statusInfo = (sessaoId) => {
+    const r = presencas[sessaoId];
+    if (!r) return { cor: '#94a3b8', bg: 'rgba(148,163,184,0.15)', borda: 'rgba(148,163,184,0.3)', txt: '— Sem registro' };
+    if (r.presente) return { cor: '#10b981', bg: 'rgba(16,185,129,0.15)', borda: 'rgba(16,185,129,0.3)', txt: '✓ Presente' };
+    if (r.justificativa) return { cor: '#f59e0b', bg: 'rgba(245,158,11,0.15)', borda: 'rgba(245,158,11,0.3)', txt: 'J Justificado' };
+    return { cor: '#ef4444', bg: 'rgba(239,68,68,0.15)', borda: 'rgba(239,68,68,0.3)', txt: '✗ Ausente' };
+  };
 
   return (
-    <div className="space-y-5" style={{ background: 'var(--color-bg)', minHeight: '100vh', padding: '1.5rem', overflowX: 'hidden' }}>
-      <div className="flex items-center justify-between flex-wrap gap-3">
+    <div className={mobile ? 'ar-perfil-m' : 'p-6'} style={{ maxWidth: '100%', overflowX: 'hidden', padding: mobile ? '0.75rem 0.6rem 1rem' : undefined }}>
+      {mobile && (
+        <style>{`
+          .ar-perfil-m .ar-secao-grade { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; padding: 0.8rem !important; gap: 0.75rem 0.6rem !important; }
+          .ar-perfil-m .ar-secao-grade p { overflow-wrap: anywhere; }
+          .ar-perfil-m .ar-abas { overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; }
+          .ar-perfil-m .ar-abas button { white-space: nowrap; flex-shrink: 0; padding: 0.55rem 0.7rem !important; font-size: 0.8rem !important; }
+        `}</style>
+      )}
+      {onVoltar && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+          <button onClick={onVoltar} style={{ padding: '0.5rem 1rem', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', fontWeight: 600, cursor: 'pointer' }}>← Voltar</button>
+          {podeEditar && onEditar && !mobile && (
+            <button onClick={() => onEditar(membro.id)} style={{ padding: '0.5rem 1rem', background: '#4ade80', color: '#111827', border: 'none', borderRadius: 'var(--radius-md)', fontWeight: 700, cursor: 'pointer' }}>✏️ Editar cadastro</button>
+          )}
+        </div>
+      )}
+      {/* Cabeçalho */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
+        {membro.foto_url && <img src={membro.foto_url} alt={membro.nome} style={{ width: '4rem', height: '4rem', borderRadius: '50%', objectFit: 'cover' }} />}
         <div>
-          <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--color-text)' }}>👥 Membros do Arco Real</h2>
-          <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>{membros.length} membro(s) cadastrado(s)</p>
-        </div>
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          {meuMembroId && (
-            <button onClick={() => setTela({ tipo: 'perfil', id: meuMembroId })} style={btnSec}>👤 Meus Dados</button>
-          )}
-          <button onClick={() => setModalRelatorio(true)} title="Relatório de nomes, cargos e data de exaltação para envio" style={btnSec}>📄 Relatório</button>
-          {modalRelatorio && (
-            <div onClick={() => setModalRelatorio(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '1rem' }}>
-              <div onClick={e => e.stopPropagation()} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)', width: '100%', maxWidth: '380px', padding: '1.25rem', boxShadow: '0 24px 64px rgba(0,0,0,0.4)' }}>
-                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--color-text)' }}>📄 Gerar relatório</h3>
-                <p style={{ margin: '0.4rem 0 1rem', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Em qual ordem os membros devem aparecer?</p>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  <button onClick={() => gerarRelatorio('alfabetica')} style={{ ...btnSec, padding: '0.6rem', justifyContent: 'center' }}>🔤 Ordem alfabética</button>
-                  <button onClick={() => gerarRelatorio('exaltacao')} style={{ ...btnSec, padding: '0.6rem', justifyContent: 'center' }}>📅 Data de exaltação (mais antigos primeiro)</button>
-                  <button onClick={() => setModalRelatorio(false)} style={{ ...btnSec, padding: '0.5rem', justifyContent: 'center', opacity: 0.8 }}>Cancelar</button>
-                </div>
-              </div>
-            </div>
-          )}
-          {podeEditar && (
-            <>
-              <button onClick={puxarFamiliaresDaLoja} disabled={sincronizando} title="Copia os familiares da Loja para os membros vinculados que ainda não têm" style={btnSec}>{sincronizando ? '⏳ Copiando...' : '👨‍👩‍👧 Puxar Familiares da Loja'}</button>
-              <button onClick={() => setTela({ tipo: 'form', importar: true })} style={btnSec}>📥 Importar Irmão</button>
-              <button onClick={() => setTela({ tipo: 'form' })} style={{ ...btnSec, background: '#4ade80', color: '#111827', border: 'none', fontWeight: 700 }}>➕ Novo Membro</button>
-            </>
-          )}
+          <h2 style={{ fontSize: '1.3rem', fontWeight: '800', color: 'var(--color-text)', margin: 0 }}>{membro.nome}</h2>
+          <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', margin: 0 }}>{membro.cargo || 'Sem cargo definido'} · {membro.situacao}</p>
         </div>
       </div>
 
-      {/* Filtros */}
-      <div className="rounded-lg shadow p-4" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-sm font-medium mb-2" style={{ color: 'var(--color-text-muted)' }}>🔍 Buscar</label>
-            <input type="text" placeholder="Nome..." value={busca} onChange={e => setBusca(e.target.value)} style={inputStyle} />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-2" style={{ color: 'var(--color-text-muted)' }}>📊 Situação</label>
-            <select value={filtroSituacao} onChange={e => setFiltroSituacao(e.target.value)} style={inputStyle}>
-              <option value="regular,licenciado">Regulares e Licenciados</option>
-              <option value="todos">Todas as Situações</option>
-              {Object.entries(SITUACOES_ARCO_REAL).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-2" style={{ color: 'var(--color-text-muted)' }}>↕️ Ordenar por</label>
-            <select value={ordem} onChange={e => setOrdem(e.target.value)} style={inputStyle}>
-              <option value="nome">Nome</option>
-              <option value="antigo">Mais antigo no Arco Real</option>
-              <option value="recente">Mais recente no Arco Real</option>
-            </select>
-          </div>
-        </div>
-        <div style={{ marginTop: '1rem', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
-          Exibindo <strong>{filtrados.length}</strong> de <strong>{membros.length}</strong> membros
-        </div>
+      {/* Abas */}
+      <div className="ar-abas" style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.25rem', borderBottom: '1px solid var(--color-border)' }}>
+        {[['dados', ehMeu ? '👤 Meus Dados' : '👤 Dados'], ['familiares', '👨‍👩‍👧 Familiares'], ...(ehMeu ? [['financeiro', '💰 Meu Financeiro'], ['presenca', '📋 Minha Presença']] : [])].map(([id, label]) => (
+          <button key={id} onClick={() => setAba(id)}
+            style={{ padding: '0.6rem 1rem', border: 'none', borderBottom: aba === id ? '3px solid var(--color-accent)' : '3px solid transparent', background: 'transparent', color: aba === id ? 'var(--color-accent)' : 'var(--color-text-muted)', fontWeight: '700', fontSize: '0.85rem', cursor: 'pointer' }}>
+            {label}
+          </button>
+        ))}
       </div>
 
-      {loading ? (
-        <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: '2rem' }}>Carregando...</p>
-      ) : filtrados.length === 0 ? (
-        <div className="rounded-lg shadow p-12 text-center" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
-          <div className="text-6xl mb-4">🔍</div>
-          <h3 className="text-xl font-semibold mb-2" style={{ color: 'var(--color-text)' }}>Nenhum membro encontrado</h3>
-          <p style={{ color: 'var(--color-text-muted)' }}>Tente ajustar os filtros de busca</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3" style={{ padding: '0.25rem' }}>
-          {filtrados.map(m => {
-            const cor = situacaoCor(m.situacao);
-            const licenciado = m.situacao === 'licenciado';
-            return (
-              <div
-                key={m.id}
-                onClick={() => setTela({ tipo: 'perfil', id: m.id })}
-                className="rounded-lg overflow-hidden transition-opacity hover:opacity-95"
-                style={{
-                  cursor: 'pointer', background: 'var(--color-surface)',
-                  borderTop: licenciado ? `2px solid ${cor}` : '1px solid var(--color-border)',
-                  borderRight: licenciado ? `2px solid ${cor}` : '1px solid var(--color-border)',
-                  borderBottom: licenciado ? `2px solid ${cor}` : '1px solid var(--color-border)',
-                  borderLeft: `${licenciado ? 8 : 4}px solid ${licenciado ? cor : 'var(--color-accent)'}`,
-                  opacity: ['desligado', 'excluido', 'falecido'].includes(m.situacao) ? 0.8 : 1,
-                }}
-              >
-                <div style={{ position: 'relative', background: 'var(--color-surface-2)', height: '6.5rem', overflow: 'hidden' }}>
-                  {m.foto_url ? (
-                    <img src={m.foto_url} alt={m.nome} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center 35%', display: 'block' }} />
-                  ) : (
-                    <div style={{ width: '100%', height: '100%', background: 'linear-gradient(135deg,#1e3a5f,#2d6a9f)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <span style={{ fontSize: '1.9rem', fontWeight: 800, color: '#fff' }}>{iniciais(m.nome)}</span>
-                    </div>
-                  )}
-                  {m.cargo && (
-                    <div style={{ position: 'absolute', top: '0.35rem', right: '0.35rem', background: 'rgba(0,0,0,0.65)', color: '#fff', padding: '0.12rem 0.5rem', borderRadius: '999px', fontSize: '0.6rem', fontWeight: 700, maxWidth: '85%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {m.cargo}
-                    </div>
-                  )}
-                </div>
-                <div className="p-2.5">
-                  <h3 className="font-bold text-sm truncate" style={{ color: 'var(--color-accent)' }} title={m.nome}>{m.nome}</h3>
-                  <p className="text-xs truncate mt-1" style={{ color: 'var(--color-text-muted)' }}>
-                    {m.data_nascimento && <>{calcularIdade(m.data_nascimento)} anos</>}
-                    {m.data_exaltacao && <>{m.data_nascimento ? ' · ' : ''}🔺 {fmtData(m.data_exaltacao)}</>}
-                  </p>
-                  <p className="text-xs truncate" style={{ color: 'var(--color-text-muted)', marginTop: '0.15rem' }}>
-                    {m.data_exaltacao ? tempoDeArcoReal(m.data_exaltacao) : 'Sem data de exaltação'}
-                  </p>
-                  <div className="mt-2 flex gap-1.5 flex-wrap">
-                    <span style={estiloBadge(cor)}>{situacaoLabel(m.situacao)}</span>
-                    {String(m.id) === String(meuMembroId) && <span style={estiloBadge('#f59e0b')}>Você</span>}
-                  </div>
-                  <div className="mt-2.5 flex gap-1.5" onClick={e => e.stopPropagation()}>
-                    <button onClick={() => setTela({ tipo: 'perfil', id: m.id })} title="Ver perfil" style={{ padding: '0.3rem 0.5rem', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', fontSize: '0.8rem', cursor: 'pointer' }}>👁️</button>
-                    {podeEditar && (
-                      <>
-                        <button onClick={() => setTela({ tipo: 'form', id: m.id })} title="Editar" style={{ padding: '0.3rem 0.5rem', background: 'rgba(74,222,128,0.12)', color: '#4ade80', border: '1px solid #4ade80', borderRadius: 'var(--radius-md)', fontSize: '0.8rem', cursor: 'pointer' }}>✏️</button>
-                        <button onClick={() => excluir(m)} title="Excluir" style={{ padding: '0.3rem 0.5rem', background: 'rgba(239,68,68,0.12)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 'var(--radius-md)', fontSize: '0.8rem', cursor: 'pointer' }}>🗑️</button>
-                      </>
-                    )}
-                  </div>
-                </div>
+      {/* ══════════════════ MEUS DADOS ══════════════════ */}
+      {aba === 'dados' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <Secao icone="🪪" titulo="Identificação">
+            <Campo label="Nome Completo" valor={membro.nome} />
+            <Campo label="CPF" valor={verDocumentos ? membro.cpf : mascararCPF(membro.cpf)} />
+            <Campo label="RG" valor={verDocumentos ? membro.rg : mascararRG(membro.rg)} />
+            <Campo label="Data de Nascimento" valor={fmtD(membro.data_nascimento)} />
+          </Secao>
+
+          <Secao icone="📞" titulo="Contato">
+            <Campo label="E-mail" valor={membro.email} />
+            <Campo label="Telefone" valor={membro.telefone} />
+          </Secao>
+
+          <Secao icone="🏠" titulo="Endereço">
+            <Campo label="Endereço" valor={[membro.endereco, membro.numero, membro.complemento].filter(Boolean).join(', ')} />
+            <Campo label="Bairro" valor={membro.bairro} />
+            <Campo label="Cidade/UF" valor={[membro.cidade, membro.estado].filter(Boolean).join('/')} />
+            <Campo label="CEP" valor={membro.cep} />
+          </Secao>
+
+          <Secao icone="🔺" titulo="Arco Real">
+            <Campo label="Cargo" valor={membro.cargo} />
+            <Campo label="Situação" valor={membro.situacao} />
+            <Campo label="Data de Exaltação" valor={fmtD(membro.data_exaltacao)} />
+          </Secao>
+
+          {membro.irmao_vinculado_id && (
+            <Secao icone="🏛️" titulo={`Loja Simbólica — ${membro.irmaos?.nome || 'Acácia'}`}>
+              <Campo label="🔨 Iniciação" valor={maconico?.data_iniciacao ? fmtD(maconico.data_iniciacao) : ''} />
+              <Campo label="📐 Elevação" valor={maconico?.data_elevacao ? fmtD(maconico.data_elevacao) : ''} />
+              <Campo label="🏛️ Exaltação" valor={maconico?.data_exaltacao ? fmtD(maconico.data_exaltacao) : ''} />
+              <Campo label="⭐ Mestre Instalado" valor={maconico?.mestre_instalado ? `Sim${maconico.data_instalacao ? ' — ' + fmtD(maconico.data_instalacao) : ''}` : 'Não'} />
+            </Secao>
+          )}
+
+          {!membro.irmao_vinculado_id && (membro.loja_nome || membro.loja_oriente || membro.loja_data_iniciacao || membro.loja_data_elevacao || membro.loja_data_exaltacao) && (
+            <Secao icone="🏛️" titulo="Loja Simbólica de Origem">
+              <Campo label="Loja" valor={membro.loja_nome} />
+              <Campo label="Oriente" valor={membro.loja_oriente} />
+              <Campo label="🔨 Iniciação" valor={membro.loja_data_iniciacao ? fmtD(membro.loja_data_iniciacao) : ''} />
+              <Campo label="📐 Elevação" valor={membro.loja_data_elevacao ? fmtD(membro.loja_data_elevacao) : ''} />
+              <Campo label="🏛️ Exaltação" valor={membro.loja_data_exaltacao ? fmtD(membro.loja_data_exaltacao) : ''} />
+            </Secao>
+          )}
+
+          {membro.observacoes && (
+            <Secao icone="📝" titulo="Observações">
+              <div style={{ gridColumn: '1 / -1' }}>
+                <p style={{ color: 'var(--color-text)', margin: 0, fontSize: '0.9rem' }}>{membro.observacoes}</p>
               </div>
-            );
-          })}
+            </Secao>
+          )}
         </div>
       )}
 
+      {/* ══════════════════ FAMILIARES ══════════════════ */}
+      {aba === 'familiares' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          {!familia ? (
+            <Secao icone="👨‍👩‍👧" titulo="Familiares">
+              <div style={{ gridColumn: '1 / -1' }}>
+                <p style={{ color: 'var(--color-text-muted)', margin: 0, fontSize: '0.88rem' }}>Tabelas de familiares ainda não criadas (rodar arco_real_familiares.sql).</p>
+              </div>
+            </Secao>
+          ) : (!familia.temConjuge && !familia.filhos.length && !familia.pais.nome_pai && !familia.pais.nome_mae) ? (
+            <Secao icone="👨‍👩‍👧" titulo="Familiares">
+              <div style={{ gridColumn: '1 / -1' }}>
+                <p style={{ color: 'var(--color-text-muted)', margin: 0, fontSize: '0.88rem' }}>Nenhum familiar cadastrado.{onEditar ? ' Use "✏️ Editar cadastro" para incluir.' : ''}</p>
+              </div>
+            </Secao>
+          ) : (
+            <>
+              {familia.temConjuge && (
+                <Secao icone="💍" titulo="Cônjuge">
+                  <Campo label="Nome" valor={familia.conjuge.nome} />
+                  <Campo label="Nascimento" valor={fmtD(familia.conjuge.data_nascimento)} />
+                  <Campo label="Casamento" valor={fmtD(familia.conjuge.data_casamento)} />
+                  <Campo label="Profissão" valor={familia.conjuge.profissao} />
+                  <Campo label="E-mail" valor={familia.conjuge.email} />
+                </Secao>
+              )}
+              {(familia.pais.nome_pai || familia.pais.nome_mae) && (
+                <Secao icone="👨‍👩" titulo="Pais">
+                  {familia.pais.nome_pai && <Campo label="Pai" valor={familia.pais.nome_pai + (familia.pais.pai_vivo ? '' : ' (falecido)') + (familia.pais.data_nascimento_pai ? ' · ' + fmtD(familia.pais.data_nascimento_pai) : '')} />}
+                  {familia.pais.nome_mae && <Campo label="Mãe" valor={familia.pais.nome_mae + (familia.pais.mae_viva ? '' : ' (falecida)') + (familia.pais.data_nascimento_mae ? ' · ' + fmtD(familia.pais.data_nascimento_mae) : '')} />}
+                </Secao>
+              )}
+              {familia.filhos.length > 0 && (
+                <Secao icone="👶" titulo="Filhos">
+                  {familia.filhos.map((f, i) => <Campo key={i} label={f.sexo === 'F' ? '👧 Filha' : '👦 Filho'} valor={[f.nome, f.data_nascimento && fmtD(f.data_nascimento), f.vivo === false && 'falecido(a)'].filter(Boolean).join(' · ')} />)}
+                </Secao>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ══════════════════ MEU FINANCEIRO ══════════════════ */}
+      {ehMeu && aba === 'financeiro' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.6rem' }}>
+            {[
+              { label: 'Você Deve', valor: totalDevo, cor: '#ef4444', sub: `${pendentes.filter(l => l.tipo === 'receita').length} pendente(s)` },
+              { label: 'Arco Real Deve', valor: totalCredito, cor: '#3b82f6', sub: `${pendentes.filter(l => l.tipo === 'despesa').length} pendente(s)` },
+              { label: 'Total Pago', valor: totalPago, cor: '#10b981', sub: 'histórico geral' },
+              { label: saldo > 0 ? 'Saldo Devedor' : saldo < 0 ? 'Saldo a Favor' : 'Quitado', valor: Math.abs(saldo), cor: saldo > 0 ? '#ef4444' : saldo < 0 ? '#3b82f6' : '#10b981', sub: 'posição atual' },
+            ].map((item, i) => (
+              <div key={i} style={{ borderRadius: 'var(--radius-lg)', padding: '0.85rem 1rem', background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderTop: `3px solid ${item.cor}` }}>
+                <p style={{ fontSize: '1.25rem', fontWeight: '800', color: item.cor, margin: 0, lineHeight: 1 }}>{fmt(item.valor)}</p>
+                <p style={{ fontSize: '0.75rem', fontWeight: '700', color: 'var(--color-text)', margin: '0.3rem 0 0.1rem' }}>{item.label}</p>
+                <p style={{ fontSize: '0.68rem', color: 'var(--color-text-muted)', margin: 0 }}>{item.sub}</p>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ borderRadius: 'var(--radius-lg)', padding: '0.65rem 1rem', background: 'var(--color-surface)', border: '1px solid var(--color-border)', display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.72rem', fontWeight: '700', color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>Status:</span>
+              {[
+                { id: 'pendente', label: '⏳ Pendentes' },
+                { id: 'todos', label: 'Todos' },
+                { id: 'pago', label: '✅ Pagos' },
+              ].map(f => (
+                <button key={f.id} onClick={() => setFiltroStatus(f.id)} style={sBtn(filtroStatus === f.id)}>{f.label}</button>
+              ))}
+            </div>
+            <div style={{ width: '1px', height: '24px', background: 'var(--color-border)' }} />
+            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.72rem', fontWeight: '700', color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>Ano:</span>
+              <select value={filtroAno} onChange={e => setFiltroAno(e.target.value)} style={inp}>
+                <option value="">Todos</option>
+                {anosDisp.map(a => <option key={a} value={a}>{a}</option>)}
+              </select>
+            </div>
+            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.72rem', fontWeight: '700', color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>Mês:</span>
+              <select value={filtroMes} onChange={e => setFiltroMes(e.target.value)} style={inp}>
+                <option value="">Todos</option>
+                {mesesDisp.map(m => <option key={m} value={m}>{MESES_NOME[parseInt(m) - 1]}</option>)}
+              </select>
+            </div>
+          </div>
+
+          {mesesOrdenadosFin.length === 0 ? (
+            <div style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--color-text-muted)', background: 'var(--color-surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--color-border)' }}>
+              ℹ️ Nenhum lançamento encontrado para o filtro selecionado.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              {mesesOrdenadosFin.map(mesKey => {
+                const diasOrdenados = Object.keys(porMes[mesKey]).sort((a, b) => b.localeCompare(a));
+                const todosLanc = diasOrdenados.flatMap(d => porMes[mesKey][d]);
+                const totalMes = todosLanc.reduce((s, l) => s + parseFloat(l.valor || 0), 0);
+                const pendMes = todosLanc.filter(l => l.status === 'pendente').length;
+
+                return (
+                  <div key={mesKey} style={{ borderRadius: 'var(--radius-xl)', overflow: 'hidden', border: '1px solid var(--color-border)', background: 'var(--color-surface)' }}>
+                    <div style={{ padding: '0.6rem 1rem', background: 'var(--color-surface-2)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--color-border)' }}>
+                      <span style={{ fontWeight: '800', color: 'var(--color-accent)', fontSize: '1rem' }}>📅 {labelMesFin(mesKey)}</span>
+                      <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                        {pendMes > 0 && <span style={{ fontSize: '0.72rem', color: '#f59e0b', fontWeight: '700' }}>{pendMes} pendente(s)</span>}
+                        <span style={{ fontWeight: '700', color: 'var(--color-text)', fontSize: '0.9rem' }}>{fmt(totalMes)}</span>
+                      </div>
+                    </div>
+
+                    {diasOrdenados.map(diaKey => {
+                      const lancsDia = porMes[mesKey][diaKey];
+                      const totalDia = lancsDia.reduce((s, l) => s + parseFloat(l.valor || 0), 0);
+                      return (
+                        <div key={diaKey}>
+                          <div style={{ padding: '0.4rem 1rem 0.4rem 1.5rem', background: 'rgba(0,0,0,0.12)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--color-border)' }}>
+                            <span style={{ fontWeight: '700', color: 'var(--color-text)', fontSize: '0.82rem' }}>
+                              📆 {fmtD(diaKey)}
+                              <span style={{ fontWeight: '400', color: 'var(--color-text-muted)', fontSize: '0.72rem', marginLeft: '0.5rem' }}>
+                                · {lancsDia.length} lançamento{lancsDia.length > 1 ? 's' : ''}
+                              </span>
+                            </span>
+                            <span style={{ fontSize: '0.8rem', fontWeight: '700', color: 'var(--color-text-muted)' }}>{fmt(totalDia)}</span>
+                          </div>
+                          {lancsDia.map((lanc, idx) => {
+                            const corValor = lanc.tipo === 'receita' ? '#ef4444' : '#3b82f6';
+                            const bs = badgeStatus(lanc.status);
+                            return (
+                              <div key={lanc.id} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.5rem 1rem 0.5rem 2rem', borderBottom: idx < lancsDia.length - 1 ? '1px solid var(--color-border)' : 'none', background: idx % 2 === 0 ? 'transparent' : 'rgba(0,0,0,0.05)' }}>
+                                {lanc.categoria_manual?.nome && (
+                                  <span style={{ flexShrink: 0, fontSize: '0.75rem', fontWeight: '600', color: 'var(--color-text-muted)', whiteSpace: 'nowrap', minWidth: '80px' }}>
+                                    {lanc.categoria_manual.nome}
+                                  </span>
+                                )}
+                                <span style={{ flexShrink: 0, color: 'var(--color-border)', fontSize: '0.8rem' }}>·</span>
+                                <span style={{ flex: 1, fontWeight: '600', color: 'var(--color-text)', fontSize: '0.85rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {lanc.descricao}
+                                </span>
+                                <span style={{ flexShrink: 0, padding: '0.15rem 0.55rem', borderRadius: '999px', fontSize: '0.68rem', fontWeight: '700', background: bs.bg, color: bs.cor, border: `1px solid ${bs.cor}40`, whiteSpace: 'nowrap' }}>
+                                  {bs.txt}
+                                </span>
+                                <span style={{ flexShrink: 0, fontWeight: '800', fontSize: '0.9rem', color: corValor, textAlign: 'right', minWidth: '90px' }}>
+                                  {fmt(parseFloat(lanc.valor))}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div style={{ padding: '0.85rem 1rem', borderRadius: 'var(--radius-lg)', background: 'rgba(245,158,11,0.07)', border: '1px solid rgba(245,158,11,0.25)' }}>
+            <p style={{ fontWeight: '700', color: 'var(--color-text)', margin: '0 0 0.3rem', fontSize: '0.82rem' }}>💡 Informações Importantes</p>
+            <ul style={{ margin: 0, paddingLeft: '1rem', fontSize: '0.77rem', color: 'var(--color-text-muted)', lineHeight: '1.65' }}>
+              <li>Para efetuar pagamentos, entre em contato com o Tesoureiro do Arco Real</li>
+              <li>Mantenha suas mensalidades em dia para regularidade</li>
+            </ul>
+          </div>
+        </div>
+      )}
+
+      {/* ══════════════════ MINHA PRESENÇA ══════════════════ */}
+      {ehMeu && aba === 'presenca' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '0.6rem' }}>
+            {[
+              { label: 'Sessões', valor: totalSessoes, cor: 'var(--color-accent)' },
+              { label: 'Presente', valor: totalPresentes, cor: '#10b981' },
+              { label: 'Justificado', valor: totalJustificadas, cor: '#f59e0b' },
+              { label: 'Ausente', valor: totalAusentes, cor: '#ef4444' },
+              { label: 'Taxa', valor: `${taxaPresenca}%`, cor: taxaCor(taxaPresenca) },
+            ].map((item, i) => (
+              <div key={i} style={{ borderRadius: 'var(--radius-lg)', padding: '0.85rem', background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderLeft: `4px solid ${item.cor}`, textAlign: 'center' }}>
+                <p style={{ fontSize: '1.5rem', fontWeight: '800', color: item.cor, margin: 0 }}>{item.valor}</p>
+                <p style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', margin: '0.15rem 0 0' }}>{item.label}</p>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ borderRadius: 'var(--radius-lg)', padding: '0.75rem 1rem', background: 'var(--color-surface)', border: '1px solid var(--color-border)', display: 'flex', flexWrap: 'wrap', gap: '0.4rem', alignItems: 'center' }}>
+            {PERIODOS.map(p => (
+              <button key={p.id} onClick={() => setPeriodo(p.id)} style={sBtn(periodo === p.id)}>{p.label}</button>
+            ))}
+          </div>
+
+          {periodo === 'personalizado' && (
+            <div style={{ borderRadius: 'var(--radius-lg)', padding: '1rem', background: 'var(--color-surface)', border: '1px solid var(--color-border)', display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'flex-end' }}>
+              {[{ label: 'Início', val: dataInicio, set: setDataInicio }, { label: 'Fim', val: dataFim, set: setDataFim }].map(({ label, val, set }) => (
+                <div key={label}>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: '600', color: 'var(--color-text-muted)', marginBottom: '0.25rem' }}>{label}</label>
+                  <input type="date" value={val} onChange={e => set(e.target.value)}
+                    style={{ padding: '0.4rem 0.6rem', background: 'var(--color-surface-2)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', fontSize: '0.82rem' }} />
+                </div>
+              ))}
+              <button onClick={carregarPresencas}
+                style={{ padding: '0.4rem 1.2rem', background: 'var(--color-accent)', color: '#fff', border: 'none', borderRadius: 'var(--radius-lg)', fontWeight: '700', cursor: 'pointer', fontSize: '0.85rem' }}>
+                🔍 Aplicar
+              </button>
+            </div>
+          )}
+
+          {mesesOrdenadosPres.length === 0 ? (
+            <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text-muted)', background: 'var(--color-surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--color-border)' }}>
+              Nenhuma sessão encontrada no período selecionado.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              {mesesOrdenadosPres.map(mesAno => {
+                const sessMes = porMesPresenca[mesAno];
+                const [a, m] = mesAno.split('-');
+                const pres = sessMes.filter(s => presencas[s.id]?.presente).length;
+                const ause = sessMes.filter(s => !presencas[s.id] || (!presencas[s.id].presente && !presencas[s.id].justificativa)).length;
+                const just = sessMes.filter(s => presencas[s.id] && !presencas[s.id].presente && presencas[s.id].justificativa).length;
+                const taxa = sessMes.length > 0 ? Math.round((pres / sessMes.length) * 100) : 0;
+                return (
+                  <div key={mesAno} style={{ borderRadius: 'var(--radius-xl)', overflow: 'hidden', border: '1px solid var(--color-border)', background: 'var(--color-surface)' }}>
+                    <div style={{ padding: '0.7rem 1rem', background: 'var(--color-surface-2)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--color-border)', flexWrap: 'wrap', gap: '0.5rem' }}>
+                      <span style={{ fontWeight: '700', color: 'var(--color-accent)', fontSize: '0.95rem' }}>📅 {NOMES_MES_CURTO[parseInt(m) - 1]} {a}</span>
+                      <div style={{ display: 'flex', gap: '0.75rem', fontSize: '0.72rem', fontWeight: '700' }}>
+                        <span style={{ color: '#10b981' }}>✓ {pres}</span>
+                        <span style={{ color: '#f59e0b' }}>J {just}</span>
+                        <span style={{ color: '#ef4444' }}>✗ {ause}</span>
+                        <span style={{ color: taxaCor(taxa) }}>{taxa}%</span>
+                      </div>
+                    </div>
+                    <div style={{ padding: '0.5rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                      {sessMes.map((sessao, idx) => {
+                        const si = statusInfo(sessao.id);
+                        const reg = presencas[sessao.id];
+                        return (
+                          <div key={sessao.id} style={{ borderRadius: 'var(--radius-lg)', background: idx % 2 === 0 ? 'var(--color-surface-2)' : 'var(--color-surface)', border: '1px solid var(--color-border)', borderLeft: `4px solid ${si.cor}`, padding: '0.55rem 0.9rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <p style={{ fontWeight: '600', color: 'var(--color-text)', margin: '0 0 0.15rem', fontSize: '0.85rem' }}>{sessao.classificacao || 'Sessão'}</p>
+                              <p style={{ fontSize: '0.73rem', color: 'var(--color-text-muted)', margin: 0 }}>
+                                {fmtD(sessao.data_sessao)}
+                                {reg?.justificativa && <> · <span style={{ fontStyle: 'italic' }}>{reg.justificativa}</span></>}
+                              </p>
+                            </div>
+                            <span style={{ padding: '0.2rem 0.7rem', borderRadius: '999px', fontSize: '0.72rem', fontWeight: '700', background: si.bg, color: si.cor, border: `1px solid ${si.borda}`, flexShrink: 0 }}>
+                              {si.txt}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div style={{ padding: '0.9rem 1rem', borderRadius: 'var(--radius-lg)', background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
+            <p style={{ fontWeight: '700', color: 'var(--color-text)', margin: '0 0 0.4rem', fontSize: '0.85rem' }}>ℹ️ Legenda</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+              {[['#10b981', '✓ Presente'], ['#f59e0b', 'J Justificado'], ['#ef4444', '✗ Ausente'], ['#94a3b8', '— Sem registro']].map(([cor, txt]) => (
+                <span key={txt}><span style={{ color: cor, fontWeight: '700' }}>{txt.split(' ')[0]}</span> {txt.split(' ').slice(1).join(' ')}</span>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
