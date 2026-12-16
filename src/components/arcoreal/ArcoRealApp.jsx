@@ -359,15 +359,15 @@ export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = n
         )}
         <ErroBoundaryArcoReal chave={pagina}>
         {!bloqueada && (<>
-        {pagina === 'dashboard' && <DashboardArcoReal />}
+        {pagina === 'dashboard' && <DashboardArcoReal mobile={telaDeCelular()} />}
         {pagina === 'cronograma' && (
           <CronogramaArcoReal showSuccess={showSuccess} showError={showError} userEmail={userData?.email} permissoes={permCrono} />
         )}
         {pagina === 'visualizar-membros' && (
-          <VisualizarMembrosArcoReal permissoes={permMembros} meuMembroId={meuMembroId} showSuccess={showSuccess} showError={showError} />
+          <VisualizarMembrosArcoReal permissoes={permMembros} meuMembroId={meuMembroId} showSuccess={showSuccess} showError={showError} mobile={telaDeCelular()} />
         )}
         {pagina === 'quadro-membros' && (
-          <QuadroMembrosArcoReal showError={showError} />
+          <QuadroMembrosArcoReal showError={showError} showSuccess={showSuccess} mobile={telaDeCelular()} meuMembroId={meuMembroId} permissoes={permMembros} />
         )}
         {pagina === 'licencas' && (
           <LicencasSituacoesArcoReal podeEditar={editar('licencas', !!permissoes?.canEditMembers)} showSuccess={showSuccess} showError={showError} />
