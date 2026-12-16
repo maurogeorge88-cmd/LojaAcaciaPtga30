@@ -1,4 +1,4 @@
-// Service Worker — PWA + notificações push (ARLS Acácia) — v3
+// Service Worker — PWA + notificações push (ARLS Acácia) — v4 (ícone por aviso: Loja ou Arco Real)
 // Não faz cache de requisições (dados sempre frescos do Supabase).
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {
@@ -20,8 +20,9 @@ self.addEventListener('push', (event) => {
     telaPush ? guardarRecado(telaPush) : Promise.resolve(),
     self.registration.showNotification(d.title || 'ARLS Acácia', {
       body: d.body || '',
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      // Arco Real manda a própria logo em d.icon; sem isso fica a logo da Loja
+      icon: d.icon || '/icon-192.png',
+      badge: d.badge || '/icon-192.png',
       tag: d.tag || undefined,
       data: { url: d.url || '/' },
     }),
