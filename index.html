@@ -13,6 +13,26 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="ARLS Acácia" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script>
+      // Ícone próprio "Arco Real": aberto com ?app=arcoreal troca nome, ícone e manifesto
+      // (para "Adicionar à Tela de Início"); dentro do ícone instalado continua como Arco Real.
+      (function () {
+        try {
+          var q = new URLSearchParams(location.search).get('app');
+          var app = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+          if (app && q === 'arcoreal') localStorage.setItem('app_instalado', 'arcoreal');
+          if (app && q === 'loja') localStorage.removeItem('app_instalado');
+          var ar = q === 'arcoreal' || (app && localStorage.getItem('app_instalado') === 'arcoreal');
+          if (!ar) return;
+          var logo = 'https://ypnvzjctyfdrkkrhskzs.supabase.co/storage/v1/object/public/arcoreal/logo.png';
+          document.querySelector('link[rel="manifest"]').setAttribute('href', '/manifest-arcoreal.json');
+          document.querySelector('link[rel="apple-touch-icon"]').setAttribute('href', logo);
+          document.querySelectorAll('link[rel="icon"]').forEach(function (l) { l.setAttribute('href', logo); });
+          document.querySelector('meta[name="apple-mobile-web-app-title"]').setAttribute('content', 'Arco Real');
+          document.title = 'Arco Real';
+        } catch (e) { /* segue como Loja */ }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
