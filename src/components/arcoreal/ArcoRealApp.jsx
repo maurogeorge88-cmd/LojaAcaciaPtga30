@@ -412,6 +412,7 @@ export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = n
                 onVisualizar={(id) => setSessaoVisualizarId(id)}
                 onEditarPresenca={(id) => setSessaoPresencaId(id)}
                 onNovaSessao={() => selecionarPagina('cadastro-sessao')}
+                mobile={telaDeCelular()}
                 showSuccess={showSuccess}
                 showError={showError}
               />
