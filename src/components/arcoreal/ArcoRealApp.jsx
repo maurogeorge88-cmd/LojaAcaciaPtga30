@@ -74,6 +74,18 @@ const NOMES_TELAS_ARCO_REAL = {
   'notificacoes': '🔔 Arco Real / Avisos e Notificações',
 };
 
+// Presença no celular: além do navegador de celular, pega o celular em "modo site para computador"
+// (iPhone/Android que se apresentam como PC) e a janela estreita.
+const telaDeCelular = () => {
+  try {
+    if (ehCelular()) return true;
+    if (window.innerWidth <= 768) return true;
+    const toque = (navigator.maxTouchPoints || 0) > 0;
+    const ladoMenor = Math.min(window.screen?.width || 9999, window.screen?.height || 9999);
+    return toque && ladoMenor <= 900;
+  } catch (e) { return false; }
+};
+
 export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = null, podeVoltarLoja, onTrocarSistema, onSair, showSuccess, showError, successMessage, errorMessage }) {
   const [pagina, setPagina] = useState('dashboard');
   const [sessaoPresencaId, setSessaoPresencaId] = useState(null); // sessão aberta na tela de Registro de Presença
@@ -380,7 +392,7 @@ export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = n
             onVoltar={() => setSessaoPresencaId(null)}
             showSuccess={showSuccess}
             showError={showError}
-            mobile={ehCelular()}
+            mobile={telaDeCelular()}
           />
         )}
         {emPresenca && (sessaoPresencaId === null || !podeEditarPresenca) && (
