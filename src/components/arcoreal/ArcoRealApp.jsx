@@ -20,6 +20,10 @@ import DadosArcoReal from './DadosArcoReal';
 import ArquivosArcoReal from './ArquivosArcoReal';
 import CronogramaArcoReal from './CronogramaArcoReal';
 import ErroBoundaryArcoReal from './ErroBoundaryArcoReal';
+import NotificacoesArcoReal from './NotificacoesArcoReal';
+import PushMobile from '../mobile/PushMobile';
+import { ehCelular } from '../mobile/AppMobile';
+import { podeGerirAvisosArcoReal, TELAS_PUSH_ARCO_REAL, recadoArcoReal } from '../../utils/avisosArcoReal';
 
 // Logo do Arco Real — bucket público "arcoreal" no Supabase Storage
 const LOGO_ARCO_REAL = supabase.storage.from('arcoreal').getPublicUrl('logo.png').data.publicUrl;
@@ -42,6 +46,8 @@ const ITENS_MENU = [
   { id: 'corpo-admin', label: 'Corpo Administrativo', icone: '🏛️', pronto: true },
   { id: 'dados-arco-real', label: 'Dados do Arco Real', icone: '🔺', pronto: true },
   { id: 'arquivos', label: 'Arquivos', icone: '📁', pronto: true },
+  // Avisos e Notificações: por enquanto só Administrador e 1º Principal (fora da grade de permissões)
+  { id: 'notificacoes', label: 'Avisos e Notificações', icone: '🔔', pronto: true, especial: 'avisos' },
   { id: 'controle-acesso', label: 'Controle de Acesso', icone: '🔐', pronto: true, requer: 'usuarios' },
 ];
 
@@ -65,6 +71,7 @@ const NOMES_TELAS_ARCO_REAL = {
   'corpo-admin': '🏛️ Arco Real / Corpo Administrativo',
   'dados-arco-real': '🔺 Arco Real / Dados do Arco Real',
   'arquivos': '📁 Arco Real / Arquivos',
+  'notificacoes': '🔔 Arco Real / Avisos e Notificações',
 };
 
 export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = null, podeVoltarLoja, onTrocarSistema, onSair, showSuccess, showError, successMessage, errorMessage }) {
@@ -96,7 +103,15 @@ export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = n
 
   const emPresenca = PAGINAS_PRESENCA.includes(pagina);
   const telaDoItem = (item) => (item.tipo === 'grupo' ? 'presenca' : TELA_DA_PAGINA[item.id]);
-  const itensMenuVisiveis = ITENS_MENU.filter(item => nivel(telaDoItem(item)) !== 'nenhum');
+  // Tela de Avisos e Notificações: só Administrador e 1º Principal da gestão atual
+  const [podeAvisos, setPodeAvisos] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    podeGerirAvisosArcoReal(userData, meuMembroId).then((ok) => { if (vivo) setPodeAvisos(!!ok); });
+    return () => { vivo = false; };
+  }, [userData?.id, userData?.nivel_acesso, userData?.cargo, meuMembroId]);
+
+  const itensMenuVisiveis = ITENS_MENU.filter(item => (item.especial === 'avisos' ? podeAvisos : nivel(telaDoItem(item)) !== 'nenhum'));
 
   // Se a tela inicial (Dashboard) estiver bloqueada, abre a primeira liberada
   useEffect(() => {
@@ -127,6 +142,37 @@ export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = n
       if (error) console.error('Erro ao registrar acesso à tela (Arco Real):', error);
     });
   }, [pagina, userData?.id]);
+
+  // Aviso (push) do Arco Real: abre a tela indicada em ?tela=ar-... ou no recado
+  // deixado pelo service worker (iPhone às vezes abre o app sem a URL do aviso).
+  useEffect(() => {
+    const abrirTela = (t) => {
+      const destino = TELAS_PUSH_ARCO_REAL[t];
+      if (!destino) return;
+      setPagina(destino);
+      if (PAGINAS_PRESENCA.includes(destino)) setGrupoPresencaAberto(true);
+      if (window.innerWidth < 768) setMenuAberto(false);
+    };
+    try {
+      const url = new URL(window.location.href);
+      const t = url.searchParams.get('tela');
+      if (t && t.startsWith('ar-')) {
+        abrirTela(t);
+        url.searchParams.delete('tela'); url.searchParams.delete('area');
+        window.history.replaceState({}, '', url.pathname + (url.search || '') + url.hash);
+      }
+    } catch (e) { /* ignora */ }
+    const lerRecado = () => { recadoArcoReal({ apagar: true }).then((t) => { if (t) abrirTela(t); }); };
+    lerRecado();
+    const aoMensagem = (ev) => { if (ev?.data?.tipo === 'abrir' && String(ev.data.tela || '').startsWith('ar-')) abrirTela(ev.data.tela); };
+    const aoVoltar = () => { if (document.visibilityState === 'visible') lerRecado(); };
+    try { navigator.serviceWorker?.addEventListener('message', aoMensagem); } catch (e) { /* ignora */ }
+    document.addEventListener('visibilitychange', aoVoltar);
+    return () => {
+      try { navigator.serviceWorker?.removeEventListener('message', aoMensagem); } catch (e) { /* ignora */ }
+      document.removeEventListener('visibilitychange', aoVoltar);
+    };
+  }, []);
 
   // No celular o menu some da tela (off-canvas) ao navegar, pra liberar
   // espaço pro conteúdo — no desktop ele continua aberto normalmente.
@@ -292,6 +338,12 @@ export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = n
             </div>
           </div>
         )}
+        {/* Celular: botão para ativar os avisos (push) — o mesmo da Loja; um aparelho serve para os dois */}
+        {ehCelular() && (
+          <div style={{ padding: '0.75rem 1rem 0' }}>
+            <PushMobile />
+          </div>
+        )}
         <ErroBoundaryArcoReal chave={pagina}>
         {!bloqueada && (<>
         {pagina === 'dashboard' && <DashboardArcoReal />}
@@ -374,6 +426,15 @@ export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = n
         {pagina === 'corpo-admin' && (
           <CorpoAdministrativoArcoReal permissoes={permCorpo} showSuccess={showSuccess} showError={showError} />
         )}
+        {pagina === 'notificacoes' && podeAvisos && (
+          <NotificacoesArcoReal showSuccess={showSuccess} showError={showError} />
+        )}
+        {pagina === 'notificacoes' && !podeAvisos && (
+          <div className="p-10 text-center" style={{ color: 'var(--color-text-muted)' }}>
+            <p style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>🔒</p>
+            <p>Somente o Administrador e o 1º Principal acessam Avisos e Notificações.</p>
+          </div>
+        )}
         {pagina === 'estatisticas' && (
           <EstatisticasArcoReal podeVerFinanceiro={nivel('financeiro') !== 'nenhum' || (!pers && !!permissoes?.canViewFinancial)} />
         )}
@@ -385,7 +446,7 @@ export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = n
             <p>Você não tem permissão para acessar esta tela.</p>
           </div>
         )}
-        {pagina !== 'dashboard' && pagina !== 'cronograma' && pagina !== 'visualizar-membros' && pagina !== 'quadro-membros' && pagina !== 'licencas' && pagina !== 'dados-arco-real' && pagina !== 'arquivos' && pagina !== 'financeiro' && !emPresenca && pagina !== 'controle-acesso' && pagina !== 'inadimplentes' && pagina !== 'corpo-admin' && pagina !== 'estatisticas' && (
+        {pagina !== 'dashboard' && pagina !== 'cronograma' && pagina !== 'visualizar-membros' && pagina !== 'quadro-membros' && pagina !== 'licencas' && pagina !== 'dados-arco-real' && pagina !== 'arquivos' && pagina !== 'financeiro' && !emPresenca && pagina !== 'controle-acesso' && pagina !== 'inadimplentes' && pagina !== 'corpo-admin' && pagina !== 'estatisticas' && pagina !== 'email-financeiro' && pagina !== 'notificacoes' && (
           <div className="p-10 text-center" style={{ color: 'var(--color-text-muted)' }}>
             <p style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>🚧</p>
             <p>Essa etapa do módulo Arco Real ainda está sendo construída.</p>
