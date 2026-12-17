@@ -38,6 +38,7 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
   const [aberto, setAberto] = useState(null);
   const [edit, setEdit] = useState(null);
   const [salvando, setSalvando] = useState(false);
+  const [diaNovo, setDiaNovo] = useState('');
   const [soSemAparelho, setSoSemAparelho] = useState(false);
   // Envio na hora
   const avulsoVazio = { titulo: '', mensagem: '', origem: 'todos', baseTipo: '', sel: [], canais: ['push'], tela: 'ar-dashboard' };
@@ -158,8 +159,10 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
     if (data && data.ok === false) { showError(data.erro || 'Não foi possível enviar.'); return null; }
     return data || {};
   }
+  // A função devolve quantas PESSOAS e quantos APARELHOS receberam (uma pessoa pode ter vários aparelhos)
   const resumoEnvio = (d) => [
-    typeof d.push === 'number' ? `${d.push} celular(es)` : null,
+    typeof d.pessoas === 'number' ? `${d.pessoas} pessoa(s)` : null,
+    typeof d.push === 'number' ? `${d.push} aparelho(s) dessas pessoas` : null,
     typeof d.email === 'number' ? `${d.email} e-mail(s)` : null,
   ].filter(Boolean).join(' e ');
   const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -404,7 +407,16 @@ export default function NotificacoesArcoReal({ showSuccess = () => {}, showError
                       {edit.opcoes_dias && (<>
                         <p style={lb}>Prazo do aviso</p>
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-                          {edit.opcoes_dias.map((d) => <button key={d} type="button" style={chip(edit.dias_antes.includes(d))} onClick={() => setEdit({ ...edit, dias_antes: alt(edit.dias_antes, d) })}>{rotuloDia(d)}</button>)}
+                          {[...new Set([...edit.opcoes_dias, ...edit.dias_antes])].sort((a, b) => b - a).map((d) => <button key={d} type="button" style={chip(edit.dias_antes.includes(d))} onClick={() => setEdit({ ...edit, dias_antes: alt(edit.dias_antes, d) })}>{rotuloDia(d)}</button>)}
+                        </div>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
+                          <input type="number" min={0} max={365} value={diaNovo} placeholder="outro" onChange={(e) => setDiaNovo(e.target.value)} style={{ ...campo, width: 80 }} />
+                          <span style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)' }}>dias antes</span>
+                          <button type="button" style={btn} onClick={() => {
+                            const n = parseInt(diaNovo, 10);
+                            if (Number.isNaN(n) || n < 0 || n > 365) { showError('Informe um número de dias entre 0 e 365.'); return; }
+                            setEdit({ ...edit, dias_antes: [...new Set([...edit.dias_antes, n])] }); setDiaNovo('');
+                          }}>＋ Adicionar</button>
                         </div>
                       </>)}
                       <p style={lb}>Canais</p>
