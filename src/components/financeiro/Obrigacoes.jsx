@@ -228,7 +228,6 @@ export default function Obrigacoes({ userData, showSuccess, showError }) {
                   {PERIODICIDADES[o.periodicidade]?.rotulo} · dia {o.dia_vencimento}
                   {nomeResp(o) ? ` · 👤 ${nomeResp(o)}` : ''}
                   {o.periodicidade !== 'mensal' && o.mes_referencia ? ` · a partir de ${MESES[o.mes_referencia - 1]}` : ''}
-                  {` · avisar ${o.dias_aviso} dia(s) antes`}
                 </p>
               </div>
               {podeGerir && (<>
@@ -281,7 +280,7 @@ export default function Obrigacoes({ userData, showSuccess, showError }) {
               <input type="text" required placeholder="Ex.: Energia, IPTU, Receita Federal"
                 value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} style={inp} />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px 130px', gap: '0.7rem', marginBottom: '0.75rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px', gap: '0.7rem', marginBottom: '0.75rem' }}>
               <div>
                 <label style={lab}>Periodicidade *</label>
                 <select value={form.periodicidade} onChange={e => setForm({ ...form, periodicidade: e.target.value })} style={inp}>
@@ -292,11 +291,6 @@ export default function Obrigacoes({ userData, showSuccess, showError }) {
                 <label style={lab}>Dia *</label>
                 <input type="number" min="1" max="31" required value={form.dia_vencimento}
                   onChange={e => setForm({ ...form, dia_vencimento: e.target.value })} style={inp} />
-              </div>
-              <div>
-                <label style={lab}>Avisar antes</label>
-                <input type="number" min="0" max="60" value={form.dias_aviso}
-                  onChange={e => setForm({ ...form, dias_aviso: e.target.value })} style={inp} />
               </div>
             </div>
             {form.periodicidade !== 'mensal' && (
