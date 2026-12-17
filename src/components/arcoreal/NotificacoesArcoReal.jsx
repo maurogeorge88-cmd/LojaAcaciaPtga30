@@ -1,348 +1,570 @@
-// supabase/functions/enviar-avisos-arcoreal/index.ts
-// Avisos (push) do Arco Real. Mesmo molde da enviar-push da Loja, mas separada dela:
-// usa os mesmos aparelhos (push_subscriptions) e as mesmas chaves VAPID, e lê as regras
-// da tabela arco_real_notificacoes_config (tela Arco Real → Avisos e Notificações).
-//
-// Quem pode chamar:
-//   • o agendamento do banco (pg_cron / pg_net) com o cabeçalho x-push-secret (= PUSH_SECRET);
-//   • a tela, pelo botão "Enviar agora", com o login do usuário: só Administrador e 1º Principal
-//     (conferido pela função SQL ar_pode_gerir_avisos).
-// Corpo:
-//   { acao: 'disparar', tipo: 'ar_sessao_proxima' | 'ar_licenca_vencendo' | 'ar_aniversariantes' | 'ar_pendencias', manual?: true }
-//   { acao: 'avulso', titulo, mensagem, url, destinatarios: [{ membro_id, nome, email }] }
-// Versão: 17/12 (f) · pendências N dias após o vencimento, sem nomes · sessão num aviso só (Faltam N dias / Sessão amanhã / Hoje temos Sessão), 08:30 · título com "🔺 ARCO REAL ·" · Administrador = só cargo 'Administrador' · um aparelho por pessoa: 1º o do ícone Arco Real, senão o celular usado por último
-// Publicar com:  supabase functions deploy enviar-avisos-arcoreal --no-verify-jwt
-// Secrets (os mesmos da enviar-push): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, PUSH_SECRET
-// E-mail: ainda não sai por esta função (fica para a próxima etapa).
-import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import webpush from 'npm:web-push@3.6.7'
+// Arco Real — Avisos e Notificações: quais avisos estão ligados, por onde saem
+// (push no celular e/ou e-mail) e quem recebe. Mesmo molde da tela Avisos da Loja
+// (administracao/NotificacoesAvisos.jsx). Tabelas: arco_real_notificacoes_config e
+// arco_real_notificacoes_log (ver arco_real_notificacoes.sql). Aparelhos: push_resumo (o mesmo da Loja).
+// Acesso: só Administrador e 1º Principal (regra em utils/avisosArcoReal.js e no SQL).
+// Envio na hora (aba "Enviar agora" e botão em cada aviso): Edge Function enviar-avisos-arcoreal.
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { supabase } from '../../supabaseClient';
+import { CARGOS_ARCO_REAL } from '../../utils/cargosArcoReal';
+import { carregarCargosGestaoAtual, ehAdministradorSistema } from '../../utils/avisosArcoReal';
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-push-secret',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+const CARGO_ADMIN = 'Administrador';
+const SITUACOES = [['regular', 'Regulares'], ['licenciado', 'Licenciados']];
+const CANAIS = [['push', '📱 Push'], ['email', '✉️ E-mail']];
+const rotuloDia = (d) => (d === -1 ? 'Vencidas' : d === 0 ? 'No dia' : `${d} dia${d > 1 ? 's' : ''}`);
+// Pendências financeiras contam os dias DEPOIS do vencimento
+const DIAS_APOS = ['ar_pendencias'];
+const rotuloPrazo = (tipo, d) => (DIAS_APOS.includes(tipo) ? `${d} dia${d > 1 ? 's' : ''} após` : rotuloDia(d));
+const nomeCurto = (n) => { const p = String(n || '').trim().split(/\s+/); return p.length > 2 && ['de', 'da', 'do', 'dos', 'das'].includes(p[1].toLowerCase()) ? `${p[0]} ${p[1]} ${p[2]}` : p.slice(0, 2).join(' '); };
+const fmt = (d) => (d ? new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Cuiaba', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+const tabelaAusente = (e) => /does not exist|schema cache|42P01|PGRST205/i.test(`${e?.code || ''} ${e?.message || ''}`);
+// Texto da confirmação: mostra quem vai receber (nome por nome, até 20)
+const listaNomes = (pessoas) => pessoas.slice(0, 20).map((p) => `• ${nomeCurto(p.nome)}`).join('\n') + (pessoas.length > 20 ? `\n… e mais ${pessoas.length - 20}` : '');
+const alt = (lista, v) => (lista.includes(v) ? lista.filter((x) => x !== v) : [...lista, v]);
+const FUNCAO_ENVIO = 'enviar-avisos-arcoreal';
+const TELAS_ABRIR = [['ar-dashboard', 'Dashboard'], ['ar-cronograma', 'Cronograma'], ['ar-sessoes', 'Sessões'], ['ar-licencas', 'Licenças e Situações'], ['ar-inadimplentes', 'Inadimplentes']];
+const funcaoAusente = (e) => e?.context?.status === 404 || /FunctionsFetchError|FunctionsRelayError|Failed to send/i.test(`${e?.name || ''} ${e?.message || ''}`);
+const ehElegivel = (m) => m && m.ativo !== false && !m.homenagem && ['regular', 'licenciado'].includes(String(m.situacao || '').toLowerCase());
+
+export default function NotificacoesArcoReal({ showSuccess = () => {}, showError = () => {} }) {
+  const [cfgs, setCfgs] = useState([]);
+  const [membros, setMembros] = useState([]);
+  const [cargosGestao, setCargosGestao] = useState([]); // [{cargo, membro_id}]
+  const [admins, setAdmins] = useState([]);
+  const [resumo, setResumo] = useState({});
+  const [resumoOk, setResumoOk] = useState(true);
+  const [logs, setLogs] = useState([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState('');
+  const [visao, setVisao] = useState('aviso');
+  const [aberto, setAberto] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const [salvando, setSalvando] = useState(false);
+  const [diaNovo, setDiaNovo] = useState('');
+  const [soSemAparelho, setSoSemAparelho] = useState(false);
+  // Envio na hora
+  const avulsoVazio = { titulo: '', mensagem: '', origem: 'todos', baseTipo: '', sel: [], canais: ['push'], tela: 'ar-dashboard' };
+  const [avulso, setAvulso] = useState(avulsoVazio);
+  const [enviando, setEnviando] = useState(null); // tipo do aviso sendo disparado, ou 'avulso'
+  const [buscaAv, setBuscaAv] = useState('');
+  // "Sessão se aproximando" → Enviar agora: escolher a sessão (a próxima já vem marcada)
+  const [escolhaSessao, setEscolhaSessao] = useState(null); // { tipo, eventos, eventoId, texto }
+  const [estreito, setEstreito] = useState(typeof window !== 'undefined' && window.innerWidth < 768);
+
+  useEffect(() => {
+    const f = () => setEstreito(window.innerWidth < 768);
+    window.addEventListener('resize', f);
+    return () => window.removeEventListener('resize', f);
+  }, []);
+
+  const carregar = useCallback(async () => {
+    setCarregando(true); setErro('');
+    const [c, m, u, r, l, cg] = await Promise.all([
+      supabase.from('arco_real_notificacoes_config').select('*').order('ordem'),
+      supabase.from('arco_real_membros').select('id, nome, email, situacao, ativo, homenagem').order('nome'),
+      supabase.from('usuarios').select('nome, email, nivel_acesso, cargo, ativo'),
+      supabase.rpc('push_resumo'),
+      supabase.from('arco_real_notificacoes_log').select('*').neq('canal', 'ref').order('created_at', { ascending: false }).limit(60),
+      carregarCargosGestaoAtual(),
+    ]);
+    if (c.error) {
+      setErro(tabelaAusente(c.error)
+        ? 'Tabela de avisos do Arco Real não encontrada. Execute arco_real_notificacoes.sql no Supabase.'
+        : 'Sem permissão para ver os avisos do Arco Real (somente Administrador e 1º Principal).');
+      setCarregando(false); return;
+    }
+    setCfgs(c.data || []);
+    setMembros(m.data || []);
+    setAdmins((u.data || []).filter((x) => x.ativo !== false && ehAdministradorSistema(x) && x.email));
+    if (r.error) setResumoOk(false);
+    else { setResumoOk(true); const mp = {}; (r.data || []).forEach((x) => { mp[String(x.email).toLowerCase()] = x; }); setResumo(mp); }
+    setLogs(l.data || []);
+    setCargosGestao(cg || []);
+    setCarregando(false);
+  }, []);
+  useEffect(() => { carregar(); }, [carregar]);
+
+  const membroPorId = useMemo(() => new Map(membros.map((m) => [String(m.id), m])), [membros]);
+  const ultimoLog = useMemo(() => { const o = {}; logs.forEach((x) => { if (!o[x.tipo]) o[x.tipo] = x; }); return o; }, [logs]);
+
+  // Pessoas que recebem um aviso, segundo a regra (configuração salva ou rascunho em edição)
+  const destinatarios = useCallback((cfg) => {
+    const mapa = new Map();
+    const add = (pessoa, motivo) => {
+      const email = String(pessoa.email || '').toLowerCase();
+      const k = pessoa.membro_id ? `m${pessoa.membro_id}` : `u${email}`;
+      if (!mapa.has(k)) {
+        const at = email ? resumo[email] : null;
+        mapa.set(k, { chave: k, membro_id: pessoa.membro_id || null, nome: pessoa.nome || email, email, motivos: [], aparelhos: at?.aparelhos || 0 });
+      }
+      const p = mapa.get(k); if (!p.motivos.includes(motivo)) p.motivos.push(motivo);
+    };
+    const addMembro = (id, motivo) => { const m = membroPorId.get(String(id)); if (ehElegivel(m)) add({ membro_id: m.id, nome: m.nome, email: m.email }, motivo); };
+    (cfg.cargos || []).forEach((cargo) => {
+      if (cargo === CARGO_ADMIN) admins.forEach((a) => {
+        const jaMembro = membros.find((m) => m.email && String(m.email).toLowerCase() === String(a.email).toLowerCase());
+        if (jaMembro && ehElegivel(jaMembro)) add({ membro_id: jaMembro.id, nome: jaMembro.nome, email: jaMembro.email }, CARGO_ADMIN);
+        else add({ nome: a.nome, email: a.email }, CARGO_ADMIN);
+      });
+      else cargosGestao.filter((r) => r.cargo === cargo).forEach((r) => addMembro(r.membro_id, cargo));
+    });
+    const sit = (cfg.situacoes || []).map((s) => String(s).toLowerCase());
+    if (sit.length) membros.filter((m) => ehElegivel(m) && sit.includes(String(m.situacao).toLowerCase())).forEach((m) => addMembro(m.id, m.situacao === 'licenciado' ? 'Licenciado' : 'Regular'));
+    (cfg.incluir_ids || []).forEach((id) => addMembro(id, 'Avulso'));
+    const fora = new Set((cfg.excluir_ids || []).map((id) => `m${id}`));
+    return [...mapa.values()].filter((p) => !fora.has(p.chave)).sort((a, b) => a.nome.localeCompare(b.nome));
+  }, [membros, membroPorId, admins, cargosGestao, resumo]);
+
+  const porPessoa = useMemo(() => {
+    const mapa = new Map();
+    cfgs.filter((c) => c.ativo).forEach((c) => destinatarios(c).forEach((p) => {
+      if (!mapa.has(p.chave)) mapa.set(p.chave, { ...p, avisos: [] });
+      mapa.get(p.chave).avisos.push(c.nome);
+    }));
+    return [...mapa.values()].sort((a, b) => a.nome.localeCompare(b.nome));
+  }, [cfgs, destinatarios]);
+
+  const totais = useMemo(() => ({
+    ligados: cfgs.filter((c) => c.ativo).length,
+    pessoas: porPessoa.length,
+    comAparelho: porPessoa.filter((p) => p.aparelhos > 0).length,
+    semEmail: porPessoa.filter((p) => !p.email).length,
+  }), [cfgs, porPessoa]);
+
+  async function gravar(tipo, campos) {
+    setSalvando(true);
+    const { data, error } = await supabase.from('arco_real_notificacoes_config')
+      .update({ ...campos, updated_at: new Date().toISOString() }).eq('tipo', tipo).select();
+    setSalvando(false);
+    if (error || !data?.length) { showError('Não foi possível salvar. Somente Administrador e 1º Principal podem alterar.'); return false; }
+    setCfgs((l) => l.map((c) => (c.tipo === tipo ? { ...c, ...data[0] } : c)));
+    return true;
+  }
+  async function alternar(c) { if (await gravar(c.tipo, { ativo: !c.ativo })) showSuccess(`${c.nome}: ${!c.ativo ? 'ligado' : 'desligado'}`); }
+  async function salvarEdicao() {
+    if (!edit.canais.length) { showError('Escolha pelo menos um canal (push ou e-mail).'); return; }
+    const campos = { cargos: edit.cargos, situacoes: edit.situacoes, incluir_ids: edit.incluir_ids, excluir_ids: edit.excluir_ids, proprio_membro: edit.proprio_membro, canais: edit.canais };
+    if (edit.opcoes_dias) campos.dias_antes = [...edit.dias_antes].sort((a, b) => b - a);
+    if (await gravar(edit.tipo, campos)) { showSuccess('Destinatários salvos'); setEdit(null); }
+  }
+  // ── Envio na hora ──
+  async function chamarEnvio(corpo) {
+    const { data, error } = await supabase.functions.invoke(FUNCAO_ENVIO, { body: corpo });
+    if (error) {
+      let msg = '';
+      try { const j = await error.context?.json?.(); msg = j?.erro || j?.error || ''; } catch (e) { /* ignora */ }
+      showError(funcaoAusente(error)
+        ? 'A função de envio do Arco Real (enviar-avisos-arcoreal) ainda não está publicada no Supabase.'
+        : `Não foi possível enviar: ${msg || error.message || error}`);
+      return null;
+    }
+    if (data && data.ok === false) { showError(data.erro || 'Não foi possível enviar.'); return null; }
+    return data || {};
+  }
+  // A função devolve quantas PESSOAS e quantos APARELHOS receberam (uma pessoa pode ter vários aparelhos)
+  const resumoEnvio = (d) => [
+    typeof d.pessoas === 'number' ? `${d.pessoas} pessoa(s)` : null,
+    typeof d.push === 'number' ? `${d.push} aparelho(s) dessas pessoas` : null,
+    typeof d.email === 'number' ? `${d.email} e-mail(s)` : null,
+  ].filter(Boolean).join(' e ');
+  const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const faltam = (iso) => Math.round((new Date(`${iso}T12:00:00`) - new Date(`${hojeISO()}T12:00:00`)) / 86400000);
+  const textoSessao = (e) => {
+    if (!e) return '';
+    const iso = String(e.data_evento).slice(0, 10);
+    const n = faltam(iso);
+    const quando = n === 0 ? 'hoje' : n === 1 ? 'amanhã' : `faltam ${n} dias`;
+    return `${e.titulo || 'Sessão'}: ${iso.slice(8, 10)}/${iso.slice(5, 7)}${e.hora_inicio ? ` às ${String(e.hora_inicio).slice(0, 5)}` : ''} (${quando}).`;
+  };
+  async function abrirEscolhaSessao(c) {
+    // As sessões do Arco Real ficam na tela Sessões (arco_real_sessoes). O Cronograma entra junto,
+    // sem feriado/cancelado e sem repetir uma data que já tem sessão cadastrada.
+    const hoje = hojeISO();
+    const [rs, rc] = await Promise.all([
+      supabase.from('arco_real_sessoes').select('id, data_sessao, classificacao').gte('data_sessao', hoje).order('data_sessao', { ascending: true }).limit(40),
+      supabase.from('arco_real_cronograma').select('id, titulo, tipo, data_evento, hora_inicio, status').gte('data_evento', hoje).order('data_evento', { ascending: true }).limit(40),
+    ]);
+    if (rs.error && rc.error) { showError(`Não foi possível ler as sessões do Arco Real: ${rs.error.message}`); return; }
+    const lista = (rs.data || []).map((x) => ({
+      id: `s:${x.id}`, data_evento: String(x.data_sessao).slice(0, 10), hora_inicio: null,
+      titulo: x.classificacao ? `Sessão ${x.classificacao}` : 'Sessão', origem: 'Sessões',
+    }));
+    (rc.data || []).filter((e) => e.status !== 'cancelado' && e.tipo !== 'feriado').forEach((e) => {
+      const iso = String(e.data_evento).slice(0, 10);
+      const mesma = lista.find((x) => x.data_evento === iso && x.id.startsWith('s:'));
+      if (mesma) { if (!mesma.hora_inicio && e.hora_inicio) mesma.hora_inicio = e.hora_inicio; return; }
+      lista.push({ id: `c:${e.id}`, data_evento: iso, hora_inicio: e.hora_inicio, titulo: e.titulo || 'Evento', origem: 'Cronograma' });
+    });
+    const data = lista.sort((x, y) => x.data_evento.localeCompare(y.data_evento)).slice(0, 15);
+    if (!data.length) { showError('Não há sessões futuras cadastradas no Arco Real (tela Sessões ou Cronograma).'); return; }
+    setEscolhaSessao({ tipo: c.tipo, eventos: data, eventoId: data[0].id, texto: textoSessao(data[0]) });
+  }
+  async function enviarSessaoEscolhida(c) {
+    const ev = escolhaSessao.eventos.find((e) => String(e.id) === String(escolhaSessao.eventoId));
+    if (!ev) { showError('Escolha a sessão.'); return; }
+    const pessoas = destinatarios(c);
+    if (!pessoas.length) { showError('Este aviso não tem ninguém para receber.'); return; }
+    if (!window.confirm(`Enviar agora o aviso da sessão de ${String(ev.data_evento).slice(8, 10)}/${String(ev.data_evento).slice(5, 7)} para ${pessoas.length} pessoa(s), conforme marcado em "Escolher quem recebe":\n\n${listaNomes(pessoas)}`)) return;
+    setEnviando(c.tipo);
+    const d = await chamarEnvio({ acao: 'disparar', tipo: c.tipo, manual: true, evento_id: ev.id, mensagem: escolhaSessao.texto.trim() });
+    setEnviando(null);
+    if (d) { showSuccess(`Aviso da sessão enviado${resumoEnvio(d) ? ` (${resumoEnvio(d)})` : ''}.`); setEscolhaSessao(null); carregar(); }
+  }
+  async function dispararAgora(c) {
+    if (c.tipo === 'ar_sessao_proxima') { if (escolhaSessao?.tipo === c.tipo) setEscolhaSessao(null); else abrirEscolhaSessao(c); return; }
+    const pessoas = destinatarios(c);
+    if (!pessoas.length) { showError('Este aviso não tem ninguém para receber.'); return; }
+    if (!window.confirm(`Enviar agora "${c.nome}" por ${(c.canais || []).map((k) => (k === 'push' ? 'push' : 'e-mail')).join(' e ')} para ${pessoas.length} pessoa(s), conforme marcado em "Escolher quem recebe":\n\n${listaNomes(pessoas)}\n\nSe não houver nada a avisar hoje (ex.: nenhuma licença vencendo), nada é enviado.`)) return;
+    setEnviando(c.tipo);
+    const d = await chamarEnvio({ acao: 'disparar', tipo: c.tipo, manual: true });
+    setEnviando(null);
+    if (d) { showSuccess(d.nada ? `${c.nome}: nada a avisar agora.` : `${c.nome} enviado${resumoEnvio(d) ? ` (${resumoEnvio(d)})` : ''}.`); carregar(); }
+  }
+  async function enviarAvulso(pessoas) {
+    if (!avulso.titulo.trim()) { showError('Informe o título do aviso.'); return; }
+    if (!avulso.canais.length) { showError('Escolha push e/ou e-mail.'); return; }
+    if (!pessoas.length) { showError('Escolha ao menos um destinatário.'); return; }
+    if (!window.confirm(`Enviar agora "${avulso.titulo.trim()}" para ${pessoas.length} pessoa(s):\n\n${listaNomes(pessoas)}`)) return;
+    setEnviando('avulso');
+    const d = await chamarEnvio({
+      acao: 'avulso', titulo: avulso.titulo.trim(), mensagem: avulso.mensagem.trim(), canais: avulso.canais,
+      url: `/?area=arco_real&tela=${avulso.tela}`,
+      destinatarios: pessoas.map((p) => ({ membro_id: p.membro_id, nome: p.nome, email: p.email })),
+    });
+    setEnviando(null);
+    if (d) { showSuccess(`Aviso enviado${resumoEnvio(d) ? ` (${resumoEnvio(d)})` : ''}.`); setAvulso(avulsoVazio); carregar(); }
+  }
+
+  const abrirEdicao = (c) => setEdit({
+    tipo: c.tipo, opcoes_dias: c.opcoes_dias, permite_proprio: c.permite_proprio,
+    cargos: c.cargos || [], situacoes: c.situacoes || [], incluir_ids: (c.incluir_ids || []).map(String), excluir_ids: (c.excluir_ids || []).map(String),
+    proprio_membro: !!c.proprio_membro, canais: c.canais || [], dias_antes: c.dias_antes || [],
+  });
+
+  // ── estilos (mesmas variáveis de tema das demais telas do Arco Real) ──
+  const BRD = 'var(--color-border)';
+  const card = { background: 'var(--color-surface)', border: `1px solid ${BRD}`, borderRadius: 'var(--radius-xl)', padding: '0.9rem 1rem', color: 'var(--color-text)' };
+  const chip = (on, cor = '#2d6a9f') => ({ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0.3rem 0.7rem', minHeight: estreito ? '2.3rem' : '1.9rem', borderRadius: 999, fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', border: `1px solid ${on ? cor : BRD}`, background: on ? cor : 'transparent', color: on ? '#fff' : 'var(--color-text)' });
+  const tag = { fontSize: '0.72rem', padding: '0.12rem 0.5rem', borderRadius: 999, border: `1px solid ${BRD}`, color: 'var(--color-text-muted)' };
+  const canalTag = (on, k) => ({ ...tag, fontWeight: 700, color: on ? (k === 'push' ? '#38bdf8' : '#c9a84c') : 'var(--color-text-muted)', borderColor: on ? (k === 'push' ? 'rgba(56,189,248,.5)' : 'rgba(201,168,76,.55)') : BRD, textDecoration: on ? 'none' : 'line-through', opacity: on ? 1 : 0.5 });
+  const btn = { minHeight: estreito ? '2.4rem' : '2rem', padding: '0 0.85rem', borderRadius: 'var(--radius-md)', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', border: `1px solid ${BRD}`, background: 'transparent', color: 'var(--color-text)' };
+  const lb = { fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--color-text-muted)', margin: '0 0 0.35rem' };
+  const kpi = { ...card, padding: '0.7rem 0.9rem' };
+  const campo = { background: 'var(--color-surface-2)', color: 'var(--color-text)', border: `1px solid ${BRD}`, borderRadius: 'var(--radius-md)', padding: '0.4rem 0.6rem', fontSize: '0.8rem', minHeight: '2rem', maxWidth: '100%' };
+
+  const cabecalho = (
+    <div className="mb-4">
+      <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--color-text)' }}>🔔 Avisos e Notificações</h2>
+      <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Escolha quais avisos estão ligados, por onde saem e quem recebe. Horários de Cuiabá.</p>
+    </div>
+  );
+  if (carregando) return <div className="p-6">{cabecalho}<div style={{ color: 'var(--color-text-muted)' }}>Carregando avisos…</div></div>;
+  if (erro) return <div className="p-6">{cabecalho}<div style={{ ...card, color: '#d97706' }}>{erro}</div></div>;
+
+  const rotulo = (c) => [
+    ...(c.cargos || []),
+    ...(c.situacoes || []).map((s) => (s === 'licenciado' ? 'Licenciados' : 'Companheiros regulares')),
+    ...((c.incluir_ids || []).length ? [`+${c.incluir_ids.length} avulso(s)`] : []),
+    ...((c.excluir_ids || []).length ? [`−${c.excluir_ids.length} retirado(s)`] : []),
+    ...(c.permite_proprio && c.proprio_membro ? ['O próprio companheiro'] : []),
+  ];
+  const membrosElegiveis = membros.filter(ehElegivel);
+  const linhaPessoa = (p, extra) => (
+    <div key={p.chave} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: '0.8rem', padding: '0.2rem 0', borderBottom: `1px solid ${BRD}` }}>
+      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{nomeCurto(p.nome)} <span style={{ color: 'var(--color-text-muted)' }}>· {p.motivos.join(', ')}</span></span>
+      <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
+        <span style={{ color: p.aparelhos ? '#16a34a' : p.email ? '#d97706' : '#ef4444' }}>{p.aparelhos ? `📱 ${p.aparelhos}` : p.email ? 'só e-mail' : 'sem e-mail'}</span>
+        {extra}
+      </span>
+    </div>
+  );
+
+  return (
+    <div className="p-6" style={{ maxWidth: '100%' }}>
+      {cabecalho}
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.9rem' }}>
+        {[['aviso', '🔔 Por aviso'], ['enviar', '📣 Enviar agora'], ['pessoa', '👤 Por pessoa'], ['historico', '📜 Histórico de envios']].map(([k, t]) => (
+          <button key={k} type="button" onClick={() => setVisao(k)} style={chip(visao === k)}>{t}</button>
+        ))}
+        <button type="button" onClick={carregar} style={{ ...btn, marginLeft: 'auto' }}>↻ Atualizar</button>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: estreito ? '1fr 1fr' : 'repeat(4, 1fr)', gap: '0.6rem', marginBottom: '0.9rem' }}>
+        {[[`${totais.ligados} de ${cfgs.length}`, 'avisos ligados', '#c9a84c'], [totais.pessoas, 'pessoas recebem algum aviso', '#c9a84c'], [totais.comAparelho, 'com o celular ativado (push)', '#16a34a'], [totais.semEmail, 'sem e-mail no cadastro', totais.semEmail ? '#d97706' : '#c9a84c']].map(([v, t, cor]) => (
+          <div key={t} style={kpi}><div style={{ fontSize: '1.4rem', fontWeight: 800, color: cor }}>{v}</div><div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 600 }}>{t}</div></div>
+        ))}
+      </div>
+
+      {!resumoOk && <div style={{ ...card, fontSize: '0.8rem', color: '#d97706', marginBottom: '0.75rem' }}>Não foi possível ler os aparelhos cadastrados (função push_resumo). A contagem de celulares fica zerada.</div>}
+      {logs.length === 0 && <div style={{ ...card, fontSize: '0.8rem', color: 'var(--color-text-muted)', marginBottom: '0.75rem' }}>ℹ️ Nenhum envio registrado ainda. As regras salvas aqui passam a valer quando a função de envio do Arco Real estiver publicada no Supabase.</div>}
+
+      {visao === 'aviso' && (
+        <div style={{ display: 'grid', gridTemplateColumns: estreito ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: '0.75rem' }}>
+          {cfgs.map((c) => {
+            const editando = edit?.tipo === c.tipo;
+            const pessoas = destinatarios(editando ? edit : c);
+            const comAp = pessoas.filter((p) => p.aparelhos > 0).length;
+            const lg = ultimoLog[c.tipo];
+            const canais = editando ? edit.canais : (c.canais || []);
+            return (
+              <div key={c.tipo} style={{ ...card, opacity: c.ativo || editando ? 1 : 0.65, gridColumn: editando ? '1 / -1' : 'auto', border: editando ? '2px solid #c9a84c' : card.border }}>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 800 }}>{c.icone} {c.nome}</div>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)' }}>⏰ {c.quando}{c.opcoes_dias && (c.dias_antes || []).length ? ` · ${(c.dias_antes || []).map((d) => rotuloPrazo(c.tipo, d)).join(', ')}` : ''}{c.descricao ? ` · ${c.descricao}` : ''}</div>
+                  </div>
+                  <button type="button" onClick={() => alternar(c)} disabled={salvando} style={{ ...chip(c.ativo, '#16a34a'), flexShrink: 0 }}>{c.ativo ? 'Ligado' : 'Desligado'}</button>
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '0.5rem 0 0.4rem' }}>
+                  {CANAIS.map(([k, t]) => <span key={k} style={canalTag(canais.includes(k), k)}>{t}</span>)}
+                </div>
+                {!editando && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: '0.4rem' }}>
+                    {rotulo(c).map((r) => <span key={r} style={tag}>{r}</span>)}
+                    {!rotulo(c).length && <span style={{ ...tag, color: '#d97706' }}>Ninguém selecionado</span>}
+                  </div>
+                )}
+                <div style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)' }}>
+                  {pessoas.length} pessoa(s) · <span style={{ color: '#16a34a' }}>{comAp} com aparelho</span>
+                  {lg ? ` · último envio ${fmt(lg.created_at)}${typeof lg.enviados === 'number' ? ` (${lg.enviados})` : ''}` : ' · sem envios registrados'}
+                </div>
+
+                {!editando && (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                    <button type="button" style={btn} onClick={() => setAberto(aberto === c.tipo ? null : c.tipo)}>{aberto === c.tipo ? 'Ocultar quem recebe' : 'Ver quem recebe'}</button>
+                    <button type="button" style={{ ...btn, borderColor: '#c9a84c', color: '#c9a84c' }} onClick={() => { setAberto(null); abrirEdicao(c); }}>✎ Escolher quem recebe</button>
+                    <button type="button" disabled={!!enviando} title="Envia este aviso agora, sem esperar o horário" style={{ ...btn, borderColor: '#16a34a', color: '#16a34a', opacity: enviando && enviando !== c.tipo ? 0.5 : 1 }} onClick={() => dispararAgora(c)}>{enviando === c.tipo ? 'Enviando…' : escolhaSessao?.tipo === c.tipo ? 'Fechar envio' : '▶ Enviar agora'}</button>
+                  </div>
+                )}
+
+                {escolhaSessao?.tipo === c.tipo && !editando && (
+                  <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${BRD}` }}>
+                    <p style={lb}>Sobre qual sessão avisar</p>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 220, overflowY: 'auto', marginBottom: 10 }}>
+                      {escolhaSessao.eventos.map((e, i) => {
+                        const iso = String(e.data_evento).slice(0, 10);
+                        const n = faltam(iso);
+                        const on = String(e.id) === String(escolhaSessao.eventoId);
+                        return (
+                          <label key={e.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0.35rem 0.5rem', borderRadius: 'var(--radius-md)', border: `1px solid ${on ? '#16a34a' : BRD}`, cursor: 'pointer', fontSize: '0.82rem' }}>
+                            <input type="radio" name={`sessao-${c.tipo}`} checked={on} onChange={() => setEscolhaSessao({ ...escolhaSessao, eventoId: e.id, texto: textoSessao(e) })} />
+                            <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              <b>{iso.slice(8, 10)}/{iso.slice(5, 7)}/{iso.slice(0, 4)}</b>{e.hora_inicio ? ` ${String(e.hora_inicio).slice(0, 5)}` : ''} · {e.titulo || 'Sessão'}
+                              {e.origem === 'Cronograma' && <span style={{ color: 'var(--color-text-muted)', fontSize: '0.72rem' }}> (Cronograma)</span>}
+                            </span>
+                            <span style={{ flexShrink: 0, fontSize: '0.72rem', color: i === 0 ? '#16a34a' : 'var(--color-text-muted)', fontWeight: i === 0 ? 800 : 600 }}>{i === 0 ? 'PRÓXIMA · ' : ''}{n === 0 ? 'hoje' : n === 1 ? 'amanhã' : `em ${n} dias`}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <p style={lb}>Texto do aviso (pode ajustar)</p>
+                    <textarea value={escolhaSessao.texto} maxLength={300} rows={2} onChange={(e) => setEscolhaSessao({ ...escolhaSessao, texto: e.target.value })} style={{ ...campo, width: '100%', resize: 'vertical', marginBottom: 8 }} />
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <button type="button" disabled={!!enviando} onClick={() => enviarSessaoEscolhida(c)} style={{ ...btn, background: '#16a34a', borderColor: '#16a34a', color: '#fff' }}>{enviando === c.tipo ? 'Enviando…' : '▶ Enviar aviso desta sessão'}</button>
+                      <button type="button" onClick={() => setEscolhaSessao(null)} style={btn}>Cancelar</button>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Vai para {pessoas.length} pessoa(s) · {(c.canais || []).includes('push') ? 'push' : ''}</span>
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: 6 }}>
+                      <b>Quem recebe (como está marcado):</b> {pessoas.map((p) => nomeCurto(p.nome)).join(', ') || 'ninguém'}.{' '}
+                      <button type="button" onClick={() => { setEscolhaSessao(null); setAberto(null); abrirEdicao(c); }} style={{ background: 'transparent', border: 'none', color: '#c9a84c', cursor: 'pointer', fontWeight: 700, padding: 0, fontSize: '0.75rem' }}>Mudar quem recebe</button>
+                    </div>
+                  </div>
+                )}
+
+                {aberto === c.tipo && !editando && (
+                  <div style={{ marginTop: 10, paddingTop: 6, borderTop: `1px solid ${BRD}`, maxHeight: 320, overflowY: 'auto' }}>
+                    {pessoas.length === 0 && <div style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>Ninguém recebe este aviso.</div>}
+                    {pessoas.map((p) => linhaPessoa(p))}
+                    {c.permite_proprio && c.proprio_membro && <div style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)', marginTop: 6 }}>+ o companheiro da licença/situação, quando houver.</div>}
+                  </div>
+                )}
+
+                {editando && (
+                  <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${BRD}`, display: 'grid', gridTemplateColumns: estreito ? '1fr' : '1.15fr 1fr 1fr', gap: '1rem' }}>
+                    <div>
+                      <p style={lb}>Por cargo do Capítulo (gestão atual)</p>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                        {[...CARGOS_ARCO_REAL, CARGO_ADMIN].map((k) => <button key={k} type="button" style={chip(edit.cargos.includes(k))} onClick={() => setEdit({ ...edit, cargos: alt(edit.cargos, k) })}>{k}</button>)}
+                      </div>
+                      <p style={lb}>Por situação do companheiro</p>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                        {SITUACOES.map(([k, t]) => <button key={k} type="button" style={chip(edit.situacoes.includes(k))} onClick={() => setEdit({ ...edit, situacoes: alt(edit.situacoes, k) })}>{t}</button>)}
+                      </div>
+                      {edit.permite_proprio && (<>
+                        <p style={lb}>Outros</p>
+                        <button type="button" style={chip(edit.proprio_membro)} onClick={() => setEdit({ ...edit, proprio_membro: !edit.proprio_membro })}>O próprio companheiro (a licença é dele)</button>
+                      </>)}
+                    </div>
+                    <div>
+                      <p style={lb}>Pessoas avulsas (incluir / tirar)</p>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+                        {edit.incluir_ids.map((id) => <button key={`i${id}`} type="button" title="Remover" style={chip(true)} onClick={() => setEdit({ ...edit, incluir_ids: edit.incluir_ids.filter((x) => x !== id) })}>+ {nomeCurto(membroPorId.get(id)?.nome || id)} ✕</button>)}
+                        {edit.excluir_ids.map((id) => <button key={`e${id}`} type="button" title="Devolver à lista" style={{ ...chip(false), borderColor: '#ef4444', color: '#ef4444' }} onClick={() => setEdit({ ...edit, excluir_ids: edit.excluir_ids.filter((x) => x !== id) })}>− {nomeCurto(membroPorId.get(id)?.nome || id)} ✕</button>)}
+                      </div>
+                      <select value="" style={{ ...campo, marginBottom: 10 }} onChange={(e) => { const v = e.target.value; if (v) setEdit({ ...edit, incluir_ids: [...new Set([...edit.incluir_ids, v])], excluir_ids: edit.excluir_ids.filter((x) => x !== v) }); }}>
+                        <option value="">＋ adicionar companheiro…</option>
+                        {membrosElegiveis.filter((m) => !edit.incluir_ids.includes(String(m.id))).map((m) => <option key={m.id} value={String(m.id)}>{m.nome}</option>)}
+                      </select>
+                      {edit.opcoes_dias && (<>
+                        <p style={lb}>Prazo do aviso</p>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                          {[...new Set([...edit.opcoes_dias, ...edit.dias_antes])].sort((a, b) => b - a).map((d) => <button key={d} type="button" style={chip(edit.dias_antes.includes(d))} onClick={() => setEdit({ ...edit, dias_antes: alt(edit.dias_antes, d) })}>{rotuloPrazo(edit.tipo, d)}</button>)}
+                        </div>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
+                          <input type="number" min={0} max={365} value={diaNovo} placeholder="outro" onChange={(e) => setDiaNovo(e.target.value)} style={{ ...campo, width: 80 }} />
+                          <span style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)' }}>{DIAS_APOS.includes(edit.tipo) ? 'dias após o vencimento' : 'dias antes'}</span>
+                          <button type="button" style={btn} onClick={() => {
+                            const n = parseInt(diaNovo, 10);
+                            if (Number.isNaN(n) || n < 0 || n > 365) { showError('Informe um número de dias entre 0 e 365.'); return; }
+                            setEdit({ ...edit, dias_antes: [...new Set([...edit.dias_antes, n])] }); setDiaNovo('');
+                          }}>＋ Adicionar</button>
+                        </div>
+                      </>)}
+                      <p style={lb}>Canais</p>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {CANAIS.map(([k, t]) => <button key={k} type="button" style={chip(edit.canais.includes(k))} onClick={() => setEdit({ ...edit, canais: alt(edit.canais, k) })}>{t}</button>)}
+                      </div>
+                    </div>
+                    <div>
+                      {edit.situacoes.length > 0 && (edit.incluir_ids.length > 0 || edit.cargos.length > 0) && (
+                        <div style={{ fontSize: '0.76rem', color: '#d97706', border: '1px solid rgba(217,119,6,.45)', borderRadius: 'var(--radius-md)', padding: '0.45rem 0.6rem', marginBottom: 8 }}>
+                          Com <b>{edit.situacoes.map((k) => (k === 'licenciado' ? 'Licenciados' : 'Regulares')).join(' e ')}</b> marcado, todos esses companheiros recebem, além dos cargos e pessoas escolhidos.
+                          <button type="button" onClick={() => setEdit({ ...edit, situacoes: [] })} style={{ ...btn, minHeight: '1.8rem', marginTop: 6, borderColor: '#d97706', color: '#d97706', display: 'block' }}>Mandar só para os cargos e pessoas escolhidos</button>
+                        </div>
+                      )}
+                      <p style={lb}>Com esta escolha: {pessoas.length} pessoa(s)</p>
+                      <div style={{ maxHeight: 260, overflowY: 'auto', marginBottom: 10 }}>
+                        {pessoas.map((p) => linhaPessoa(p, p.membro_id && !edit.incluir_ids.includes(String(p.membro_id)) ? (
+                          <button type="button" title="Tirar desta lista" onClick={() => setEdit({ ...edit, excluir_ids: [...new Set([...edit.excluir_ids, String(p.membro_id)])] })} style={{ background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer', fontWeight: 800 }}>−</button>
+                        ) : null))}
+                        {!pessoas.length && <div style={{ fontSize: '0.8rem', color: '#d97706' }}>Ninguém selecionado.</div>}
+                        {edit.permite_proprio && edit.proprio_membro && <div style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)', marginTop: 6 }}>+ o companheiro da licença, quando houver.</div>}
+                      </div>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button type="button" disabled={salvando} onClick={salvarEdicao} style={{ ...btn, background: '#7c5e1e', borderColor: '#7c5e1e', color: '#fff' }}>{salvando ? 'Salvando…' : 'Salvar'}</button>
+                        <button type="button" onClick={() => setEdit(null)} style={btn}>Cancelar</button>
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', marginTop: 6 }}>A escolha só vale para o envio depois de clicar em Salvar.</div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {visao === 'enviar' && (() => {
+        const base = cfgs.find((c) => c.tipo === avulso.baseTipo);
+        const todos = destinatarios({ situacoes: ['regular', 'licenciado'] });
+        const candidatos = [...todos, ...destinatarios({ cargos: [CARGO_ADMIN] }).filter((a) => !todos.some((t) => t.chave === a.chave))]
+          .sort((a, b) => a.nome.localeCompare(b.nome));
+        const pessoas = avulso.origem === 'todos' ? todos
+          : avulso.origem === 'aviso' ? (base ? destinatarios(base) : [])
+          : candidatos.filter((p) => avulso.sel.includes(p.chave));
+        const comAp = pessoas.filter((p) => p.aparelhos > 0).length;
+        const comEmail = pessoas.filter((p) => p.email).length;
+        const visiveis = candidatos.filter((p) => !buscaAv || p.nome.toLowerCase().includes(buscaAv.toLowerCase()));
+        return (
+          <div style={{ display: 'grid', gridTemplateColumns: estreito ? '1fr' : '1.2fr 1fr', gap: '0.75rem', alignItems: 'start' }}>
+            <div style={card}>
+              <div style={{ fontWeight: 800, marginBottom: 8 }}>📣 Enviar um aviso agora</div>
+              <p style={lb}>Título</p>
+              <input value={avulso.titulo} maxLength={80} onChange={(e) => setAvulso({ ...avulso, titulo: e.target.value })} placeholder="Ex.: Sessão de hoje adiada para 20h30" style={{ ...campo, width: '100%', marginBottom: 10 }} />
+              <p style={lb}>Mensagem</p>
+              <textarea value={avulso.mensagem} maxLength={600} rows={4} onChange={(e) => setAvulso({ ...avulso, mensagem: e.target.value })} placeholder="Texto que aparece na notificação e no e-mail" style={{ ...campo, width: '100%', marginBottom: 10, resize: 'vertical' }} />
+              <p style={lb}>Canais</p>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                {CANAIS.map(([k, t]) => <button key={k} type="button" style={chip(avulso.canais.includes(k))} onClick={() => setAvulso({ ...avulso, canais: alt(avulso.canais, k) })}>{t}</button>)}
+              </div>
+              <p style={lb}>Ao tocar na notificação, abrir</p>
+              <select value={avulso.tela} onChange={(e) => setAvulso({ ...avulso, tela: e.target.value })} style={{ ...campo, marginBottom: 10 }}>
+                {TELAS_ABRIR.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+              </select>
+              <p style={lb}>Para quem</p>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                {[['todos', 'Todo o quadro'], ['aviso', 'Mesmos de um aviso'], ['escolher', 'Escolher pessoas']].map(([k, t]) => (
+                  <button key={k} type="button" style={chip(avulso.origem === k)} onClick={() => setAvulso({ ...avulso, origem: k })}>{t}</button>
+                ))}
+              </div>
+              {avulso.origem === 'aviso' && (
+                <select value={avulso.baseTipo} onChange={(e) => setAvulso({ ...avulso, baseTipo: e.target.value })} style={{ ...campo, marginBottom: 8 }}>
+                  <option value="">Escolha o aviso…</option>
+                  {cfgs.map((c) => <option key={c.tipo} value={c.tipo}>{c.icone} {c.nome}</option>)}
+                </select>
+              )}
+              <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', margin: '0.4rem 0 0.8rem' }}>
+                {pessoas.length} pessoa(s) · <span style={{ color: '#16a34a' }}>{comAp} com celular ativado</span> · {comEmail} com e-mail
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" disabled={!!enviando} onClick={() => enviarAvulso(pessoas)} style={{ ...btn, background: '#7c5e1e', borderColor: '#7c5e1e', color: '#fff' }}>{enviando === 'avulso' ? 'Enviando…' : '📣 Enviar agora'}</button>
+                <button type="button" onClick={() => setAvulso(avulsoVazio)} style={btn}>Limpar</button>
+              </div>
+            </div>
+            <div style={card}>
+              {avulso.origem === 'escolher' ? (<>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
+                  <input value={buscaAv} onChange={(e) => setBuscaAv(e.target.value)} placeholder="🔍 Buscar…" style={{ ...campo, flex: 1, minWidth: 140 }} />
+                  <button type="button" style={btn} onClick={() => setAvulso({ ...avulso, sel: candidatos.map((p) => p.chave) })}>Todos</button>
+                  <button type="button" style={btn} onClick={() => setAvulso({ ...avulso, sel: [] })}>Nenhum</button>
+                </div>
+                <div style={{ maxHeight: 420, overflowY: 'auto' }}>
+                  {visiveis.map((p) => (
+                    <label key={p.chave} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0.3rem 0', borderBottom: `1px solid ${BRD}`, fontSize: '0.82rem', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={avulso.sel.includes(p.chave)} onChange={() => setAvulso({ ...avulso, sel: alt(avulso.sel, p.chave) })} style={{ width: 18, height: 18 }} />
+                      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{nomeCurto(p.nome)}</span>
+                      <span style={{ flexShrink: 0, color: p.aparelhos ? '#16a34a' : p.email ? '#d97706' : '#ef4444' }}>{p.aparelhos ? `📱 ${p.aparelhos}` : p.email ? 'só e-mail' : 'sem e-mail'}</span>
+                    </label>
+                  ))}
+                </div>
+              </>) : (<>
+                <p style={lb}>Quem vai receber</p>
+                <div style={{ maxHeight: 420, overflowY: 'auto' }}>
+                  {pessoas.map((p) => linhaPessoa(p))}
+                  {!pessoas.length && <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Ninguém selecionado.</div>}
+                </div>
+              </>)}
+            </div>
+          </div>
+        );
+      })()}
+
+      {visao === 'pessoa' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', color: 'var(--color-text)' }}>
+            <input type="checkbox" checked={soSemAparelho} onChange={(e) => setSoSemAparelho(e.target.checked)} style={{ width: 18, height: 18 }} /> Mostrar só quem está sem aparelho
+          </label>
+          {porPessoa.filter((p) => !soSemAparelho || !p.aparelhos).map((p) => (
+            <div key={p.chave} style={card}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <b style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.nome}</b>
+                <span style={{ flexShrink: 0, fontSize: '0.78rem', color: p.aparelhos ? '#16a34a' : p.email ? '#d97706' : '#ef4444' }}>{p.aparelhos ? `📱 ${p.aparelhos} aparelho(s)` : p.email ? 'sem aparelho · só e-mail' : 'sem aparelho e sem e-mail'}</span>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>{p.avisos.map((a) => <span key={a} style={tag}>{a}</span>)}</div>
+            </div>
+          ))}
+          {!porPessoa.length && <div style={{ color: 'var(--color-text-muted)' }}>Ninguém recebe avisos no momento.</div>}
+        </div>
+      )}
+
+      {visao === 'historico' && (
+        <div style={card}>
+          {logs.length === 0 && <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', margin: 0, padding: '1rem' }}>Nenhum envio registrado ainda.</p>}
+          {logs.map((x, i) => (
+            <div key={x.id || i} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', padding: '0.4rem 0', borderBottom: i < logs.length - 1 ? `1px solid ${BRD}` : 'none', fontSize: '0.8rem' }}>
+              <span>{x.tipo === 'ar_avulso' ? '📣 Aviso avulso' : (cfgs.find((c) => c.tipo === x.tipo)?.nome || x.tipo)}{x.detalhe ? ` · ${x.detalhe}` : ''}</span>
+              <span style={{ color: 'var(--color-text-muted)' }}>{x.canal === 'email' ? '✉️' : '📱'} {typeof x.enviados === 'number' ? `${x.enviados} envio(s)` : ''} · {fmt(x.created_at)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <p style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', marginTop: '1rem' }}>
+        Só recebem companheiros ativos, regulares e licenciados (o companheiro de homenagem fica de fora). Push só chega a quem tem login e ativou as notificações no próprio celular; os demais recebem por e-mail, se tiverem e-mail no cadastro. O horário de envio é fixo (agendamento no servidor).
+      </p>
+    </div>
+  );
 }
-const json = (o: unknown, status = 200) =>
-  new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
-const norm = (s: string) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
-const CARGO_ADMIN = 'Administrador'
-// Marcador que abre o título de todo aviso do Arco Real (ex.: "🔺 ARCO REAL · Sessão em 30 dias")
-const MARCA_ARCO_REAL = '🔺 ARCO REAL · '
-// Logo do Arco Real (bucket público "arcoreal" do Storage) — vai como ícone da notificação
-const LOGO_ARCO_REAL = `${Deno.env.get('SUPABASE_URL') ?? ''}/storage/v1/object/public/arcoreal/logo.png`
-const curto = (n: string) => String(n || '').trim().split(/\s+/).slice(0, 2).join(' ')
-const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
-// Hoje em Cuiabá (UTC-4)
-const hojeCuiaba = () => new Date(Date.now() - 4 * 3600 * 1000).toISOString().slice(0, 10)
-const maisDias = (iso: string, n: number) =>
-  new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + n)).toISOString().slice(0, 10)
-const elegivel = (m: any) =>
-  !!m && m.ativo !== false && !m.homenagem && ['regular', 'licenciado'].includes(String(m.situacao || '').trim().toLowerCase())
-// Sessão: título conforme o prazo (um aviso só faz tudo: "Faltam N dias", "Sessão amanhã", "Hoje temos Sessão")
-const tituloSessao = (d: number, nome: string) =>
-  d <= 0 ? 'Hoje temos Sessão' : d === 1 ? 'Sessão amanhã' : `Faltam ${d} dias para a ${nome || 'Sessão'}`
-const ehAdmin = (u: any) => u?.ativo !== false && norm(u?.cargo) === 'administrador'
-
-serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
-
-  const URL_SB = Deno.env.get('SUPABASE_URL') ?? ''
-  const sb = createClient(URL_SB, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '')
-
-  // ── Quem está chamando ──
-  const porAgendamento = req.headers.get('x-push-secret') === Deno.env.get('PUSH_SECRET')
-  if (!porAgendamento) {
-    const auth = req.headers.get('Authorization') || ''
-    if (!auth) return json({ ok: false, erro: 'não autorizado' }, 401)
-    const usr = createClient(URL_SB, Deno.env.get('SUPABASE_ANON_KEY') ?? '', { global: { headers: { Authorization: auth } } })
-    const { data: pode, error } = await usr.rpc('ar_pode_gerir_avisos')
-    if (error || pode !== true) return json({ ok: false, erro: 'Somente Administrador e 1º Principal podem enviar avisos do Arco Real.' }, 403)
-  }
-
-  webpush.setVapidDetails(
-    Deno.env.get('VAPID_SUBJECT') ?? 'mailto:admin@example.com',
-    Deno.env.get('VAPID_PUBLIC_KEY') ?? '',
-    Deno.env.get('VAPID_PRIVATE_KEY') ?? '',
-  )
-
-  const corpo = await req.json().catch(() => ({}))
-  const acao = corpo.acao || 'disparar'
-  const manual = !porAgendamento || corpo.manual === true
-  const hoje = hojeCuiaba()
-
-  // ── Dados base: companheiros, administradores e cargos da gestão atual ──
-  const [{ data: membros }, { data: usuarios }, { data: corpoAdm }] = await Promise.all([
-    sb.from('arco_real_membros').select('id, nome, email, situacao, ativo, homenagem, data_nascimento'),
-    sb.from('usuarios').select('nome, email, nivel_acesso, cargo, ativo'),
-    sb.from('arco_real_corpo_administrativo').select('cargo, ano_exercicio, membro_id'),
-  ])
-  const porId = new Map((membros || []).map((m: any) => [String(m.id), m]))
-  const admins = (usuarios || []).filter((u: any) => ehAdmin(u) && u.email)
-  const anos = [...new Set((corpoAdm || []).map((r: any) => String(r.ano_exercicio)))].sort((a, b) => b.localeCompare(a))
-  const anoGestao = anos.find((a) => a <= hoje.slice(0, 4)) || anos[0]
-  const gestao = (corpoAdm || []).filter((r: any) => String(r.ano_exercicio) === anoGestao)
-  // Trava final: só companheiros ativos, regulares e licenciados (sem o de homenagem) e os administradores
-  const permitidos = new Set<string>([
-    ...(membros || []).filter((m: any) => elegivel(m) && m.email).map((m: any) => String(m.email).toLowerCase()),
-    ...admins.map((a: any) => String(a.email).toLowerCase()),
-  ])
-
-  const registrar = async (tipo: string, extra: Record<string, unknown>) => {
-    try { await sb.from('arco_real_notificacoes_log').insert([{ tipo, canal: 'push', ...extra }]) } catch (_) { /* ignora */ }
-  }
-  const jaEnviado = async (tipo: string, referencia: string) => {
-    const { data } = await sb.from('arco_real_notificacoes_log').select('id').eq('tipo', tipo).eq('canal', 'ref').eq('referencia', referencia).limit(1)
-    return !!data?.length
-  }
-
-  // Envia uma mensagem para uma lista de e-mails: UM aparelho por pessoa.
-  // Se a pessoa tem vários aparelhos cadastrados, vai para o celular (iPhone/Android) usado por último;
-  // se esse não responder (aparelho desinstalado), tenta o próximo da fila.
-  const ehCelular = (s: any) => {
-    const ua = String(s.user_agent || s.ua || '').toLowerCase()
-    if (ua) return /iphone|android|mobile/.test(ua)
-    const host = String(s.endpoint || '')
-    return host.includes('web.push.apple.com') || host.includes('fcm.googleapis.com')
-  }
-  const dataSub = (s: any) => String(s.updated_at || s.ultimo_uso || s.atualizado_em || s.created_at || s.criado_em || '')
-  const enviarPara = async (emails: string[], msg: Record<string, unknown>) => {
-    const lista = [...new Set(emails.map((e) => String(e).toLowerCase()))].filter((e) => permitidos.has(e))
-    if (!lista.length) return { pessoas: 0, aparelhos: 0, enviados: 0 }
-    const { data: subs } = await sb.from('push_subscriptions').select('*').in('email', lista)
-    const porEmail = new Map<string, any[]>()
-    ;(subs || []).forEach((s: any) => {
-      const k = String(s.email).toLowerCase()
-      if (!porEmail.has(k)) porEmail.set(k, [])
-      porEmail.get(k)!.push(s)
-    })
-    // Marcador fixo no título: no iPhone o ícone é sempre o do app, então o título mostra que é do Arco Real
-    const tituloBase = String(msg.title || '').replace(/^Arco Real\s*·\s*/, '')
-    const corpoPush = JSON.stringify({ icon: LOGO_ARCO_REAL, ...msg, title: `${MARCA_ARCO_REAL}${tituloBase}` })
-    let enviados = 0; const mortos: string[] = []
-    await Promise.all([...porEmail.values()].map(async (fila) => {
-      // 1º o aparelho do ícone "Arco Real" (sai com a logo do Arco Real no iPhone); depois o celular usado por último
-      const doArco = (x: any) => Number(x.app === 'arcoreal')
-      fila.sort((a, b) => (doArco(b) - doArco(a)) || (Number(ehCelular(b)) - Number(ehCelular(a))) || dataSub(b).localeCompare(dataSub(a)))
-      for (const s of fila) {
-        try {
-          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, corpoPush, { TTL: 3600, urgency: 'high' })
-          enviados++
-          return   // entregou em um aparelho: para aqui
-        } catch (e: any) {
-          if (e?.statusCode === 404 || e?.statusCode === 410) mortos.push(s.endpoint)
-          else console.error('push falhou:', e?.statusCode, e?.body)
-        }
-      }
-    }))
-    if (mortos.length) await sb.from('push_subscriptions').delete().in('endpoint', mortos)
-    return { pessoas: lista.length, aparelhos: enviados, enviados }
-  }
-
-  // ── Aviso avulso (aba "Enviar agora") ──
-  if (acao === 'avulso') {
-    const titulo = String(corpo.titulo || '').trim().slice(0, 80)
-    if (!titulo) return json({ ok: false, erro: 'Informe o título.' }, 400)
-    const mensagem = String(corpo.mensagem || '').trim().slice(0, 600)
-    const url = /^\/\?area=arco_real&tela=ar-[a-z-]+$/.test(String(corpo.url || '')) ? corpo.url : '/?area=arco_real&tela=ar-dashboard'
-    const emails = (corpo.destinatarios || []).map((d: any) => d?.email).filter(Boolean)
-    const r = await enviarPara(emails, { title: `Arco Real · ${titulo}`, body: mensagem || titulo, tag: `ar-avulso-${Date.now()}`, url })
-    await registrar('ar_avulso', { enviados: r.enviados, detalhe: `${titulo} (${r.pessoas} pessoa(s), ${r.aparelhos} aparelho(s))`.slice(0, 200) })
-    return json({ ok: true, push: r.enviados, pessoas: r.pessoas })
-  }
-
-  // ── Avisos configurados ──
-  const tipo = String(corpo.tipo || '')
-  const { data: cfg } = await sb.from('arco_real_notificacoes_config').select('*').eq('tipo', tipo).maybeSingle()
-  if (!cfg) return json({ ok: false, erro: 'Aviso não encontrado.' }, 400)
-  if (!cfg.ativo && !manual) return json({ ok: true, ignorado: true, desativado: true })
-  if (!(cfg.canais || []).includes('push')) return json({ ok: true, nada: true, detalhe: 'Push desligado neste aviso' })
-
-  // Destinatários pela regra da tela (mesma conta da tela)
-  const destinatarios = (): string[] => {
-    const set = new Set<string>()
-    const addMembro = (id: unknown) => { const m = porId.get(String(id)); if (elegivel(m) && m.email) set.add(String(m.email).toLowerCase()) }
-    ;(cfg.cargos || []).forEach((cargo: string) => {
-      if (cargo === CARGO_ADMIN) admins.forEach((a: any) => set.add(String(a.email).toLowerCase()))
-      else gestao.filter((r: any) => r.cargo === cargo).forEach((r: any) => addMembro(r.membro_id))
-    })
-    const sit = (cfg.situacoes || []).map((s: string) => String(s).toLowerCase())
-    if (sit.length) (membros || []).filter((m: any) => elegivel(m) && sit.includes(String(m.situacao).toLowerCase())).forEach((m: any) => addMembro(m.id))
-    ;(cfg.incluir_ids || []).forEach((id: string) => addMembro(id))
-    ;(cfg.excluir_ids || []).forEach((id: string) => { const m = porId.get(String(id)); if (m?.email) set.delete(String(m.email).toLowerCase()) })
-    return [...set]
-  }
-  // Referência para não repetir o mesmo aviso (só no automático; o manual sempre envia)
-  const filtrarNovos = async <T>(itens: T[], ref: (x: T) => string) => {
-    if (manual) return itens
-    const out: T[] = []
-    for (const x of itens) if (!(await jaEnviado(tipo, ref(x)))) out.push(x)
-    return out
-  }
-  const fim = async (detalhe: string, extra: Record<string, unknown> = {}) => {
-    if (manual) await registrar(tipo, { enviados: 0, detalhe })   // no automático não enche o histórico
-    return json({ ok: true, nada: true, detalhe, ...extra })
-  }
-
-  // Sessões do Arco Real: a fonte principal é a tela Sessões (arco_real_sessoes: data_sessao, classificacao).
-  // Eventos do Cronograma (arco_real_cronograma) entram também, menos feriado/cancelado e datas que já têm sessão.
-  async function buscarSessoes(f: { id?: string; datas?: string[]; desde?: string }) {
-    const out: any[] = []
-    const [orig, rid] = f.id ? (f.id.includes(':') ? f.id.split(':') : ['c', f.id]) : ['', '']
-    if (!f.id || orig === 's') {
-      let q = sb.from('arco_real_sessoes').select('id, data_sessao, classificacao')
-      if (f.id) q = q.eq('id', rid)
-      else if (f.datas) q = q.in('data_sessao', f.datas)
-      else if (f.desde) q = q.gte('data_sessao', f.desde)
-      const { data } = await q.order('data_sessao')
-      ;(data || []).forEach((x: any) => out.push({
-        id: `s:${x.id}`, data_evento: String(x.data_sessao).slice(0, 10), hora_inicio: null,
-        titulo: x.classificacao ? `Sessão ${x.classificacao}` : 'Sessão', tela: 'ar-sessoes',
-      }))
-    }
-    if (!f.id || orig === 'c') {
-      let q = sb.from('arco_real_cronograma').select('id, titulo, tipo, data_evento, hora_inicio, status')
-      if (f.id) q = q.eq('id', rid)
-      else if (f.datas) q = q.in('data_evento', f.datas)
-      else if (f.desde) q = q.gte('data_evento', f.desde)
-      const { data } = await q.order('data_evento')
-      ;(data || []).filter((e: any) => e.status !== 'cancelado' && e.tipo !== 'feriado').forEach((e: any) => {
-        const iso = String(e.data_evento).slice(0, 10)
-        const mesmaData = out.find((x) => x.id.startsWith('s:') && x.data_evento === iso)
-        if (mesmaData) { if (!mesmaData.hora_inicio && e.hora_inicio) mesmaData.hora_inicio = e.hora_inicio; return }
-        out.push({ id: `c:${e.id}`, data_evento: iso, hora_inicio: e.hora_inicio, titulo: e.titulo || 'Sessão', tela: 'ar-cronograma' })
-      })
-    }
-    return out.sort((a, b) => a.data_evento.localeCompare(b.data_evento))
-  }
-
-  let msg: Record<string, unknown> | null = null
-  let referencias: string[] = []
-  let pessoais = 0
-
-  if (tipo === 'ar_sessao_hoje') {
-    // Aviso antigo, juntado ao "Sessão se aproximando" (que agora manda o "Hoje temos Sessão")
-    return json({ ok: true, ignorado: true, detalhe: 'Sessão hoje foi juntada ao aviso Sessão se aproximando' })
-  } else if (tipo === 'ar_sessao_proxima' && manual && corpo.evento_id) {
-    // Botão "Enviar agora" com a sessão escolhida na tela (qualquer data futura, sem olhar o prazo).
-    // evento_id vem como "s:<id>" (tela Sessões, arco_real_sessoes) ou "c:<id>" (Cronograma).
-    const lista = await buscarSessoes({ id: String(corpo.evento_id) })
-    const e = lista[0]
-    if (!e) return await fim('Sessão não encontrada ou cancelada')
-    const iso = e.data_evento
-    const n = Math.round((Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) - Date.UTC(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1, +hoje.slice(8, 10))) / 86400000)
-    const padrao = `${e.titulo}, ${dm(iso)}${e.hora_inicio ? ` às ${String(e.hora_inicio).slice(0, 5)}` : ''}.`
-    msg = {
-      title: tituloSessao(n, e.titulo),
-      body: String(corpo.mensagem || '').trim().slice(0, 300) || padrao,
-      tag: `ar-sessao-${e.id}-manual-${Date.now()}`, url: `/?area=arco_real&tela=${e.tela}`,
-    }
-  } else if (tipo === 'ar_sessao_proxima') {
-    const dias: number[] = (cfg.dias_antes || []).filter((d: number) => d >= 0)
-    if (!dias.length) return await fim('Nenhum prazo marcado')
-    const datas = dias.map((d) => ({ d, data: maisDias(hoje, d) }))
-    const evs = await buscarSessoes({ datas: datas.map((x) => x.data) })
-    const itens = evs.map((e: any) => ({ e, d: datas.find((x) => x.data === e.data_evento)!.d }))
-    const novos = await filtrarNovos(itens, (x) => `${x.e.id}|${x.d}`)
-    if (!novos.length) return await fim('Nenhuma sessão nos prazos marcados')
-    referencias = novos.map((x) => `${x.e.id}|${x.d}`)
-    novos.sort((a, b) => a.d - b.d)   // a mais próxima define o título
-    const hora = (e: any) => (e.hora_inicio ? ` às ${String(e.hora_inicio).slice(0, 5)}` : '')
-    const quando = (d: number) => (d === 0 ? 'hoje' : d === 1 ? 'amanhã' : `em ${d} dias`)
-    const primeiro = novos[0]
-    msg = {
-      title: tituloSessao(primeiro.d, primeiro.e.titulo),
-      body: novos.slice(0, 3).map((x) => `${x.e.titulo || 'Sessão'}, ${dm(String(x.e.data_evento))}${hora(x.e)} (${quando(x.d)})`).join('; ') + (novos.length > 3 ? ` e mais ${novos.length - 3}` : ''),
-      tag: `ar-sessao-${hoje}`, url: `/?area=arco_real&tela=${primeiro.e.tela}`,
-    }
-  } else if (tipo === 'ar_licenca_vencendo') {
-    const dias: number[] = cfg.dias_antes || []
-    const datas = dias.filter((d) => d >= 0).map((d) => ({ d, data: maisDias(hoje, d) }))
-    const { data: sits } = await sb.from('arco_real_situacoes').select('id, membro_id, tipo_situacao, data_fim, status').not('data_fim', 'is', null)
-    const abertas = (sits || []).filter((s: any) => (s.status || 'ativa') === 'ativa' && porId.get(String(s.membro_id)))
-    const itens: { s: any; d: number }[] = []
-    abertas.forEach((s: any) => {
-      const df = String(s.data_fim).slice(0, 10)
-      const alvo = datas.find((x) => x.data === df)
-      if (alvo) itens.push({ s, d: alvo.d })
-      else if (dias.includes(-1) && df < hoje) itens.push({ s, d: -1 })
-    })
-    // vencida não encerrada: avisa uma vez (no automático)
-    const novos = await filtrarNovos(itens, (x) => `${x.s.id}|${x.d}|${x.s.data_fim}`)
-    if (!novos.length) return await fim('Nenhuma licença vencendo nos prazos marcados')
-    referencias = novos.map((x) => `${x.s.id}|${x.d}|${x.s.data_fim}`)
-    novos.sort((a, b) => a.d - b.d)
-    const NOMES: Record<string, string> = { licenciado: 'licença', suspenso: 'suspensão' }
-    const nomeTipo = (t: string) => NOMES[t] || t
-    const quando = (d: number) => (d === -1 ? 'venceu e não foi encerrada' : d === 0 ? 'vence hoje' : `vence em ${d} dias`)
-    // Aviso ao próprio companheiro
-    if (cfg.proprio_membro) {
-      for (const x of novos) {
-        const m = porId.get(String(x.s.membro_id))
-        if (!m?.email || x.d === -1) continue
-        const r = await enviarPara([m.email], {
-          title: x.d === 0 ? `Sua ${nomeTipo(x.s.tipo_situacao)} vence hoje` : `Sua ${nomeTipo(x.s.tipo_situacao)} vence em ${x.d} dias`,
-          body: `Comp∴ ${curto(m.nome)}, sua ${nomeTipo(x.s.tipo_situacao)} no Arco Real ${quando(x.d)} (${dm(String(x.s.data_fim))}). Em caso de dúvida, procure o Escriba.`,
-          tag: `ar-licenca-pessoal-${x.s.id}-${x.d}`, url: '/?area=arco_real&tela=ar-dashboard',
-        })
-        pessoais += r.enviados
-      }
-    }
-    msg = {
-      title: novos.some((x) => x.d === 0) ? 'Arco Real · Licença vence hoje' : 'Arco Real · Licença vencendo',
-      body: novos.slice(0, 3).map((x) => `Comp∴ ${curto(porId.get(String(x.s.membro_id))?.nome)}: ${nomeTipo(x.s.tipo_situacao)} ${quando(x.d)} (${dm(String(x.s.data_fim))})`).join('; ')
-        + (novos.length > 3 ? ` e mais ${novos.length - 3}` : ''),
-      tag: `ar-licencas-${hoje}`, url: '/?area=arco_real&tela=ar-licencas',
-    }
-  } else if (tipo === 'ar_aniversariantes') {
-    const md = hoje.slice(5, 10)
-    const lista = (membros || []).filter((m: any) => elegivel(m) && m.data_nascimento && String(m.data_nascimento).slice(5, 10) === md)
-    const novos = await filtrarNovos(lista.length ? [hoje] : [], (x) => x)
-    if (!novos.length) return await fim(lista.length ? 'Já avisado hoje' : 'Sem aniversariantes hoje')
-    referencias = [hoje]
-    msg = {
-      title: 'Arco Real · Aniversariante de hoje',
-      body: lista.slice(0, 3).map((m: any) => `Comp∴ ${curto(m.nome)}`).join(', ') + (lista.length > 3 ? ` e mais ${lista.length - 3}` : '') + ' 🎂',
-      tag: `ar-aniv-${md}`, url: '/?area=arco_real&tela=ar-dashboard',
-    }
-  } else if (tipo === 'ar_pendencias') {
-    // Dias APÓS o vencimento (padrão 5). Avisa no dia em que alguma pendência completa um desses prazos.
-    // Sem nomes: só a quantidade de companheiros com pendência vencida há pelo menos o menor prazo.
-    const prazos: number[] = (cfg.dias_antes || []).filter((d: number) => d > 0)
-    if (!prazos.length) return await fim('Nenhum prazo marcado')
-    const menor = Math.min(...prazos)
-    const { data: lan } = await sb.from('arco_real_lancamentos').select('origem_membro_id, data_vencimento')
-      .eq('status', 'pendente').eq('tipo', 'receita').not('origem_membro_id', 'is', null).lte('data_vencimento', maisDias(hoje, -menor))
-    const validos = (lan || []).filter((l: any) => l.data_vencimento && porId.get(String(l.origem_membro_id)))
-    const alvos = new Set(prazos.map((d) => maisDias(hoje, -d)))
-    const chegouPrazo = validos.some((l: any) => alvos.has(String(l.data_vencimento).slice(0, 10)))
-    if (!chegouPrazo && !manual) return await fim('Nenhuma pendência completando o prazo hoje')
-    const qtd = new Set(validos.map((l: any) => String(l.origem_membro_id))).size
-    if (!qtd) return await fim('Nenhuma pendência vencida')
-    const novos = await filtrarNovos([hoje], (x) => x)
-    if (!novos.length) return await fim('Já avisado hoje')
-    referencias = [hoje]
-    msg = {
-      title: 'Pendência Financeira',
-      body: qtd === 1 ? '1 Companheiro com pendências!' : `${qtd} Companheiros com pendências!`,
-      tag: `ar-pendencias-${hoje}`, url: '/?area=arco_real&tela=ar-inadimplentes',
-    }
-  } else {
-    return json({ ok: false, erro: 'tipo inválido' }, 400)
-  }
-
-  const lista = destinatarios()
-  const r = await enviarPara(lista, msg!)
-  // Nomes de quem recebeu, para conferir no Histórico da tela
-  const nomeDe = (e: string) => curto((membros || []).find((m: any) => String(m.email || '').toLowerCase() === e)?.nome
-    || (usuarios || []).find((u: any) => String(u.email || '').toLowerCase() === e)?.nome || e)
-  const quem = lista.filter((e) => permitidos.has(e)).map(nomeDe).join(', ')
-  const detalhe = `${String(msg!.body).slice(0, 120)}${manual ? ' · manual' : ''} · para: ${quem || 'ninguém'} (${r.enviados} aparelho(s))${pessoais ? ` · ${pessoais} aviso(s) pessoal(is)` : ''}`
-  await registrar(tipo, { enviados: r.enviados + pessoais, detalhe })
-  // marcas para não repetir o mesmo aviso (canal 'ref' não aparece no histórico)
-  if (referencias.length) {
-    try { await sb.from('arco_real_notificacoes_log').insert(referencias.map((ref) => ({ tipo, canal: 'ref', referencia: ref }))) } catch (_) { /* ignora */ }
-  }
-  return json({ ok: true, push: r.enviados + pessoais, pessoas: r.pessoas })
-})
