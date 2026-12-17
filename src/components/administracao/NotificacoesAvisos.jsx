@@ -29,9 +29,28 @@ const resumoQuando = (c) => {
   if (c.dias_apos) {
     partes.push(c.tipo === 'pendencias'
       ? `${c.dias_apos} dia${c.dias_apos > 1 ? 's' : ''} após o vencimento`
-      : `vencida: ${c.dias_apos} dia${c.dias_apos > 1 ? 's' : ''} depois${c.repetir_apos ? ` e a cada ${c.dias_apos} dias até pagar` : ' (uma vez)'}`)
+      : `vencida: ${c.dias_apos} dia${c.dias_apos > 1 ? 's' : ''} depois${c.repetir_apos ? ` e a cada ${c.dias_apos} dias` : ' (uma vez)'}`)
+    if (c.tipo === 'pendencias' && c.repetir_apos) partes.push(`repete a cada ${c.dias_apos} dias`)
   }
   return partes.join(' · ')
+}
+// Cargos que fazem sentido em cada aviso de gestão (sem "Irmãos por situação")
+const CARGOS_FIN = ['administrador', 'veneravel', 'tesoureiro', 'orador', 'primeiro vigilante', 'segundo vigilante', 'chanceler']
+const CARGOS_POR_TIPO = {
+  despesas: CARGOS_FIN,
+  pendencias: CARGOS_FIN,
+  licencas_vencendo: ['administrador', 'veneravel', 'secretario', 'orador', 'chanceler'],
+  visita_pendente: ['administrador', 'veneravel', 'orador', 'chanceler', 'secretario'],
+  visita_link: ['administrador', 'veneravel', 'orador', 'chanceler', 'secretario'],
+}
+// Avisos para todo o quadro: Regulares/Licenciados (+ Administrador)
+const QUADRO = ['aniversariantes', 'bodas', 'sessao_hoje']
+// Sem nada a escolher (vai só para quem lançou)
+const SEM_PAINEL = ['visita_decidida']
+const TEXTOS = {
+  despesas: { antes: 'Antes do vencimento:', apos: 'Se vencer sem pagar:', repetir: 'repetir até pagar' },
+  licencas_vencendo: { antes: 'Antes do fim:', apos: 'Se vencer sem encerrar:', repetir: 'repetir até encerrar' },
+  pendencias: { apos: 'Avisar após o vencimento:', repetir: 'repetir enquanto houver pendência' },
 }
 const fmt = (d) => (d ? new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : null)
 
@@ -127,6 +146,7 @@ export default function NotificacoesAvisos({ usuarios = [], showSuccess = () => 
       campos.dias_apos = n
       campos.repetir_apos = !!edit.repetir_apos
     }
+    if (edit.tipo === 'licencas_vencendo') campos.proprio_irmao = !!edit.proprio_irmao
     if (await gravar(edit.tipo, campos)) { showSuccess('Aviso salvo'); setEdit(null) }
   }
   const alt = (lista, v) => (lista.includes(v) ? lista.filter((x) => x !== v) : [...lista, v])
@@ -184,75 +204,77 @@ export default function NotificacoesAvisos({ usuarios = [], showSuccess = () => 
               {!(c.solicitante && !c.cargos?.length && !c.situacoes?.length) && (
                 <button type="button" style={btn} onClick={() => setAberto(aberto === c.tipo ? null : c.tipo)}>{aberto === c.tipo ? 'Ocultar quem recebe' : 'Ver quem recebe'}</button>
               )}
-              <button type="button" style={{ ...btn, borderColor: 'var(--color-accent)' }} onClick={() => setEdit(editando ? null : { tipo: c.tipo, cargos: c.cargos || [], situacoes: c.situacoes || [], solicitante: !!c.solicitante, horario: c.horario ?? null, opcoes_dias: c.opcoes_dias || null, dias_antes: c.dias_antes || [], dias_apos: c.dias_apos ?? null, repetir_apos: !!c.repetir_apos, diaNovo: '' })}>
-                {editando ? 'Cancelar' : '✎ Quem recebe e quando'}
-              </button>
+              {!SEM_PAINEL.includes(c.tipo) && (
+                <button type="button" style={{ ...btn, borderColor: 'var(--color-accent)' }} onClick={() => { setAberto(null); setEdit(editando ? null : { tipo: c.tipo, cargos: c.cargos || [], situacoes: c.situacoes || [], solicitante: !!c.solicitante, horario: c.horario ?? null, opcoes_dias: c.opcoes_dias || null, dias_antes: c.dias_antes || [], dias_apos: c.dias_apos ?? null, repetir_apos: !!c.repetir_apos, proprio_irmao: c.proprio_irmao !== false, diaNovo: '', verNomes: false }) }}>
+                  {editando ? 'Cancelar' : '✎ Quem recebe e quando'}
+                </button>
+              )}
             </div>
 
-            {editando && (
-              <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${BRD}`, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 700, marginBottom: 6 }}>Usuários por cargo</div>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {CARGOS.map(([k, t]) => <button key={k} type="button" style={chip(edit.cargos.includes(k))} onClick={() => setEdit({ ...edit, cargos: alt(edit.cargos, k) })}>{t}</button>)}
-                  </div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 700, marginBottom: 6 }}>Irmãos por situação</div>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {situacoesDisp.map((s) => <button key={s} type="button" style={chip(edit.situacoes.map(norm).includes(s))} onClick={() => setEdit({ ...edit, situacoes: alt(edit.situacoes.map(norm), s) })}>{cap(s)}</button>)}
-                  </div>
-                </div>
-                {(edit.horario != null || edit.opcoes_dias || edit.dias_apos != null) && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ fontSize: '0.78rem', fontWeight: 700 }}>Quando enviar</div>
-                    {edit.horario != null && (
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8rem' }}>
-                        Horário (Cuiabá)
-                        <input type="time" value={edit.horario} onChange={(e) => setEdit({ ...edit, horario: e.target.value })} style={{ ...btn, fontWeight: 600, padding: '0 0.5rem' }} />
+            {editando && (() => {
+              const quadro = QUADRO.includes(c.tipo)
+              const cargosTipo = quadro ? ['administrador'] : (CARGOS_POR_TIPO[c.tipo] || CARGOS.map(([k]) => k))
+              const sub = { fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', opacity: 0.7, margin: '0 0 6px' }
+              const caixa = { ...btn, fontWeight: 700, padding: '0 0.5rem' }
+              const txt = TEXTOS[c.tipo] || {}
+              return (
+                <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${BRD}`, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div>
+                    <p style={sub}>1 · Quem recebe</p>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {cargosTipo.map((k) => <button key={k} type="button" style={chip(edit.cargos.includes(k))} onClick={() => setEdit({ ...edit, cargos: alt(edit.cargos, k) })}>{nomeCargo(k)}</button>)}
+                      {quadro && SITUACOES_PADRAO.map((s) => <button key={s} type="button" style={chip(edit.situacoes.map(norm).includes(s))} onClick={() => setEdit({ ...edit, situacoes: alt(edit.situacoes.map(norm), s) })}>{s === 'regular' ? 'Regulares' : 'Licenciados'}</button>)}
+                    </div>
+                    {c.tipo === 'licencas_vencendo' && (
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', marginTop: 6 }}>
+                        <input type="checkbox" checked={edit.proprio_irmao} onChange={(e) => setEdit({ ...edit, proprio_irmao: e.target.checked })} style={{ width: 18, height: 18 }} /> e o próprio irmão
                       </label>
                     )}
-                    {edit.opcoes_dias && (<>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {[...new Set([...edit.opcoes_dias, ...edit.dias_antes])].sort((a, b) => b - a).map((d) => (
-                          <button key={d} type="button" style={chip(edit.dias_antes.includes(d))} onClick={() => setEdit({ ...edit, dias_antes: alt(edit.dias_antes, d) })}>{rotuloDia(d)}</button>
+                  </div>
+                  <div>
+                    <p style={sub}>2 · Quando</p>
+                    {edit.horario == null && <div style={{ fontSize: '0.8rem', opacity: 0.75 }}>Na hora em que acontece (nada a escolher).</div>}
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: '0.8rem' }}>
+                      {edit.horario != null && (<>⏰ <input type="time" value={edit.horario} onChange={(e) => setEdit({ ...edit, horario: e.target.value })} style={caixa} />{!edit.opcoes_dias && edit.dias_apos == null && <span>todo dia</span>}</>)}
+                      {edit.opcoes_dias && (<>
+                        <span style={{ marginLeft: 6 }}>{txt.antes || 'Antes:'}</span>
+                        {[...edit.dias_antes].sort((a, b) => b - a).map((d) => (
+                          <button key={d} type="button" title="Tirar" style={chip(true)} onClick={() => setEdit({ ...edit, dias_antes: edit.dias_antes.filter((x) => x !== d) })}>{d === 0 ? 'no dia' : `${d} dia${d > 1 ? 's' : ''}`} ✕</button>
                         ))}
-                      </div>
-                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: '0.8rem' }}>
-                        <input type="number" min={0} max={90} value={edit.diaNovo} placeholder="outro" onChange={(e) => setEdit({ ...edit, diaNovo: e.target.value })} style={{ ...btn, width: 80, fontWeight: 600 }} />
-                        dias antes
-                        <button type="button" style={btn} onClick={() => {
-                          const n = parseInt(edit.diaNovo, 10)
-                          if (Number.isNaN(n) || n < 0 || n > 90) { showError('Informe de 0 a 90 dias.'); return }
-                          setEdit({ ...edit, dias_antes: [...new Set([...edit.dias_antes, n])], diaNovo: '' })
-                        }}>＋ Adicionar</button>
-                      </div>
-                    </>)}
+                        <input type="number" min={0} max={90} value={edit.diaNovo} placeholder="+ outro" onChange={(e) => setEdit({ ...edit, diaNovo: e.target.value })}
+                          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }}
+                          onBlur={() => {
+                            if (edit.diaNovo === '') return
+                            const n = parseInt(edit.diaNovo, 10)
+                            if (Number.isNaN(n) || n < 0 || n > 90) { showError('Informe de 0 a 90 dias (0 = no dia).'); return }
+                            setEdit({ ...edit, dias_antes: [...new Set([...edit.dias_antes, n])], diaNovo: '' })
+                          }} style={{ ...caixa, width: 86, fontWeight: 600 }} />
+                      </>)}
+                    </div>
                     {edit.dias_apos != null && (
-                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: '0.8rem' }}>
-                        {c.tipo === 'pendencias' ? 'Avisar' : 'Vencida e não paga: avisar'}
-                        <input type="number" min={1} max={60} value={edit.dias_apos} onChange={(e) => setEdit({ ...edit, dias_apos: e.target.value })} style={{ ...btn, width: 70, fontWeight: 600 }} />
-                        dia(s) após o vencimento
-                        {c.tipo !== 'pendencias' && (
-                          <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <input type="checkbox" checked={edit.repetir_apos} onChange={(e) => setEdit({ ...edit, repetir_apos: e.target.checked })} style={{ width: 18, height: 18 }} />
-                            continuar avisando a cada {edit.dias_apos || 'N'} dias até pagar
-                          </label>
-                        )}
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: '0.8rem', marginTop: 8 }}>
+                        {txt.apos || 'Depois do vencimento:'}
+                        <input type="number" min={1} max={60} value={edit.dias_apos} onChange={(e) => setEdit({ ...edit, dias_apos: e.target.value })} style={{ ...caixa, width: 64 }} />
+                        dias depois
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 6 }}>
+                          <input type="checkbox" checked={edit.repetir_apos} onChange={(e) => setEdit({ ...edit, repetir_apos: e.target.checked })} style={{ width: 18, height: 18 }} />
+                          {txt.repetir || 'repetir'} (a cada {edit.dias_apos || 'N'} dias)
+                        </label>
                       </div>
                     )}
                   </div>
-                )}
-                {c.tipo === 'visita_decidida' && (
-                  <button type="button" style={{ ...chip(edit.solicitante), alignSelf: 'flex-start' }} onClick={() => setEdit({ ...edit, solicitante: !edit.solicitante })}>Quem lançou a visita</button>
-                )}
-                <div style={{ fontSize: '0.78rem', opacity: 0.8 }}>Com esta escolha: {lista.length} pessoa(s), {lista.filter((p) => p.aparelhos > 0).length} com aparelho.</div>
-                <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr 1fr' : 'auto auto', gap: 8, justifyContent: 'start' }}>
-                  <button type="button" style={{ ...btn, background: 'var(--color-accent)', color: '#fff', borderColor: 'var(--color-accent)' }} disabled={salvando} onClick={salvarEdicao}>{salvando ? 'Salvando…' : 'Salvar'}</button>
-                  <button type="button" style={btn} onClick={() => setEdit(null)}>Cancelar</button>
+                  <div style={{ background: 'rgba(128,128,128,.12)', borderRadius: 8, padding: '0.45rem 0.65rem', fontSize: '0.8rem' }}>
+                    📋 Vai para <b>{lista.length} {lista.length === 1 ? 'pessoa' : 'pessoas'}</b> ({lista.filter((p) => p.aparelhos > 0).length} com celular){c.tipo === 'licencas_vencendo' && edit.proprio_irmao ? ' + o irmão da licença' : ''}
+                    {lista.length > 0 && <> · <button type="button" onClick={() => setEdit({ ...edit, verNomes: !edit.verNomes })} style={{ background: 'none', border: 'none', color: 'inherit', textDecoration: 'underline', cursor: 'pointer', padding: 0, fontSize: 'inherit' }}>{edit.verNomes ? 'ocultar nomes' : 'ver nomes'}</button></>}
+                    {edit.verNomes && <div style={{ marginTop: 6, opacity: 0.85 }}>{lista.map((p) => p.nome).join(', ')}</div>}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr 1fr' : 'auto auto', gap: 8, justifyContent: 'start' }}>
+                    <button type="button" style={{ ...btn, background: 'var(--color-accent)', color: '#fff', borderColor: 'var(--color-accent)' }} disabled={salvando} onClick={salvarEdicao}>{salvando ? 'Salvando…' : 'Salvar'}</button>
+                    <button type="button" style={btn} onClick={() => setEdit(null)}>Cancelar</button>
+                  </div>
                 </div>
-              </div>
-            )}
+              )
+            })()}
 
             {aberto === c.tipo && !editando && (
               <div style={{ marginTop: 10, borderTop: `1px solid ${BRD}`, paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 320, overflowY: 'auto' }}>
@@ -292,7 +314,7 @@ export default function NotificacoesAvisos({ usuarios = [], showSuccess = () => 
           {semEmail.length} irmão(s) regular/licenciado sem e-mail cadastrado (não recebem avisos): {semEmail.slice(0, 8).map((i) => i.nome).join(', ')}{semEmail.length > 8 ? '…' : ''}
         </div>
       )}
-      <div style={{ fontSize: '0.72rem', opacity: 0.6 }}>Despesas, Licenças e Pendências têm prazo e horário ajustáveis em "Quem recebe e quando"; os demais têm horário fixo. Só recebe quem ativou as notificações no próprio celular.</div>
+      <div style={{ fontSize: '0.72rem', opacity: 0.6 }}>Prazos e horários se ajustam em "Quem recebe e quando" (visitas saem na hora). Só recebe quem ativou as notificações no próprio celular.</div>
     </div>
   )
 }
