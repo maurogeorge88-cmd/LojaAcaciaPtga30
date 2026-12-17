@@ -24,6 +24,7 @@ const ACOES = {
 const semVerbo = (det, rot) => { const d = String(det || ''); return d.toLowerCase().startsWith(rot.toLowerCase()) ? d.slice(rot.length).replace(/^[\s:—-]+/, '') : d; };
 const iniciais = (n = '') => nomeCurto(n).split(/\s+/).slice(0, 2).map(p => p[0] || '').join('').toUpperCase();
 const ehEntradaArco = (l) => /^Acessou:\s*\S+\s+Arco Real$/.test(l.detalhes || '');
+const ehDoArco = (l) => /Arco Real/.test(l.detalhes || '');
 const tipoDoLog = (l) => (ENTRADAS.includes(l.acao) || ehEntradaArco(l) ? 'entrada' : l.acao === 'acessar_tela' ? 'tela' : 'acao');
 
 // "Acessou: 📊 Arco Real / Dashboard" → { icone: '📊', nome: 'Dashboard' }
@@ -32,7 +33,7 @@ const telaDoLog = (det = '', escopo) => {
   const m = t.match(/^(\S+)\s+Arco Real\s*\/\s*(.+)$/);
   if (m) {
     const nome = m[2] === 'Presença / Dashboard' ? 'Dashboard de Presença' : m[2].replace(/^Presença \/ /, '');
-    return { icone: m[1], nome: escopo === 'arco_real' ? nome : `Arco Real: ${nome}` };
+    return { icone: m[1], nome };
   }
   const s = t.match(/^(\S+)\s+(.+)$/);
   if (s && !/^[\p{L}\p{N}]/u.test(s[1])) return { icone: s[1], nome: s[2] };
@@ -66,6 +67,14 @@ function Avatar({ nome, tam = 32 }) {
     </span>
   );
 }
+// Linha que separa os acessos da Loja e do Arco Real (para quem tem os dois)
+const Divisor = ({ texto }) => (
+  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: '0.5rem 0 0.1rem' }}>
+    <span style={{ flex: 1, height: 1, background: 'var(--color-border-light)' }} />
+    <span style={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: OURO, whiteSpace: 'nowrap' }}>{texto}</span>
+    <span style={{ flex: 1, height: 1, background: 'var(--color-border-light)' }} />
+  </div>
+);
 const Rotulo = ({ children, style }) => <div style={{ fontSize: '0.66rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: MUT, ...style }}>{children}</div>;
 
 const filtroEscopo = (q, escopo) => (escopo === 'arco_real' ? q.ilike('detalhes', '%Arco Real%') : q);
@@ -214,21 +223,36 @@ export default function LinhaDoTempoAcessos({ escopo = null, rotuloPessoa, embut
                       {v.telas.length} tela(s){v.acoes.length ? ` · ${v.acoes.length} alt.` : ''}
                     </span>
                   </div>
-                  {v.telas.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginTop: '0.45rem' }}>
-                      {v.telas.slice(0, 6).map(l => { const t = telaDoLog(l.detalhes, escopo); return <span key={l.id} style={chip}>{t.icone} {t.nome}</span>; })}
-                      {v.telas.length > 6 && <span style={{ ...chip, color: MUT }}>+{v.telas.length - 6}</span>}
-                    </div>
-                  )}
-                  {v.acoes.slice(0, 3).map(l => {
-                    const [ic, rot, cor] = ACOES[l.acao] || ['📋', String(l.acao || '').replace(/_/g, ' '), '#94a3b8'];
-                    return (
-                      <div key={l.id} style={{ marginTop: '0.4rem', padding: '0.3rem 0.5rem', borderLeft: `3px solid ${cor}`, background: 'var(--color-surface-2)', borderRadius: 6, fontSize: '0.74rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {ic} <b style={{ color: cor }}>{rot}</b> {semVerbo(l.detalhes, rot)}
+                  {(() => {
+                    const secoes = arco
+                      ? [{ texto: null, telas: v.telas, acoes: v.acoes }]
+                      : [
+                          { texto: 'Loja Acácia', telas: v.telas.filter(l => !ehDoArco(l)), acoes: v.acoes.filter(l => !ehDoArco(l)) },
+                          { texto: 'Arco Real', telas: v.telas.filter(ehDoArco), acoes: v.acoes.filter(ehDoArco) },
+                        ];
+                    const comConteudo = secoes.filter(sc => sc.telas.length || sc.acoes.length);
+                    const dividir = !arco && v.itens.some(ehDoArco);
+                    return comConteudo.map(sc => (
+                      <div key={sc.texto || 'unica'}>
+                        {dividir && <Divisor texto={sc.texto} />}
+                        {sc.telas.length > 0 && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginTop: '0.45rem' }}>
+                            {sc.telas.slice(0, 6).map(l => { const t = telaDoLog(l.detalhes, escopo); return <span key={l.id} style={chip}>{t.icone} {t.nome}</span>; })}
+                            {sc.telas.length > 6 && <span style={{ ...chip, color: MUT }}>+{sc.telas.length - 6}</span>}
+                          </div>
+                        )}
+                        {sc.acoes.slice(0, 3).map(l => {
+                          const [ic, rot, cor] = ACOES[l.acao] || ['📋', String(l.acao || '').replace(/_/g, ' '), '#94a3b8'];
+                          return (
+                            <div key={l.id} style={{ marginTop: '0.4rem', padding: '0.3rem 0.5rem', borderLeft: `3px solid ${cor}`, background: 'var(--color-surface-2)', borderRadius: 6, fontSize: '0.74rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {ic} <b style={{ color: cor }}>{rot}</b> {semVerbo(l.detalhes, rot)}
+                            </div>
+                          );
+                        })}
+                        {sc.acoes.length > 3 && <div style={{ fontSize: '0.7rem', color: MUT, marginTop: '0.3rem' }}>+{sc.acoes.length - 3} alteração(ões)</div>}
                       </div>
-                    );
-                  })}
-                  {v.acoes.length > 3 && <div style={{ fontSize: '0.7rem', color: MUT, marginTop: '0.3rem' }}>+{v.acoes.length - 3} alteração(ões)</div>}
+                    ));
+                  })()}
                 </button>
               );
             })}
@@ -257,7 +281,12 @@ export default function LinhaDoTempoAcessos({ escopo = null, rotuloPessoa, embut
               {(() => { const a = aparelho(detalhe.ua); return `${icoAparelho(a)} ${a.cel == null ? '' : a.cel ? 'Celular · ' : 'PC · '}${a.txt}`; })()}
               {detalhe.itens.find(l => l.ip)?.ip ? ` · IP ${detalhe.itens.find(l => l.ip).ip}` : ''}
             </div>
-            {detalhe.itens.map(l => {
+            {(arco || !detalhe.itens.some(ehDoArco)
+              ? [{ texto: null, itens: detalhe.itens }]
+              : [{ texto: 'Loja Acácia', itens: detalhe.itens.filter(l => !ehDoArco(l)) }, { texto: 'Arco Real', itens: detalhe.itens.filter(ehDoArco) }].filter(sc => sc.itens.length)
+            ).map(sc => (<div key={sc.texto || 'unica'}>
+            {sc.texto && <Divisor texto={sc.texto} />}
+            {sc.itens.map(l => {
               const tp = tipoDoLog(l);
               let ic, txt, cor = TXT;
               if (tp === 'tela') { const t = telaDoLog(l.detalhes, escopo); ic = t.icone; txt = t.nome; }
@@ -270,8 +299,10 @@ export default function LinhaDoTempoAcessos({ escopo = null, rotuloPessoa, embut
                 </div>
               );
             })}
+            </div>))}
           </div>
         </div>, document.body)}
     </div>
   );
 }
+
