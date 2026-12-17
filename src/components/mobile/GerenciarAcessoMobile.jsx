@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../../supabaseClient';
 import NotificacoesAvisos from '../administracao/NotificacoesAvisos';
+import LinhaDoTempoAcessos from './LinhaDoTempoAcessos';
 import PermissoesModulos from '../administracao/PermissoesModulos';
 import PermissoesArcoReal from '../administracao/PermissoesArcoReal';
 import { derivarDoLegado, limparMapa, colunasLegadoDoMapa, montarPermissoesLegado, MODULOS } from '../../config/permissoes';
@@ -110,7 +111,7 @@ export default function GerenciarAcessoMobile({ usuarios = [], onUpdate = () => 
         ))}
       </div>
       {aba === 'usuarios' && <AbaUsuarios usuarios={usuarios} onUpdate={onUpdate} showSuccess={showSuccess} showError={showError} />}
-      {aba === 'acessos' && <AbaAcessos usuarios={usuarios} showError={showError} />}
+      {aba === 'acessos' && <LinhaDoTempoAcessos embutido showError={showError} />}
       {aba === 'avisos' && <NotificacoesAvisos usuarios={usuarios} showSuccess={showSuccess} showError={showError} mobile />}
     </div>
   );
@@ -486,97 +487,5 @@ function FormUsuario({ modo, usuario, membrosArco, origensEnte, onFechar, onSalv
         </div>
       )}
     </Folha>
-  );
-}
-
-// ───────────── Acessos (log somente leitura)
-const ICONE = { login: '🔓', logout: '🔒', criar: '➕', editar: '✏️', excluir: '🗑️', visualizar: '👁️', exportar: '📥', acessar_tela: '🧭' };
-const ACOES_SIMPLES = ['acesso_sistema', 'login', 'logout', 'acessar_tela'];
-const fmtDH = (s) => { const d = new Date(s); return `${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; };
-
-function AbaAcessos({ usuarios, showError }) {
-  const [logs, setLogs] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [periodo, setPeriodo] = useState('7'); // 1 | 7 | 30 | 0
-  const [usuarioId, setUsuarioId] = useState('');
-  const [acao, setAcao] = useState('');
-  const [soAlteracoes, setSoAlteracoes] = useState(true);
-  const [abertos, setAbertos] = useState({});
-
-  useEffect(() => {
-    let vivo = true;
-    (async () => {
-      setLoading(true);
-      try {
-        let q = supabase.from('logs_acesso').select('*').order('created_at', { ascending: false }).limit(1000);
-        if (periodo !== '0') { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (Number(periodo) - 1)); q = q.gte('created_at', d.toISOString()); }
-        if (usuarioId) q = q.eq('usuario_id', usuarioId);
-        if (acao) q = q.eq('acao', acao);
-        const { data, error } = await q;
-        if (error) throw error;
-        if (vivo) setLogs(data || []);
-      } catch (e) { console.error(e); showError?.('Erro ao carregar logs de acesso'); }
-      if (vivo) setLoading(false);
-    })();
-    return () => { vivo = false; };
-  }, [periodo, usuarioId, acao]); // eslint-disable-line
-
-  const nomeDe = (id) => (usuarios || []).find(u => u.id === id)?.nome || 'Usuário não encontrado';
-  const exibidos = useMemo(() => (soAlteracoes && !acao ? logs.filter(l => !ACOES_SIMPLES.includes(l.acao)) : logs), [logs, soAlteracoes, acao]);
-  const hojeStr = new Date().toDateString();
-  const stats = useMemo(() => ({
-    total: logs.length,
-    usuarios: new Set(logs.map(l => l.usuario_id)).size,
-    hoje: logs.filter(l => new Date(l.created_at).toDateString() === hojeStr).length,
-  }), [logs]); // eslint-disable-line
-  const grupos = useMemo(() => {
-    const m = new Map();
-    exibidos.forEach(l => { const k = l.usuario_id || '—'; if (!m.has(k)) m.set(k, []); m.get(k).push(l); });
-    return [...m.entries()].map(([id, itens]) => ({ id, nome: nomeDe(id), itens })).sort((a, b) => new Date(b.itens[0].created_at) - new Date(a.itens[0].created_at));
-  }, [exibidos, usuarios]); // eslint-disable-line
-
-  return (
-    <>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }} className="m-keep">
-        {[[stats.total, 'Registros'], [stats.usuarios, 'Usuários'], [stats.hoje, 'Hoje']].map(([v, t]) => (
-          <div key={t} style={{ ...css.card, padding: '0.5rem 0.6rem' }}><div style={{ fontSize: 20, fontWeight: 700 }}>{v}</div><div style={{ fontSize: 11, color: MUT }}>{t}</div></div>
-        ))}
-      </div>
-      <div style={{ display: 'flex', gap: 6, overflowX: 'auto' }}>
-        {[['1', 'Hoje'], ['7', '7 dias'], ['30', '30 dias'], ['0', 'Tudo']].map(([k, t]) => <Chip key={k} on={periodo === k} onClick={() => setPeriodo(k)}>{t}</Chip>)}
-      </div>
-      <select style={css.input} value={usuarioId} onChange={(e) => setUsuarioId(e.target.value)}>
-        <option value="">Todos os usuários</option>
-        {[...(usuarios || [])].sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR')).map(u => <option key={u.id} value={u.id}>{u.nome}</option>)}
-      </select>
-      <select style={css.input} value={acao} onChange={(e) => setAcao(e.target.value)}>
-        <option value="">Todas as ações</option>
-        {[['login', 'Login'], ['logout', 'Logout'], ['criar', 'Criar'], ['editar', 'Editar'], ['excluir', 'Excluir'], ['visualizar', 'Visualizar'], ['exportar', 'Exportar'], ['acessar_tela', 'Acessar tela']].map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-      </select>
-      <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 13 }}>
-        <input type="checkbox" checked={soAlteracoes} onChange={(e) => setSoAlteracoes(e.target.checked)} style={{ width: 20, height: 20 }} /> Ocultar acessos simples (login, logout, navegação)
-      </label>
-      {loading && <div style={{ padding: 20, textAlign: 'center', color: MUT }}>Carregando…</div>}
-      {!loading && grupos.length === 0 && <div style={{ padding: '1.5rem', textAlign: 'center', color: MUT }}>Nenhum registro no período.</div>}
-      {!loading && grupos.map(g => {
-        const aberto = !!abertos[g.id]; const itens = aberto ? g.itens : g.itens.slice(0, 3);
-        return (
-          <div key={g.id} style={css.card}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{g.nome}</b><span style={{ fontSize: 12, color: MUT, whiteSpace: 'nowrap' }}>{g.itens.length} registro(s)</span></div>
-            {itens.map(l => (
-              <div key={l.id} style={{ borderTop: `1px solid ${BRD}`, padding: '5px 0', marginTop: 5 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13 }}><span>{ICONE[l.acao] || '📋'} {String(l.acao || '').replace(/_/g, ' ')}</span><span style={{ fontSize: 12, color: MUT, whiteSpace: 'nowrap' }}>{fmtDH(l.created_at)}</span></div>
-                {l.detalhes && <div style={{ fontSize: 12, color: MUT, overflowWrap: 'anywhere' }}>{l.detalhes}</div>}
-              </div>
-            ))}
-            {g.itens.length > 3 && (
-              <button type="button" onClick={() => setAbertos(a => ({ ...a, [g.id]: !a[g.id] }))} style={{ width: '100%', marginTop: 6, minHeight: '2.25rem', background: 'transparent', border: `1px dashed ${BRD2}`, borderRadius: 8, color: ACC, fontWeight: 700, fontSize: '0.8rem' }}>
-                {aberto ? '▴ Recolher' : `▾ Ver mais ${g.itens.length - 3} registro(s)`}
-              </button>
-            )}
-          </div>
-        );
-      })}
-    </>
   );
 }
