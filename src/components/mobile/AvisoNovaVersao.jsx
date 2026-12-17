@@ -7,7 +7,19 @@
  * às vezes reabre a página antiga sem baixar de novo).
  */
 import { useState, useEffect } from 'react';
-import { modoMobileAtivo } from './AppMobile';
+import { modoMobileAtivo, ehCelular } from './AppMobile';
+
+// Vale para qualquer celular, na Loja e no Arco Real: mesmo critério da tela de botões do Arco Real
+// (pega também iPhone/Android em "modo site para computador" e quem escolheu "Versão completa").
+const aparelhoCelular = () => {
+  try {
+    if (modoMobileAtivo() || ehCelular()) return true;
+    if (window.innerWidth <= 768) return true;
+    const toque = (navigator.maxTouchPoints || 0) > 0;
+    const ladoMenor = Math.min(window.screen?.width || 9999, window.screen?.height || 9999);
+    return toque && ladoMenor <= 900;
+  } catch (e) { return false; }
+};
 
 const PARAM = 'atualizado';
 const INTERVALO = 10 * 60 * 1000;
@@ -56,7 +68,7 @@ async function atualizarAgora(buildNovo) {
 }
 
 export default function AvisoNovaVersao() {
-  const [ativo] = useState(() => { try { return modoMobileAtivo(); } catch (e) { return false; } });
+  const [ativo] = useState(() => aparelhoCelular());
   const [novo, setNovo] = useState(null);
   const [fechado, setFechado] = useState(false);
   const [atualizando, setAtualizando] = useState(false);
@@ -125,4 +137,3 @@ export default function AvisoNovaVersao() {
     </div>
   );
 }
-
