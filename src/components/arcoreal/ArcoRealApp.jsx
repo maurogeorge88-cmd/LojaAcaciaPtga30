@@ -53,7 +53,7 @@ const ITENS_MENU = [
 ];
 
 // ── Celular: tela inicial com botões em grupos (mesmo jeito do AppMobile da Loja) ──
-// E-mails, Avisos e Notificações e Controle de Acesso ficam só na versão completa.
+// E-mails fica só na versão completa.
 const TELAS_CELULAR = {
   'dashboard': { icone: '🔺', titulo: 'Painel do Capítulo' },
   'meu-perfil': { icone: '🙋', titulo: 'Meu perfil' },
@@ -70,6 +70,8 @@ const TELAS_CELULAR = {
   'estatisticas': { icone: '📈', titulo: 'Estatísticas' },
   'financeiro': { icone: '💰', titulo: 'Finanças' },
   'inadimplentes': { icone: '⚠️', titulo: 'Inadimplentes' },
+  'notificacoes': { icone: '🔔', titulo: 'Avisos e Notificações' },
+  'controle-acesso': { icone: '🔐', titulo: 'Controle de Acesso' },
 };
 const GRUPOS_CELULAR = [
   { id: 'g-comp', icone: '👥', titulo: 'Companheiros', itens: ['visualizar-membros', 'quadro-membros', 'licencas'] },
@@ -379,6 +381,7 @@ export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = n
   const liberadaCelular = (id) => {
     if (id === 'meu-perfil') return !!meuMembroId;
     if (id === 'cadastro-sessao') return podeEditarPresenca;
+    if (id === 'notificacoes') return podeAvisos; // só Administrador e 1º Principal
     const tela = TELA_DA_PAGINA[id];
     return !!tela && nivel(tela) !== 'nenhum';
   };
@@ -443,6 +446,8 @@ export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = n
                 : [
                     ...(liberadaCelular('meu-perfil') ? [{ id: 'meu-perfil', ...TELAS_CELULAR['meu-perfil'] }] : []),
                     ...gruposCelular.map(g => ({ ...g, ehGrupo: true })),
+                    // Avisos e Controle de Acesso: botões soltos, só para quem tem acesso
+                    ...['notificacoes', 'controle-acesso'].filter(liberadaCelular).map(id => ({ id, ...TELAS_CELULAR[id] })),
                   ]
               ).map(t => (
                 <button key={t.id} className="ar-btn" onClick={() => (t.ehGrupo ? abrirGrupoCelular(t) : abrirCelular(t.id))}
