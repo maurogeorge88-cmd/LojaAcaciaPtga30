@@ -9,6 +9,7 @@ import CadastroSessaoArcoReal from './CadastroSessaoArcoReal';
 import ListaSessoesArcoReal from './ListaSessoesArcoReal';
 import ModalVisualizarPresencaArcoReal from './ModalVisualizarPresencaArcoReal';
 import ControleAcesso from '../administracao/ControleAcesso';
+import LinhaDoTempoAcessos from '../mobile/LinhaDoTempoAcessos';
 import CorpoAdministrativoArcoReal from './CorpoAdministrativoArcoReal';
 import InadimplentesArcoReal from './InadimplentesArcoReal';
 import EmailArcoReal from './EmailArcoReal';
@@ -333,11 +334,13 @@ export default function ArcoRealApp({ userData, permissoes = {}, meuMembroId = n
             mobile={telaDeCelular()}
           />
         )}
-        {pagina === 'controle-acesso' && (
+        {pagina === 'controle-acesso' && (telaDeCelular() ? (
+          <LinhaDoTempoAcessos escopo="arco_real" showError={showError} />
+        ) : (
           <div className="p-6">
             <ControleAcesso userData={userData} showSuccess={showSuccess} showError={showError} escopo="arco_real" />
           </div>
-        )}
+        ))}
         {pagina === 'inadimplentes' && (
           <InadimplentesArcoReal podeGerenciar={nivel('inadimplentes') !== 'nenhum'} showSuccess={showSuccess} showError={showError} />
         )}
